@@ -34,9 +34,12 @@ import {
 } from "@meshsdk/core";
 import {
   addressToData,
+  applyParts,
   credentialToData,
   launchParts,
   outputRefToData,
+  proposalTiming,
+  proposeParts,
   SETTINGS_TOKEN_NAME,
   settingsScript,
   settingsScriptAddress,
@@ -317,6 +320,38 @@ function decodeTicket(value: Json | undefined, networkId: number): Ticket {
     memberRef: bytes(fields[4], "member_ref"),
     status: constr(fields[5], "status").index === 0 ? "waiting" : "cancelled",
   };
+}
+
+/** Plutus `Option`: `Constr 0 [x]` is Some(x), `Constr 1 []` is None. */
+function decodeOption(value: Json | undefined): Json | null {
+  const option = constr(value, "option");
+  return option.index === 0 ? (option.fields[0] ?? null) : null;
+}
+
+/** A Settings datum: the current value, and a pending one with its apply time. */
+function decodeSettings(datumCbor: string): {
+  current: Json;
+  pending: { value: Json; applyAfter: number } | null;
+} {
+  const { fields } = constr(deserializeDatum<Json>(datumCbor), "settings datum");
+  const next = decodeOption(fields[1]);
+  const nextApply = decodeOption(fields[2]);
+  return {
+    current: fields[0]!,
+    pending:
+      next !== null && nextApply !== null
+        ? { value: next, applyAfter: Number(int(nextApply, "next_apply")) }
+        : null,
+  };
+}
+
+function decodeTermsSetting(value: Json): Terms {
+  return decodeTerms(constr(value, "terms setting").fields[0]);
+}
+
+function decodeKeys(value: Json): string[] {
+  const members = constr(value, "wallet config").fields[0]?.list ?? [];
+  return members.map((member) => bytes(member, "approval key"));
 }
 
 // ------------------------------------------------------------------ rules
@@ -635,12 +670,31 @@ export class Vault {
     return this.utxoWith(this.scripts.keys.address, this.scripts.keys.unit, "The approval keys");
   }
 
-  /** The UTxO of the terms Settings instance and the terms now in force. */
-  async terms(): Promise<{ utxo: UTxO; terms: Terms }> {
+  /**
+   * The UTxO of the terms Settings instance, the terms now in force, and any
+   * announced change with the time (POSIX ms) from which it can take effect.
+   */
+  async terms(): Promise<{
+    utxo: UTxO;
+    terms: Terms;
+    pending: { terms: Terms; applyAfter: number } | null;
+  }> {
     const utxo = await this.utxoWith(this.scripts.terms.address, this.scripts.terms.unit, "The terms");
-    const datum = constr(deserializeDatum<Json>(utxo.output.plutusData!), "settings datum");
-    const setting = constr(datum.fields[0], "terms setting");
-    return { utxo, terms: decodeTerms(setting.fields[0]) };
+    const { current, pending } = decodeSettings(utxo.output.plutusData!);
+    return {
+      utxo,
+      terms: decodeTermsSetting(current),
+      pending: pending && {
+        terms: decodeTermsSetting(pending.value),
+        applyAfter: pending.applyAfter,
+      },
+    };
+  }
+
+  /** The keys of which one must sign every payment from the pool. */
+  async approvalKeys(): Promise<string[]> {
+    const utxo = await this.keysUtxo();
+    return decodeKeys(decodeSettings(utxo.output.plutusData!).current);
   }
 
   /** Every claim in the line, in ticket order. */
@@ -944,6 +998,348 @@ export class Vault {
     ];
     return { built: await this.builder.build(parts, { payer }), ticket };
   }
+
+  /**
+   * Build the transaction in which a member gives up their place in the line.
+   * Only the key of the ticket's payout address can do it. The ticket stays in
+   * the line, marked cancelled, until it reaches the head and is skipped.
+   */
+  async cancel(payer: TxWallet, number: bigint): Promise<BuiltTx> {
+    const found = (await this.tickets()).find((t) => t.ticket.number === number);
+    if (found === undefined) throw new Error(`Ticket ${number} is not in the line`);
+    if (found.ticket.status !== "waiting") throw new Error(`Ticket ${number} is already cancelled`);
+    const parts = [
+      guard.pubKey({ keyHash: paymentKeyHash(found.ticket.payout) }),
+      spend.plutus({
+        utxo: found.utxo,
+        script: this.cashierScript(),
+        redeemer: { data: (tx) => ticketRedeemer.cancel(tx.output("ticket")) },
+      }),
+      output({
+        label: "ticket",
+        address: this.scripts.cashier.address,
+        value: found.utxo.output.amount,
+        datum: { type: "inline", data: ticketToData({ ...found.ticket, status: "cancelled" }) },
+      }),
+    ];
+    return this.builder.build(parts, { payer });
+  }
+
+  /**
+   * Build the transaction that removes a cancelled claim from the head of the
+   * line and returns its deposit to the member. One approval key must sign it.
+   */
+  async skip(payer: TxWallet, approvalKeyHash: string): Promise<{ built: BuiltTx; ticket: Ticket }> {
+    const [pool, keysUtxo, tickets] = await Promise.all([
+      this.pool(),
+      this.keysUtxo(),
+      this.tickets(),
+    ]);
+    const { state } = pool;
+    const head = tickets.find((t) => t.ticket.number === state.nextToServe);
+    if (head === undefined) throw new Error("There is no claim in the line");
+    if (head.ticket.status !== "cancelled") {
+      throw new Error("The claim at the head of the line is waiting: pay it instead");
+    }
+    const { ticket } = head;
+    const name = ticketName(ticket.number);
+    const parts = [
+      this.poolParts({
+        pool,
+        keysUtxo,
+        approvalKeyHash,
+        redeemer: (tx) => action.skip(tx.output("refund")),
+        next: {
+          ...state,
+          nextToServe: state.nextToServe + 1n,
+          waitingTotal: state.waitingTotal - ticket.amount,
+        },
+      }),
+      spend.plutus({
+        utxo: head.utxo,
+        script: this.cashierScript(),
+        redeemer: { data: ticketRedeemer.settle() },
+      }),
+      mint.plutus({
+        script: this.cashierScript(),
+        redeemer: { data: UNIT },
+        assets: { [name]: -1n },
+      }),
+      output({
+        label: "refund",
+        address: ticket.payout,
+        value: { lovelace: quantityOf(head.utxo.output.amount, "lovelace") },
+      }),
+    ];
+    return { built: await this.builder.build(parts, { payer }), ticket };
+  }
+
+  // ---------------------------------------------------------------- the pool
+
+  /**
+   * The parts every pool-only action shares: an approval key's signature,
+   * Cashier's rules with the action, the pool spent through the Smart Wallet,
+   * and the pool recreated with its next state and value.
+   */
+  private poolParts(p: {
+    pool: Pool;
+    keysUtxo: UTxO;
+    approvalKeyHash: string;
+    redeemer: Data | ((tx: { output: (label: string) => number }) => Data);
+    next: VaultState;
+    /** The pool's value afterwards; unchanged when left out. */
+    value?: Asset[];
+    /** The creator must sign too. */
+    byCreator?: boolean;
+  }) {
+    return [
+      guard.pubKey({ keyHash: p.approvalKeyHash }),
+      p.byCreator === true && guard.pubKey({ keyHash: this.deployment.creatorKeyHash }),
+      withdrawal.plutus({
+        script: this.cashierScript(),
+        redeemer: { data: p.redeemer },
+        amount: 0n,
+      }),
+      spend.plutus({
+        utxo: p.pool.utxo,
+        script: this.walletScript(),
+        redeemer: { data: walletSpendRedeemer() },
+      }),
+      referenceInput({ utxo: p.keysUtxo }),
+      output({
+        label: "pool",
+        address: this.scripts.wallet.address,
+        value: p.value ?? p.pool.utxo.output.amount,
+        datum: { type: "inline", data: this.walletDatum(p.next) },
+      }),
+    ];
+  }
+
+  /**
+   * Build the transaction that sends the fees held in the pool to the fee
+   * address. One approval key must sign it.
+   */
+  async collectFees(payer: TxWallet, approvalKeyHash: string): Promise<BuiltTx> {
+    const [pool, keysUtxo] = await Promise.all([this.pool(), this.keysUtxo()]);
+    const owed = pool.state.feesOwed;
+    if (owed <= 0n) throw new Error("No fees are owed");
+    const parts = [
+      this.poolParts({
+        pool,
+        keysUtxo,
+        approvalKeyHash,
+        redeemer: (tx) => action.collectFees(tx.output("fees")),
+        next: { ...pool.state, feesOwed: 0n },
+        value: adjust(pool.utxo.output.amount, this.scripts.stableUnit, -owed),
+      }),
+      output({
+        label: "fees",
+        address: this.deployment.feeAddress,
+        value: { [this.scripts.stableUnit]: owed },
+      }),
+    ];
+    return this.builder.build(parts, { payer });
+  }
+
+  /**
+   * Build the transaction that pauses or resumes new claims. The creator must
+   * sign it. Claims already in the line are still paid while paused.
+   */
+  async setPaused(payer: TxWallet, approvalKeyHash: string, paused: boolean): Promise<BuiltTx> {
+    const [pool, keysUtxo] = await Promise.all([this.pool(), this.keysUtxo()]);
+    if (pool.state.paused === paused) {
+      throw new Error(paused ? "The vault is already paused" : "The vault is not paused");
+    }
+    const parts = this.poolParts({
+      pool,
+      keysUtxo,
+      approvalKeyHash,
+      redeemer: action.setPaused(paused),
+      next: { ...pool.state, paused },
+      byCreator: true,
+    });
+    return this.builder.build(parts, { payer });
+  }
+
+  /**
+   * Build the transaction that starts closing the vault. The creator must sign
+   * it. Returns the transaction and the time (POSIX ms) from which the creator
+   * can withdraw what no claim can use.
+   */
+  async startClosing(
+    payer: TxWallet,
+    approvalKeyHash: string,
+    ttlMs = TX_TTL_MS,
+  ): Promise<{ built: BuiltTx; withdrawAfter: number }> {
+    const [pool, keysUtxo] = await Promise.all([this.pool(), this.keysUtxo()]);
+    if (pool.state.closingSince !== null) throw new Error("The vault is already closing");
+    // Closing starts at the end of the transaction's validity, which is never
+    // earlier than the moment it lands. Align it to a slot: the rules compare it
+    // with the bound the ledger reports.
+    const now = await chainTime(this.chain.provider);
+    const until = this.builder.timeAt(this.builder.slotAt(now + ttlMs));
+    const parts = [
+      this.poolParts({
+        pool,
+        keysUtxo,
+        approvalKeyHash,
+        redeemer: action.startClosing(),
+        next: { ...pool.state, closingSince: BigInt(until) },
+        byCreator: true,
+      }),
+      validity({ until }),
+    ];
+    return {
+      built: await this.builder.build(parts, { payer }),
+      withdrawAfter: until + this.deployment.closingPeriod,
+    };
+  }
+
+  /** Build the transaction that stops closing the vault. The creator must sign it. */
+  async cancelClosing(payer: TxWallet, approvalKeyHash: string): Promise<BuiltTx> {
+    const [pool, keysUtxo] = await Promise.all([this.pool(), this.keysUtxo()]);
+    if (pool.state.closingSince === null) throw new Error("The vault is not closing");
+    const parts = this.poolParts({
+      pool,
+      keysUtxo,
+      approvalKeyHash,
+      redeemer: action.cancelClosing(),
+      next: { ...pool.state, closingSince: null },
+      byCreator: true,
+    });
+    return this.builder.build(parts, { payer });
+  }
+
+  /**
+   * Build the transaction in which the creator, after the closing period, takes
+   * the stablecoin no claim can use: everything but the fees owed. It is
+   * refused while the claim at the head of the line can still be paid.
+   */
+  async withdrawRemaining(payer: TxWallet, approvalKeyHash: string): Promise<BuiltTx> {
+    const [pool, keysUtxo, tickets] = await Promise.all([
+      this.pool(),
+      this.keysUtxo(),
+      this.tickets(),
+    ]);
+    const { state } = pool;
+    if (state.closingSince === null) throw new Error("The vault is not closing");
+    const taken = pool.balance - state.feesOwed;
+    if (taken <= 0n) throw new Error("There is nothing to withdraw");
+    const now = await chainTime(this.chain.provider);
+    if (BigInt(now) < state.closingSince + BigInt(this.deployment.closingPeriod)) {
+      throw new Error("The closing period has not ended");
+    }
+    // With claims still in the line, the rules ask to see the one at the head,
+    // to check that the pool cannot pay it.
+    const head = tickets.find((t) => t.ticket.number === state.nextToServe);
+    if (state.nextToServe !== state.nextTicket && head === undefined) {
+      throw new Error("The claim at the head of the line was not found");
+    }
+    const parts = [
+      this.poolParts({
+        pool,
+        keysUtxo,
+        approvalKeyHash,
+        redeemer: action.withdrawRemaining(),
+        next: state,
+        value: adjust(pool.utxo.output.amount, this.scripts.stableUnit, -taken),
+        byCreator: true,
+      }),
+      head !== undefined && referenceInput({ utxo: head.utxo }),
+      validity({ from: now }),
+    ];
+    return this.builder.build(parts, { payer });
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  private async proposeSetting(
+    payer: TxWallet,
+    kind: "keys" | "terms",
+    newValue: Data,
+    ttlMs: number,
+  ): Promise<{ built: BuiltTx; applyAfter: number }> {
+    const record = this.deployment[kind];
+    const utxo = kind === "keys" ? await this.keysUtxo() : (await this.terms()).utxo;
+    const timing = {
+      validFrom: await chainTime(this.chain.provider),
+      applyDelay: record.applyDelay,
+      ttlMs,
+    };
+    const parts = proposeParts({
+      ...timing,
+      script: kind === "keys" ? keysScript(record) : termsScript(record),
+      settingsUtxo: utxo,
+      datum: this.settingsDatum(utxo),
+      newValue,
+      proposeAuth: { kind: "key", hash: record.authKeyHash },
+    });
+    return {
+      built: await this.builder.build(parts, { payer }),
+      applyAfter: proposalTiming(timing).nextApply,
+    };
+  }
+
+  private async applySetting(payer: TxWallet, kind: "keys" | "terms"): Promise<BuiltTx> {
+    const record = this.deployment[kind];
+    const utxo = kind === "keys" ? await this.keysUtxo() : (await this.terms()).utxo;
+    const parts = applyParts({
+      script: kind === "keys" ? keysScript(record) : termsScript(record),
+      settingsUtxo: utxo,
+      datum: this.settingsDatum(utxo),
+      validFrom: await chainTime(this.chain.provider),
+      applyAuth: { kind: "key", hash: record.authKeyHash },
+    });
+    return this.builder.build(parts, { payer });
+  }
+
+  /** A Settings UTxO's datum, as the library's builders take it. */
+  private settingsDatum(utxo: UTxO) {
+    const cbor = (value: Json): Data => jsonToData(value);
+    const { current, pending } = decodeSettings(utxo.output.plutusData!);
+    return {
+      current: cbor(current),
+      next: pending ? cbor(pending.value) : null,
+      nextApply: pending ? pending.applyAfter : null,
+    };
+  }
+
+  /**
+   * Build the transaction that announces new terms. They can take effect once
+   * the notice period has passed: `applyAfter` (POSIX ms). Until then the
+   * current terms stay in force, and everyone can read the announced ones.
+   */
+  proposeTerms(payer: TxWallet, terms: Terms, ttlMs = TX_TTL_MS) {
+    return this.proposeSetting(payer, "terms", termsSettingToData(terms), ttlMs);
+  }
+
+  /** Build the transaction that puts announced terms into force. */
+  applyTerms(payer: TxWallet): Promise<BuiltTx> {
+    return this.applySetting(payer, "terms");
+  }
+
+  /** Build the transaction that names new approval keys. No notice period. */
+  proposeApprovalKeys(payer: TxWallet, keyHashes: string[], ttlMs = TX_TTL_MS) {
+    const config = walletConfigToData({ members: keyHashes, threshold: 1 });
+    return this.proposeSetting(payer, "keys", config, ttlMs);
+  }
+
+  /** Build the transaction that puts the new approval keys into force. */
+  applyApprovalKeys(payer: TxWallet): Promise<BuiltTx> {
+    return this.applySetting(payer, "keys");
+  }
+}
+
+/** Decoded Plutus data, back as Mesh `Data`. */
+function jsonToData(value: Json): Data {
+  if (value.int !== undefined) return BigInt(value.int);
+  if (typeof value.bytes === "string") return value.bytes;
+  if (value.list !== undefined) return value.list.map(jsonToData);
+  if (value.map !== undefined) {
+    return new Map(value.map.map((entry) => [jsonToData(entry.k), jsonToData(entry.v)]));
+  }
+  const { index, fields } = constr(value, "data");
+  return mConStr(index, fields.map(jsonToData));
 }
 
 /** Build the transaction that mints `amount` of the demo token to the payer. */

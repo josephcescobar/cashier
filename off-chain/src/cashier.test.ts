@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  availableBalance,
+  claimAmount,
+  claimLimit,
+  demoToken,
+  payFee,
+  type Terms,
+  ticketName,
+  type VaultDeployment,
+  type VaultState,
+  vaultScripts,
+} from "./cashier.js";
+import { hasBundledBlueprint } from "./contract.js";
+
+// Unit tests of the off-chain arithmetic and script derivation. They need no
+// chain. The arithmetic mirrors on-chain/lib/cashier/rules.ak, and the cases
+// here are the same as in its tests, so the two cannot drift apart unnoticed.
+
+const terms: Terms = {
+  rateNum: 1n,
+  rateDen: 10n,
+  lowBalanceLevel: 2_500n,
+  maxClaimAtLow: 25n,
+  claimsPerCycle: 1n,
+  cycleDays: 7n,
+};
+
+const fresh: VaultState = {
+  nextTicket: 0n,
+  nextToServe: 0n,
+  waitingTotal: 0n,
+  feesOwed: 0n,
+  paused: false,
+  closingSince: null,
+};
+
+describe("claim arithmetic", () => {
+  it("rounds a claim's amount down", () => {
+    expect(claimAmount(259n, terms)).toBe(25n);
+    expect(claimAmount(9n, terms)).toBe(0n);
+  });
+
+  it("scales the claim limit with the available balance", () => {
+    expect(claimLimit(10_000n, terms)).toBe(100n);
+    expect(claimLimit(5_000n, terms)).toBe(50n);
+    expect(claimLimit(2_500n, terms)).toBe(25n);
+  });
+
+  it("holds the claim limit at the set figure when the balance is low", () => {
+    expect(claimLimit(1_000n, terms)).toBe(25n);
+    expect(claimLimit(0n, terms)).toBe(25n);
+  });
+
+  it("keeps waiting claims and owed fees out of the available balance", () => {
+    expect(availableBalance(1_000n, { ...fresh, waitingTotal: 300n, feesOwed: 50n })).toBe(650n);
+    expect(availableBalance(100n, { ...fresh, waitingTotal: 300n })).toBe(0n);
+  });
+
+  it("charges the pay fee in hundredths of a percent, rounded down", () => {
+    expect(payFee(25n, 100)).toBe(0n);
+    expect(payFee(250n, 100)).toBe(2n);
+    expect(payFee(10_000n, 100)).toBe(100n);
+  });
+});
+
+describe("ticket names", () => {
+  it("are 8 bytes, big-endian, so they sort in ticket order", () => {
+    expect(ticketName(0n)).toBe("0000000000000000");
+    expect(ticketName(1n)).toBe("0000000000000001");
+    expect(ticketName(256n)).toBe("0000000000000100");
+  });
+});
+
+const deployment: VaultDeployment = {
+  seedUtxo: { txHash: "aa".repeat(32), outputIndex: 0 },
+  keys: {
+    seedUtxo: { txHash: "bb".repeat(32), outputIndex: 0 },
+    authKeyHash: "11".repeat(28),
+    applyDelay: 0,
+  },
+  terms: {
+    seedUtxo: { txHash: "cc".repeat(32), outputIndex: 1 },
+    authKeyHash: "11".repeat(28),
+    applyDelay: 7 * 24 * 60 * 60 * 1000,
+  },
+  stable: { policyId: demoToken().policyId, name: demoToken().name },
+  creatorKeyHash: "11".repeat(28),
+  closingPeriod: 90 * 24 * 60 * 60 * 1000,
+  feeAddress: "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t",
+  payFeeBps: 100,
+  placeFee: 0,
+};
+
+(hasBundledBlueprint() ? describe : describe.skip)("vault scripts", () => {
+  it("are the same every time for the same deployment", () => {
+    expect(vaultScripts(deployment, 0)).toEqual(vaultScripts(deployment, 0));
+  });
+
+  it("differ between vaults, so vaults cannot touch each other", () => {
+    const a = vaultScripts(deployment, 0);
+    const b = vaultScripts({ ...deployment, seedUtxo: { ...deployment.seedUtxo, outputIndex: 1 } }, 0);
+    expect(b.admin.hash).not.toBe(a.admin.hash);
+    expect(b.wallet.hash).not.toBe(a.wallet.hash);
+    expect(b.cashier.hash).not.toBe(a.cashier.hash);
+  });
+
+  it("change with any fixed term, so a vault cannot be passed off with other terms", () => {
+    const a = vaultScripts(deployment, 0);
+    for (const changed of [
+      { ...deployment, payFeeBps: 200 },
+      { ...deployment, placeFee: 1_000_000 },
+      { ...deployment, closingPeriod: 1 },
+      { ...deployment, creatorKeyHash: "22".repeat(28) },
+    ]) {
+      expect(vaultScripts(changed, 0).cashier.hash).not.toBe(a.cashier.hash);
+    }
+  });
+
+  it("use the script's hash as the ticket policy and the pool's NFT policy", () => {
+    const scripts = vaultScripts(deployment, 0);
+    expect(scripts.wallet.unit.startsWith(scripts.wallet.hash)).toBe(true);
+    expect(scripts.cashier.hash).toMatch(/^[0-9a-f]{56}$/);
+    expect(scripts.stableUnit).toBe(demoToken().unit);
+  });
+});

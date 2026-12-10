@@ -1,9 +1,9 @@
 # Cashier protocol
 
-> Status: the two validators are implemented and unit-tested. Creating a vault,
-> funding it, placing a claim and paying it are built off-chain and run end to
-> end on a local devnet. The other transactions are not built off-chain yet; see
-> [Implementation](#implementation). The repository still contains the gift-card
+> Status: the two validators are implemented and unit-tested, and every
+> transaction below is built off-chain and run end to end on a local devnet,
+> except replacing the approval keys, which is built but not yet run. Nothing is
+> deployed to a public network yet. The repository still contains the gift-card
 > example it was generated with, until Cashier's flows replace it. This document
 > is updated in the same change as the code it describes.
 
@@ -355,14 +355,17 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
   `rules.test.ak`: a passing case for every action and the attempts to break it
   listed in the threat model.
 - Transactions: `off-chain/src/cashier.ts` (MeshJS), using the contracts-library
-  script constructors, data encoders and Settings builders. Built so far:
-  launching the two Settings instances, publishing the scripts, creating a
-  vault, funding it, placing a claim and paying one. Not built off-chain yet:
-  cancelling and skipping, collecting fees, pausing, closing and withdrawing,
-  and changing the terms or the approval keys. The validators already enforce
-  the rules for all of them.
+  script constructors, data encoders and Settings builders. It builds every
+  transaction in this document. Its arithmetic mirrors the rules, so a claim
+  the contract would reject is refused before a transaction is built;
+  `off-chain/src/cashier.test.ts` checks it against the same cases as the
+  contract tests.
 - End-to-end test: `off-chain/src/cashier.integration.test.ts`, run by
-  `just test` against a local Yaci devnet.
+  `just test` against a local Yaci devnet. One vault goes from creation to
+  closing: fund, place with both signatures, pay, cancel, skip, collect fees,
+  pause, change the terms with notice, start closing, withdraw. It also checks
+  that the chain rejects a claim the business did not sign and a cancellation
+  the ticket's owner did not sign. Replacing the approval keys is not in it.
 - Compiled validators: `blueprint/plutus.json` (CIP-57 blueprint). The Smart
   Wallet and Settings validators ship precompiled in `@contracts-library/meshjs`.
 - Pinned versions: `contracts-library-aiken` v0.1.0 and

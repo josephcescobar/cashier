@@ -16,12 +16,13 @@ import {
   type VaultDeployment,
 } from "./cashier.js";
 import { hasBundledBlueprint } from "./contract.js";
-import { resolveNetwork, waitForTx } from "./node.js";
+import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 
-// End-to-end test of a Cashier vault against a real local devnet (Yaci DevKit):
-// a business creates and funds a vault, a member places a claim that the
-// business co-signs, a claim over the limit is refused, and the claim at the
-// head of the line is paid in full to the member.
+// End-to-end test of a Cashier vault against a real local devnet (Yaci DevKit).
+// A business creates and funds a vault; a member places a claim that the
+// business co-signs, and is paid in full. Then the rest of a vault's life:
+// cancelling and skipping a claim, collecting fees, pausing, changing the terms
+// with notice, and closing the vault and withdrawing what is left.
 //
 // It is gated like ./contract.integration.test.ts: it runs only when a devnet
 // is available (INDEXER_URL) and the on-chain blueprint has been built, and
@@ -58,7 +59,18 @@ async function freshWallet(provider: YaciProvider, topups: string[]) {
   });
   await wallet.init();
   const address = await wallet.getChangeAddress();
-  for (const ada of topups) await provider.addressTopup(address, ada);
+  for (const ada of topups) {
+    // The faucet can refuse a top-up while it is busy with another: try again.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await provider.addressTopup(address, ada);
+        break;
+      } catch (error) {
+        if (attempt >= 5) throw error;
+        await wait(3000);
+      }
+    }
+  }
   await poll(
     () => provider.fetchAddressUTxOs(address),
     (utxos) => utxos.length >= topups.length,
@@ -73,7 +85,7 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
     .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
 
 (canRun ? describe : describe.skip)("Cashier vault on a Yaci devnet", () => {
-  it("places a claim within the limit and pays it in ticket order", async () => {
+  it("runs a vault from creation to closing", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
     // The business: creates the vault, holds the approval key, pays out.
@@ -125,7 +137,8 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
     // The two Settings instances: who approves payments, and the terms.
     const keys = await launchKeys(chain, business.wallet, [businessKey]);
     await send(keys.built);
-    const termsLaunch = await launchTerms(chain, business.wallet, terms, 60_000);
+    // A change to the terms needs 5 seconds' notice here; 7 days in real use.
+    const termsLaunch = await launchTerms(chain, business.wallet, terms, 5_000);
     await send(termsLaunch.built);
 
     let deployment: VaultDeployment = {
@@ -134,7 +147,8 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
       terms: termsLaunch.record,
       stable: { policyId: token.policyId, name: token.name },
       creatorKeyHash: businessKey,
-      closingPeriod: 90 * 24 * 60 * 60 * 1000,
+      // 20 seconds here; 90 days in real use.
+      closingPeriod: 20_000,
       feeAddress: fees.address,
       payFeeBps: 100,
       placeFee: 0,
@@ -210,5 +224,67 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
 
     // Nothing is left to pay.
     await expect(vault.pay(business.wallet, businessKey)).rejects.toThrow(/no claim waiting/);
+
+    // ---- Cancel and skip. Two more claims join the line: tickets 1 and 2.
+    const first = await vault.place(member.wallet, { ...claim, points: 500n });
+    await send(first.built, member.wallet, business.wallet);
+    const second = await vault.place(member.wallet, { ...claim, points: 300n });
+    await send(second.built, member.wallet, business.wallet);
+    expect((await vault.tickets()).map((t) => t.ticket.number)).toEqual([1n, 2n]);
+
+    // Only the member can cancel their ticket.
+    const notTheirs = await vault.cancel(business.wallet, 1n);
+    await notTheirs.sign();
+    await expect(notTheirs.submit()).rejects.toThrow();
+    await send(await vault.cancel(member.wallet, 1n));
+    expect((await vault.tickets()).map((t) => t.ticket.status)).toEqual(["cancelled", "waiting"]);
+
+    // A cancelled claim is not paid. It is skipped, and the line moves up.
+    await expect(vault.pay(business.wallet, businessKey)).rejects.toThrow(/cancelled/);
+    await send((await vault.skip(business.wallet, businessKey)).built);
+    await send((await vault.pay(business.wallet, businessKey)).built);
+    expect(await stableOf(provider, member.address, token.unit)).toBe(130n);
+    pool = await vault.pool();
+    expect(pool.balance).toBe(9_870n);
+    expect(pool.state.nextToServe).toBe(3n);
+    expect(pool.state.waitingTotal).toBe(0n);
+
+    // ---- Fees go to the fee address and nowhere else.
+    await send(await vault.collectFees(business.wallet, businessKey));
+    expect(await stableOf(provider, fees.address, token.unit)).toBe(1n);
+    pool = await vault.pool();
+    expect(pool.balance).toBe(9_869n);
+    expect(pool.state.feesOwed).toBe(0n);
+
+    // ---- While paused, no claim can be placed.
+    await send(await vault.setPaused(business.wallet, businessKey, true));
+    await expect(vault.place(member.wallet, { ...claim, points: 100n })).rejects.toThrow(/paused/);
+    await send(await vault.setPaused(business.wallet, businessKey, false));
+
+    // ---- New terms are announced first and take effect after the notice period.
+    const better: Terms = { ...terms, rateNum: 2n };
+    const proposal = await vault.proposeTerms(business.wallet, better, 15_000);
+    await send(proposal.built);
+    let current = await vault.terms();
+    expect(current.terms).toEqual(terms);
+    expect(current.pending).toEqual({ terms: better, applyAfter: proposal.applyAfter });
+    await expect(vault.applyTerms(business.wallet)).rejects.toThrow();
+    await waitUntil(provider, proposal.applyAfter);
+    await send(await vault.applyTerms(business.wallet));
+    current = await vault.terms();
+    expect(current.terms).toEqual(better);
+    expect(current.pending).toBeNull();
+
+    // ---- Closing: the business gets what is left only after the closing period.
+    const closing = await vault.startClosing(business.wallet, businessKey, 15_000);
+    await send(closing.built);
+    expect((await vault.pool()).state.closingSince).not.toBeNull();
+    await expect(vault.withdrawRemaining(business.wallet, businessKey)).rejects.toThrow(
+      /closing period/,
+    );
+    await waitUntil(provider, closing.withdrawAfter);
+    await send(await vault.withdrawRemaining(business.wallet, businessKey));
+    expect((await vault.pool()).balance).toBe(0n);
+    expect(await stableOf(provider, business.address, token.unit)).toBe(9_869n);
   }, 600_000);
 });
