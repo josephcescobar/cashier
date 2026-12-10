@@ -2,8 +2,12 @@ import {
   demoToken,
   launchKeys,
   launchTerms,
+  newApiKey,
+  openApiKey,
   payFee,
+  paymentKeyHash,
   type Terms,
+  TICKET_DEPOSIT,
   Vault,
   type VaultDeployment,
   vaultSeed,
@@ -12,10 +16,10 @@ import {
 import { useEffect, useState } from "react";
 
 import { useApp } from "../app";
-import { config } from "../env";
-import { amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
-import { clearSetup, loadSetup, saveSetup, type Setup } from "../storage";
-import { Action, Card, Field, Tip, whole } from "./parts";
+import { config, networkId } from "../env";
+import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
+import { apiKeyAddress, clearSetup, loadSetup, saveApiKeyAddress, saveSetup, type Setup } from "../storage";
+import { Action, Card, Copy, Field, Tip, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const MINUTE = 60_000;
@@ -278,11 +282,19 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   );
 }
 
+/**
+ * API keys just made, by vault, until their owner says they have saved them.
+ * Held in memory only, so that leaving the Business tab for a moment does not
+ * lose a key that was never copied. A reload clears it.
+ */
+const freshKeys = new Map<string, { apiKey: string; address: string }>();
+
 function ManageVault() {
   const { chain, vault, data, wallets, balances, run, send, now } = useApp();
   const [fundText, setFundText] = useState("10000");
   const [termsText, setTermsText] = useState<TermsText | null>(null);
-  const [keysText, setKeysText] = useState<string | null>(null);
+  const [showKeys, setShowKeys] = useState(false);
+  const [, bump] = useState(0);
   const business = wallets.business;
   if (!vault || !data) return null;
 
@@ -295,6 +307,28 @@ function ManageVault() {
   const notApprover = noWallet ?? (!keys.includes(key) ? "this wallet is not an approval key of the vault" : null);
   const notCreator = notApprover ?? (key !== deployment.creatorKeyHash ? "only the wallet that created the vault can do this" : null);
   const notTermsOwner = noWallet ?? (key !== deployment.terms.authKeyHash ? "only the wallet that created the vault can do this" : null);
+  const notKeysOwner = noWallet ?? (key !== deployment.keys.authKeyHash ? "only the wallet that created the vault can do this" : null);
+
+  // The owner's key stays registered, because pausing, paying, closing and
+  // withdrawing need an approval key's signature as well as the creator's.
+  // Every other registered key is an API key; making a new one replaces them.
+  const vaultId = vault.scripts.cashier.hash;
+  const apiKeys = keys.filter((k) => k !== deployment.creatorKeyHash);
+  const fresh = freshKeys.get(vaultId);
+  const makeApiKey = () =>
+    void run(apiKeys.length === 0 ? "Create API key" : "Rotate API key", async (report) => {
+      const apiKey = newApiKey();
+      const address = await (await openApiKey({ apiKey, networkId })).getChangeAddress();
+      const hash = paymentKeyHash(address);
+      // A short validity window: the new key can be in force as soon as it ends.
+      const proposal = await vault.proposeApprovalKeys(business!.wallet, [deployment.creatorKeyHash, hash], 60_000);
+      await send("1 of 2: new API key named", proposal.built, [business!], report);
+      report("Waiting for the chain to pass the proposal's time");
+      await waitUntil(chain!.provider, proposal.applyAfter);
+      await send("2 of 2: new API key in force", await vault.applyApprovalKeys(business!.wallet), [business!], report);
+      saveApiKeyAddress(hash, address);
+      freshKeys.set(vaultId, { apiKey, address });
+    });
 
   const head = tickets[0]?.ticket;
   const headCost = head ? head.amount + payFee(head.amount, deployment.payFeeBps) : 0n;
@@ -305,8 +339,6 @@ function ManageVault() {
   const editing = termsText ?? toText(terms);
   const newTerms = parseTerms(editing);
   const sameTerms = newTerms !== null && (Object.keys(terms) as (keyof Terms)[]).every((k) => newTerms[k] === terms[k]);
-  const newKeys = (keysText ?? keys.join("\n")).split(/[\s,]+/).filter(Boolean);
-  const keysValid = newKeys.length > 0 && newKeys.every((k) => /^[0-9a-f]{56}$/.test(k));
 
   const one = (title: string, done: string, build: () => Promise<Parameters<typeof send>[1]>) =>
     void run(title, async (report) => {
@@ -499,40 +531,98 @@ function ManageVault() {
         </div>
       </Card>
 
-      <Card collapsible title="Approval keys">
+      <Card collapsible title="Keys">
         <p className="muted">
-          One of these keys must sign every claim and every payment. If a key leaks, replace it here: the change needs no
-          notice period and is in force a minute or two later.
+          Two keys can approve claims and payments on this vault: your wallet's own key, and one API key for your
+          platform's server. Only your wallet can pause, close or change the keys.
         </p>
-        <Field label="Key hashes, one per line" hint="If this wallet's own key is left out, it can no longer approve anything.">
-          <textarea rows={Math.max(2, newKeys.length)} value={keysText ?? keys.join("\n")} onChange={(e) => setKeysText(e.target.value)} />
-        </Field>
-        <Action
-          kind="plain"
-          onClick={() =>
-            void run("Replace approval keys", async (report) => {
-              // A short validity window: the new keys can be in force as soon as it ends.
-              const proposal = await vault.proposeApprovalKeys(business!.wallet, newKeys, 60_000);
-              await send("1 of 2: new approval keys named", proposal.built, [business!], report);
-              report("Waiting for the chain to pass the proposal's time");
-              await waitUntil(chain!.provider, proposal.applyAfter);
-              await send("2 of 2: new approval keys in force", await vault.applyApprovalKeys(business!.wallet), [business!], report);
-              setKeysText(null);
-            })
-          }
-          why={
-            noWallet ??
-            (key !== deployment.keys.authKeyHash
-              ? "only the wallet that created the vault can do this"
-              : !keysValid
-                ? "each key hash is 56 hex characters"
-                : newKeys.join() === keys.join()
-                  ? "change the list first"
-                  : null)
-          }
-        >
-          Replace approval keys
-        </Action>
+        <div className="control">
+          <div>
+            <div className="control-head">
+              <strong>Owner key</strong>
+              <Tip text="Your wallet's own key. It never leaves your wallet." />
+            </div>
+            <p className="fine">The key of the wallet that created this vault.</p>
+            {showKeys && (
+              <p className="key-line">
+                <span className="fine">Key hash</span> <code>{deployment.creatorKeyHash}</code>{" "}
+                <Copy text={deployment.creatorKeyHash} />
+                {!keys.includes(deployment.creatorKeyHash) && (
+                  <span className="chip chip-warn">not registered on the vault</span>
+                )}
+              </p>
+            )}
+          </div>
+          <button type="button" className="button plain" aria-pressed={showKeys} onClick={() => setShowKeys(!showKeys)}>
+            {showKeys ? "Hide keys" : "Show keys"}
+          </button>
+        </div>
+        <div className="control">
+          <div>
+            <div className="control-head">
+              <strong>API key</strong>
+              <Tip text="The key your platform's server uses to send your members' claims to the vault." />
+              <span className={apiKeys.length > 0 ? "status status-on" : "status status-off"}>
+                <span className="status-dot" aria-hidden="true" />
+                {apiKeys.length === 0 ? "No API key yet" : apiKeys.length === 1 ? "Active" : `${apiKeys.length} keys active`}
+              </span>
+            </div>
+            <p className="fine">
+              It goes in your platform's environment variables. It can approve claims and keep the line moving, and
+              nothing else. If it leaks, rotate it: the old key stops working a minute or two later.
+            </p>
+            {showKeys &&
+              apiKeys.map((hash) => (
+                <div key={hash}>
+                  <p className="key-line">
+                    <span className="fine">Key hash</span> <code>{hash}</code> <Copy text={hash} />
+                  </p>
+                  {apiKeyAddress(hash) && (
+                    <p className="key-line">
+                      <span className="fine">Its wallet</span> <code>{apiKeyAddress(hash)}</code>{" "}
+                      <Copy text={apiKeyAddress(hash)!} />
+                    </p>
+                  )}
+                </div>
+              ))}
+          </div>
+          <Action kind="plain" onClick={makeApiKey} why={notKeysOwner}>
+            {apiKeys.length === 0 ? "Create API key" : "Rotate API key"}
+          </Action>
+        </div>
+        {fresh && (
+          <div className="secret" role="alert">
+            <strong>Your new API key</strong>
+            <p>
+              Copy it now. It is shown this once and is not stored anywhere: not in this browser, and not on any
+              server. If you lose it, rotate the key.
+            </p>
+            <pre className="secret-value">CASHIER_API_KEY={fresh.apiKey}</pre>
+            <div className="row">
+              <Copy text={`CASHIER_API_KEY=${fresh.apiKey}`} label="Copy the line" />
+              <Copy text={fresh.apiKey} label="Copy the key only" />
+            </div>
+            <p>
+              The key has its own wallet, which pays the transaction fee and the {ada(TICKET_DEPOSIT)} ADA deposit of
+              each claim it places. Send it some test ADA before your server starts:
+            </p>
+            <p className="key-line">
+              <code>{fresh.address}</code> <Copy text={fresh.address} />
+            </p>
+            <div className="row">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  freshKeys.delete(vaultId);
+                  bump((n) => n + 1);
+                }}
+              >
+                I have saved it
+              </button>
+            </div>
+          </div>
+        )}
       </Card>
     </>
   );

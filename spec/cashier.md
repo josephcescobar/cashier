@@ -93,6 +93,13 @@ A `settings` instance with `apply_delay = 0`, proposed and applied by the
 creator. Its value is the wallet's `WalletConfig { members, threshold }`.
 Replacing an approval key takes effect as soon as it is proposed and applied.
 
+The interface keeps two approval keys: the creator's own, and one **API key**
+for the business's server. The API key is an ordinary key pair made off-chain;
+nothing on-chain tells it apart. What limits it is that every action other
+than `Place`, `Pay`, `Skip` and `CollectFees` also needs `creator`. The
+creator's key stays among the approval keys because the creator's own actions
+are wallet `Spend`s too, and so need an approval key's signature.
+
 ### Settings: terms
 
 A `settings_typed` instance whose `apply_delay` is the vault's **notice
@@ -329,7 +336,8 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
 ## Assumptions
 
 - The stablecoin behaves like an ordinary native asset.
-- The approval keys are kept by the business. `threshold` is 1.
+- The approval keys are kept by the business: one in the creator's wallet, one
+  (the API key) on the business's server. `threshold` is 1.
 - Validity ranges are short, so on-chain time is close to real time.
 - The contracts-library contracts behave as their specifications state. They
   are pre-release and not audited, and neither is this project.
@@ -364,7 +372,9 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
   closing: fund, place with both signatures, pay, cancel, skip, collect fees,
   pause, change the terms with notice, start closing, withdraw. It also checks
   that the chain rejects a claim the business did not sign and a cancellation
-  the ticket's owner did not sign. Replacing the approval keys is not in it.
+  the ticket's owner did not sign. Replacing the approval keys is not in it;
+  creating an API key, using it to place and pay a claim, and rotating it were
+  checked by hand on a devnet.
 - Compiled validators: `blueprint/plutus.json` (CIP-57 blueprint). The Smart
   Wallet and Settings validators ship precompiled in `@contracts-library/meshjs`.
 - Pinned versions: `contracts-library-aiken` v0.1.0 and

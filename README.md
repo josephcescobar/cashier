@@ -83,7 +83,7 @@ It has three parts:
   claim right now, the terms and any announced change, the line, and the
   vault's addresses and policy ids.
 - **Business**: create a vault, fund it, pay the line, announce new terms,
-  pause, send fees, replace approval keys, close and withdraw.
+  pause, send fees, create or rotate the API key, close and withdraw.
 - **Member**: a demo rewards site, standing in for a business's own. A member
   redeems points for a claim, sees their place in line, and can cancel.
 
@@ -161,6 +161,37 @@ member too. The other commands (`cancel`, `skip`, `collect-fees`, `pause`,
 
 The demo token is a stand-in for a stablecoin that anyone can mint. It has no
 value.
+
+### The API key: a business's own server
+
+A business's platform approves its members' claims from its own server. For
+that it holds the vault's **API key**, made on the Business page under
+**Keys**. There is no service behind the key: it is a signing key, made in the
+browser, whose key hash is named among the vault's approval keys.
+
+- It can approve claims and keep the line moving (pay, skip a cancelled claim,
+  send the fees owed to their address). It cannot pause, close, withdraw or
+  change the keys: those need the creator's wallet as well.
+- It is shown once and stored nowhere. A lost key is replaced by rotating it.
+- Rotating it names a new key on the vault. The old one stops working as soon
+  as that is in force, a minute or two later, because the contract no longer
+  accepts its signature.
+- The creator's own key stays registered next to it, since pausing, paying,
+  closing and withdrawing also need an approval key's signature.
+
+On the server, the key goes in the environment in place of `MNEMONIC`, with
+the vault's public details in `off-chain/vault.json`:
+
+```bash
+CASHIER_API_KEY=xprv1...   # in off-chain/.env.local
+just -f off-chain/Justfile cashier wallet                             # the key's own wallet: send it some ADA
+just -f off-chain/Justfile cashier place 1000 <memberRef> <address>   # a claim that pays out to a member
+just -f off-chain/Justfile cashier pay
+```
+
+The key's wallet pays the transaction fee and each claim's deposit. In code,
+`openApiKey` from the off-chain library gives the same wallet to pass to
+`vault.place` and `vault.pay`.
 
 ## Network
 

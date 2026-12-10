@@ -4,7 +4,7 @@ import { config as loadDotenv } from "dotenv";
 import { BlockfrostProvider, MeshWallet, YaciProvider } from "@meshsdk/core";
 
 import type { VaultDeployment } from "./cashier.js";
-import { type ChainProvider, patient } from "./chain.js";
+import { type ChainProvider, openApiKey, patient } from "./chain.js";
 
 export { type ChainProvider, resolveNetwork, waitForTx, waitUntil } from "./chain.js";
 
@@ -41,6 +41,8 @@ export type ChainEnv = {
   networkId: 0 | 1;
   provider: ProviderConfig;
   mnemonic: string[];
+  /** A Cashier API key. When set, it is the wallet, and MNEMONIC is not used. */
+  apiKey?: string;
 };
 
 export type EnvResult = { ok: true; env: ChainEnv } | { ok: false; missing: string[] };
@@ -52,7 +54,9 @@ export type EnvResult = { ok: true; env: ChainEnv } | { ok: false; missing: stri
  * already set in `process.env`.
  *
  * Needs a way to reach the chain (INDEXER_URL, DEMETER_API_KEY or
- * BLOCKFROST_PROJECT_ID) and, unless `needsWallet` is false, MNEMONIC.
+ * BLOCKFROST_PROJECT_ID) and, unless `needsWallet` is false, a wallet:
+ * MNEMONIC, or CASHIER_API_KEY on a business's server (which wins if both are
+ * set).
  * CARDANO_NETWORK is optional (preview | preprod | mainnet; default preprod).
  */
 export function loadEnv(
@@ -64,6 +68,7 @@ export function loadEnv(
 
   const network = (process.env.CARDANO_NETWORK ?? "preprod") as Network;
   const mnemonicRaw = process.env.MNEMONIC ?? "";
+  const apiKey = (process.env.CASHIER_API_KEY ?? "").trim();
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
   const blockfrostId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
   const demeterKey = (process.env.DEMETER_API_KEY ?? "").trim();
@@ -87,7 +92,9 @@ export function loadEnv(
     missing.push("DEMETER_API_KEY or BLOCKFROST_PROJECT_ID (or start a local devnet: INDEXER_URL)");
   }
 
-  if (options.needsWallet !== false && !mnemonicRaw.trim()) missing.push("MNEMONIC");
+  if (options.needsWallet !== false && !mnemonicRaw.trim() && !apiKey) {
+    missing.push("MNEMONIC (or CASHIER_API_KEY, on a business's server)");
+  }
   if (missing.length > 0) return { ok: false, missing };
 
   return {
@@ -97,6 +104,7 @@ export function loadEnv(
       networkId: NETWORK_IDS[network],
       provider,
       mnemonic: mnemonicRaw.trim() ? mnemonicRaw.trim().split(/\s+/) : [],
+      ...(apiKey ? { apiKey } : {}),
     },
   };
 }
@@ -134,7 +142,8 @@ export function saveDeployment(deployment: VaultDeployment, path = DEPLOYMENT_FI
 
 /**
  * Wire up a provider (devnet, Blockfrost or Demeter, per the environment) and a
- * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
+ * MeshWallet: the one an API key stands for when CASHIER_API_KEY is set, else
+ * the one behind MNEMONIC. The wallet is initialized and ready to use.
  */
 export async function createWalletFromEnv(env: ChainEnv): Promise<{
   wallet: MeshWallet;
@@ -145,6 +154,9 @@ export async function createWalletFromEnv(env: ChainEnv): Promise<{
   // 10 s), and a submit clears that cache, so the next build sees the UTxOs
   // the last one spent as gone.
   const provider = createProvider(env.provider);
+  if (env.apiKey) {
+    return { wallet: await openApiKey({ apiKey: env.apiKey, networkId: env.networkId, provider }), provider };
+  }
   const wallet = new MeshWallet({
     networkId: env.networkId,
     fetcher: provider,

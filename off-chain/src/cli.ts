@@ -39,11 +39,15 @@ import {
 //   npx tsx src/cli.ts create-vault       create a vault; safe to re-run if it stops
 //   npx tsx src/cli.ts addresses          the vault's script addresses and policy ids
 //   npx tsx src/cli.ts fund <amount>
-//   npx tsx src/cli.ts place <points> [memberRefHex]
+//   npx tsx src/cli.ts place <points> [memberRefHex] [payoutAddress]
 //   npx tsx src/cli.ts pay | skip | collect-fees | pause | unpause
 //   npx tsx src/cli.ts cancel <ticketNumber>
 //   npx tsx src/cli.ts propose-terms key=value ... | apply-terms
 //   npx tsx src/cli.ts start-closing | cancel-closing | withdraw
+//
+// On a business's server the wallet is the vault's API key (CASHIER_API_KEY)
+// instead: it can `place` a claim that pays out to a member's address, and
+// `pay` the line. The vault itself is read from vault.json.
 //
 // `create-vault` and `propose-terms` take terms as key=value pairs, e.g.
 // `rate=1/10 low=2500 max=25 claims=1 days=7`; anything left out keeps its
@@ -329,9 +333,13 @@ async function main(): Promise<void> {
       return send(session, `Fund ${amount}`, await requireVault(session).fund(session.wallet, amount));
     }
     case "place": {
+      // The payout goes to the member's address when one is given. This wallet
+      // approves the claim and pays for the transaction either way.
+      const payout = args[2] ?? session.address;
+      paymentKeyHash(payout);
       const placed = await requireVault(session).place(session.wallet, {
         points: BigInt(args[0] ?? ""),
-        payout: session.address,
+        payout,
         memberRef: args[1] ?? "",
         approvalKeyHash: key,
       });

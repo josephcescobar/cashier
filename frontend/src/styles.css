@@ -136,6 +136,11 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .status-on { color: var(--accent); background: var(--accent-soft); }
 .status-on .status-dot { animation: status-pulse 2s ease-out infinite; }
 .status-paused { color: var(--warn); background: var(--warn-soft); }
+.status-off { color: var(--muted); background: var(--paper); border: 1px solid var(--line); }
+.key-line { margin-top: 6px; overflow-wrap: anywhere; }
+.key-line code { font-size: 12px; }
+.secret { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.secret-value { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 @keyframes status-pulse { 0% { box-shadow: 0 0 0 0 rgba(20, 96, 63, 0.45); } 100% { box-shadow: 0 0 0 7px rgba(20, 96, 63, 0); } }
 @media (prefers-reduced-motion: reduce) { .status-on .status-dot { animation: none; } }
 

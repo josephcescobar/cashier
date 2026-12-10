@@ -1,6 +1,7 @@
 import {
   type BlockfrostProvider,
   customNetwork,
+  MeshWallet,
   type NetworkInput,
   type YaciProvider,
 } from "@meshsdk/core";
@@ -12,6 +13,39 @@ import { chainTime } from "./cashier.js";
 
 /** A provider with a Blockfrost-compatible API: Blockfrost, Demeter or a Yaci devnet. */
 export type ChainProvider = BlockfrostProvider | YaciProvider;
+
+// An API key is what a business puts on its own server so that the server can
+// approve its members' claims. It is the root private key of a wallet made for
+// that one job, written as a single string ("xprv1…"). The wallet's payment
+// key is named among the vault's approval keys, so it can sign claims and
+// payments and nothing else: pausing, closing, withdrawing and changing the
+// keys all need the vault's creator as well.
+//
+// There is no service behind it. Whoever holds the string holds the key, and
+// it stops working the moment the creator replaces it on the vault.
+
+/** Make a new API key. Nothing is registered until its key hash is named on a vault. */
+export function newApiKey(): string {
+  return MeshWallet.brew(true) as string;
+}
+
+/** Open the wallet an API key stands for. Without a provider it can sign but not look anything up. */
+export async function openApiKey(options: {
+  apiKey: string;
+  networkId: 0 | 1;
+  provider?: ChainProvider;
+}): Promise<MeshWallet> {
+  const bech32 = options.apiKey.trim();
+  if (!/^xprv1[0-9a-z]{50,}$/.test(bech32)) throw new Error("That is not a Cashier API key");
+  const wallet = new MeshWallet({
+    networkId: options.networkId,
+    fetcher: options.provider,
+    submitter: options.provider,
+    key: { type: "root", bech32 },
+  });
+  await wallet.init();
+  return wallet;
+}
 
 /**
  * The network to build for. A public network is known by name. A local

@@ -65,7 +65,7 @@ Cashier reduces how much a member has to trust a business. It does not remove th
 **Businesses**
 
 - You are responsible for your points programme, for what you tell your members about it, and for honouring it.
-- You are responsible for keeping your approval keys safe and for replacing them if they are exposed.
+- You are responsible for keeping your approval keys safe, including the API key on your server, and for replacing them if they are exposed. An API key is shown once; we do not keep it and cannot recover it.
 - You are responsible for your own legal and tax obligations, including any that concern payments to your members, consumer protection, sanctions and anti-money-laundering rules. This version of Cashier includes no checks of that kind.
 
 **Members**

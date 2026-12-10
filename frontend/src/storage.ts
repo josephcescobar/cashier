@@ -94,6 +94,20 @@ export const loadSetup = (): Setup | null => read<Setup | null>(SETUP, null);
 export const saveSetup = (setup: Setup) => write(SETUP, setup);
 export const clearSetup = () => localStorage.removeItem(SETUP);
 
+// ---------------------------------------------------------------- API keys
+// Only what is public about an API key is kept: the address of its wallet, by
+// key hash, so the page can say where to send the ADA its server needs. The
+// key itself is shown once when it is made and is never stored.
+
+const API_KEY_ADDRESSES = `${SPACE}apiKeyAddresses`;
+
+export const apiKeyAddress = (keyHash: string): string | null =>
+  read<Record<string, string>>(API_KEY_ADDRESSES, {})[keyHash] ?? null;
+
+export function saveApiKeyAddress(keyHash: string, address: string): void {
+  write(API_KEY_ADDRESSES, { ...read<Record<string, string>>(API_KEY_ADDRESSES, {}), [keyHash]: address });
+}
+
 // ---------------------------------------------------------------- merchant demo
 // The simulated merchant keeps its members' points and its record of approved
 // claims here. A real business keeps both on its own systems.
