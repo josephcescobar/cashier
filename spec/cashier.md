@@ -1,9 +1,11 @@
 # Cashier protocol
 
-> Status: written before the code. The validators described here are not
-> implemented yet. Until they are, the repository still builds the gift-card
-> example it was generated with. This document is updated in the same change as
-> the code it describes.
+> Status: the two validators are implemented and unit-tested. Creating a vault,
+> funding it, placing a claim and paying it are built off-chain and run end to
+> end on a local devnet. The other transactions are not built off-chain yet; see
+> [Implementation](#implementation). The repository still contains the gift-card
+> example it was generated with, until Cashier's flows replace it. This document
+> is updated in the same change as the code it describes.
 
 ## Overview
 
@@ -55,8 +57,9 @@ Cashier is built on the
   genuine and unique.
 - **Settings NFTs**: identify the vault's two Settings UTxOs (approval keys and
   terms).
-- **Test token** (demo only): a freely mintable token that stands in for a
-  stablecoin on test networks. It is not part of the protocol.
+- **Test token** (demo only): a token anyone can mint, which stands in for a
+  stablecoin on test networks. Its policy is a native script with no
+  conditions. It is not part of the protocol and has no value.
 
 ## How the library contracts are used
 
@@ -115,9 +118,10 @@ passed. Proposing again replaces the pending change and restarts the wait.
 One script with four handlers. Its hash is the ticket policy id, the ticket
 script address and the credential the wallet lists in `spenders`.
 
-Parameters, all fixed when the vault is created:
+It takes one parameter, a `Config` record, fixed when the vault is created.
+Its fields:
 
-| Parameter | Meaning |
+| Field | Meaning |
 |---|---|
 | `wallet`, `wallet_token_name` | The vault's Smart Wallet credential and NFT name. |
 | `terms_policy`, `terms_token_name` | The NFT of the terms Settings UTxO. |
@@ -168,17 +172,21 @@ other assets and, apart from the fields named, the same state.
 
 | Action | Must hold |
 |---|---|
-| `Place { ticket_out }` | Not `paused`. If closing has started, the transaction's upper bound is before `closing_since + closing_period`. The terms Settings UTxO is a reference input with well-formed terms. Exactly one ticket token is minted, named for `next_ticket`. Output `ticket_out` is at the `cashier` script address, holds that token, has no reference script, and carries an inline ticket datum with `number = next_ticket`, `status = Waiting`, `points > 0`, `amount > 0`, `amount = points * rate_num / rate_den`, a key payment credential in `payout`, and a `member_ref` of at most 32 bytes. `amount` is within the claim limit. If `place_fee > 0`, an output pays at least that much lovelace to `fee_address`. Pool value unchanged. State: `next_ticket + 1`, `waiting_total + amount`. |
+| `Place { ticket_out, fee_out }` | Not `paused`. If closing has started, the transaction's upper bound is before `closing_since + closing_period`. The terms Settings UTxO is a reference input with well-formed terms. Exactly one ticket token is minted, named for `next_ticket`. Output `ticket_out` is at the `cashier` script address, holds that token, has no reference script, and carries an inline ticket datum with `number = next_ticket`, `status = Waiting`, `points > 0`, `amount > 0`, `amount = points * rate_num / rate_den`, a key payment credential in `payout`, and a `member_ref` of at most 32 bytes. `amount` is within the claim limit. If `place_fee > 0`, output `fee_out` pays at least that much lovelace to `fee_address`. No ticket UTxO is spent. Pool value unchanged. State: `next_ticket + 1`, `waiting_total + amount`. |
 | `Pay { payout_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Waiting`. Its token is burned. Output `payout_out` is at the ticket's `payout` address with at least `amount` of the stablecoin and at least the ticket UTxO's lovelace. With `fee = amount * pay_fee_bps / 10000`: the pool's stablecoin falls by exactly `amount`, and what remains is at least `fees_owed + fee`. State: `next_to_serve + 1`, `waiting_total - amount`, `fees_owed + fee`. |
 | `Skip { refund_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Cancelled`. Its token is burned. Output `refund_out` is at the ticket's `payout` address with at least the ticket UTxO's lovelace. Pool value unchanged. State: `next_to_serve + 1`, `waiting_total - amount`. |
 | `CollectFees { fee_out }` | `fees_owed > 0`. Output `fee_out` is at `fee_address` with at least `fees_owed` of the stablecoin. The pool's stablecoin falls by exactly `fees_owed`. State: `fees_owed = 0`. |
 | `SetPaused { paused }` | Authorised by `creator`. The new value differs from the old. State: `paused`. |
 | `StartClosing` | Authorised by `creator`. `closing_since` is none. The transaction has a finite upper bound. State: `closing_since` is set to a time at or after that upper bound. |
 | `CancelClosing` | Authorised by `creator`. `closing_since` is set. State: `closing_since` is none. |
-| `WithdrawRemaining` | Authorised by `creator`. `closing_since` is set and the transaction's lower bound is at or after `closing_since + closing_period`. No waiting claim can be paid: either `next_to_serve = next_ticket`, or the ticket numbered `next_to_serve` is a reference input, is `Waiting`, and its `amount` is more than `balance - fees_owed`. The pool keeps its lovelace and at least `fees_owed` of the stablecoin. State unchanged. |
+| `WithdrawRemaining` | Authorised by `creator`. `closing_since` is set and the transaction's lower bound is at or after `closing_since + closing_period`. No waiting claim can be paid: either `next_to_serve = next_ticket`, or the ticket numbered `next_to_serve` is a reference input, is `Waiting`, and its `amount` plus its pay fee is more than `balance - fees_owed`. The pool keeps its lovelace and at least `fees_owed` of the stablecoin. State unchanged. |
 
 "Authorised by `creator`" uses the library's `is_authorized`: a signature for a
 key, a zero withdrawal for a script.
+
+Every action other than `Place`, `Pay` and `Skip` also requires that no ticket
+token is minted or burned and no ticket UTxO is spent, so a ticket cannot be
+forged or rewritten in a transaction whose action is about something else.
 
 #### `mint` handler: ticket tokens
 
@@ -216,8 +224,13 @@ one such transaction per block. Off-chain code retries when two collide.
 
 ### Create a vault
 
-1. Launch the two Settings instances and register `vault_admin`.
-2. Mint the wallet NFT, spending `seed`, authorised by `vault_admin`. The wallet
+1. Launch the two Settings instances.
+2. Publish the `cashier` and Smart Wallet scripts as reference scripts and
+   register `vault_admin`, without spending `seed`. Later transactions refer to
+   the published scripts instead of carrying them: together they are too large
+   for one transaction. They are held at the `vault_admin` script address,
+   which has no spend handler, so they cannot be removed.
+3. Mint the wallet NFT, spending `seed`, authorised by `vault_admin`. The wallet
    datum lists `cashier` with the initial state, and `cashier` is published in
    this transaction, as the Smart Wallet requires.
 
@@ -305,7 +318,7 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
 | The business worsens the rate for members without notice | Blocked. Invariant 6. |
 | The business alters or removes a placed claim | Blocked. Invariant 3. |
 | Someone forges a ticket | Blocked. A ticket counts only with its token, minted only by a valid `Place`. |
-| Someone deposits unrelated tokens into the pool | Harmless. Only the stablecoin is counted. The tokens stay in the pool. |
+| Someone deposits unrelated tokens into the pool | No funds are at risk: only the stablecoin is counted. The tokens stay in the pool and enlarge its UTxO, which raises the cost of every later transaction. Not prevented in this version. A depositor rule script that accepts only the stablecoin would prevent it. |
 | A member cancels and expects to keep their place | They do not. A new claim gets a new, higher number. |
 | An approval key leaks | The attacker can place claims within the claim limit and trigger payments in order, until the creator replaces the key, which takes effect at once. Placed tickets stay valid. |
 | The business stops approving claims | Allowed. Approval is the business's decision. |
@@ -336,9 +349,20 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
 
 ## Implementation
 
-- Validators: `on-chain/` (Aiken).
-- Transactions: `off-chain/` (MeshJS), using the contracts-library builders for
-  the Smart Wallet and Settings parts.
+- Validators: `on-chain/validators/cashier.ak` and
+  `on-chain/validators/vault_admin.ak`. The rules are in
+  `on-chain/lib/cashier/rules.ak`, their types in `types.ak` and their tests in
+  `rules.test.ak`: a passing case for every action and the attempts to break it
+  listed in the threat model.
+- Transactions: `off-chain/src/cashier.ts` (MeshJS), using the contracts-library
+  script constructors, data encoders and Settings builders. Built so far:
+  launching the two Settings instances, publishing the scripts, creating a
+  vault, funding it, placing a claim and paying one. Not built off-chain yet:
+  cancelling and skipping, collecting fees, pausing, closing and withdrawing,
+  and changing the terms or the approval keys. The validators already enforce
+  the rules for all of them.
+- End-to-end test: `off-chain/src/cashier.integration.test.ts`, run by
+  `just test` against a local Yaci devnet.
 - Compiled validators: `blueprint/plutus.json` (CIP-57 blueprint). The Smart
   Wallet and Settings validators ship precompiled in `@contracts-library/meshjs`.
 - Pinned versions: `contracts-library-aiken` v0.1.0 and

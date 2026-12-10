@@ -1,0 +1,214 @@
+import { existsSync } from "node:fs";
+
+import { config as loadDotenv } from "dotenv";
+import { type BuiltTx, MeshWallet, YaciProvider } from "@meshsdk/core";
+import { describe, expect, it } from "vitest";
+
+import {
+  chooseVaultSeed,
+  demoToken,
+  launchKeys,
+  launchTerms,
+  mintDemoToken,
+  paymentKeyHash,
+  type Terms,
+  Vault,
+  type VaultDeployment,
+} from "./cashier.js";
+import { hasBundledBlueprint } from "./contract.js";
+import { resolveNetwork, waitForTx } from "./node.js";
+
+// End-to-end test of a Cashier vault against a real local devnet (Yaci DevKit):
+// a business creates and funds a vault, a member places a claim that the
+// business co-signs, a claim over the limit is refused, and the claim at the
+// head of the line is paid in full to the member.
+//
+// It is gated like ./contract.integration.test.ts: it runs only when a devnet
+// is available (INDEXER_URL) and the on-chain blueprint has been built, and
+// skips otherwise so `just test` stays green without a devnet.
+
+for (const path of ["../.env", ".env.local", ".env"]) {
+  if (existsSync(path)) loadDotenv({ path, override: false });
+}
+
+const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
+const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
+const canRun = indexerUrl !== "" && hasBundledBlueprint();
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60, ms = 1000): Promise<T> {
+  let last!: T;
+  for (let i = 0; i < tries; i++) {
+    last = await fn();
+    if (ok(last)) return last;
+    await wait(ms);
+  }
+  throw new Error("timed out waiting for the devnet to reach the expected state");
+}
+
+async function freshWallet(provider: YaciProvider, topups: string[]) {
+  const brewed = MeshWallet.brew();
+  const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+  const wallet = new MeshWallet({
+    networkId: 0,
+    fetcher: provider,
+    submitter: provider,
+    key: { type: "mnemonic", words },
+  });
+  await wallet.init();
+  const address = await wallet.getChangeAddress();
+  for (const ada of topups) await provider.addressTopup(address, ada);
+  await poll(
+    () => provider.fetchAddressUTxOs(address),
+    (utxos) => utxos.length >= topups.length,
+  );
+  return { wallet, address, words };
+}
+
+const stableOf = async (provider: YaciProvider, address: string, unit: string) =>
+  (await provider.fetchAddressUTxOs(address))
+    .flatMap((u) => u.output.amount)
+    .filter((a) => a.unit === unit)
+    .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
+
+(canRun ? describe : describe.skip)("Cashier vault on a Yaci devnet", () => {
+  it("places a claim within the limit and pays it in ticket order", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+
+    // The business: creates the vault, holds the approval key, pays out.
+    const business = await freshWallet(provider, ["10", "10", "10000", "10000"]);
+    // The member: places a claim with their own wallet.
+    const member = await freshWallet(provider, ["10", "100"]);
+    // Where protocol fees go.
+    const fees = await freshWallet(provider, []);
+
+    const network = await resolveNetwork(
+      {
+        network: "preprod",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: business.words,
+      },
+      provider,
+    );
+    const chain = { provider, network };
+    const businessKey = paymentKeyHash(business.address);
+
+    /** Sign with every given wallet, submit, and wait for the transaction. */
+    const send = async (built: BuiltTx, ...signers: MeshWallet[]) => {
+      await built.sign(signers.length > 0 ? { signers } : undefined);
+      await built.submit();
+      await waitForTx(provider, built.txHash);
+      return built.txHash;
+    };
+
+    // A stand-in stablecoin, minted to the business.
+    const token = demoToken();
+    await send(await mintDemoToken(chain, business.wallet, 10_000n));
+    await poll(
+      () => stableOf(provider, business.address, token.unit),
+      (held) => held === 10_000n,
+    );
+
+    // 10 points buy 1 unit. With 2,500 or less in the pool the largest claim is
+    // 25; above that it is the same share (1%) of the available balance.
+    const terms: Terms = {
+      rateNum: 1n,
+      rateDen: 10n,
+      lowBalanceLevel: 2_500n,
+      maxClaimAtLow: 25n,
+      claimsPerCycle: 1n,
+      cycleDays: 7n,
+    };
+
+    // The two Settings instances: who approves payments, and the terms.
+    const keys = await launchKeys(chain, business.wallet, [businessKey]);
+    await send(keys.built);
+    const termsLaunch = await launchTerms(chain, business.wallet, terms, 60_000);
+    await send(termsLaunch.built);
+
+    let deployment: VaultDeployment = {
+      seedUtxo: await chooseVaultSeed(chain, business.wallet),
+      keys: keys.record,
+      terms: termsLaunch.record,
+      stable: { policyId: token.policyId, name: token.name },
+      creatorKeyHash: businessKey,
+      closingPeriod: 90 * 24 * 60 * 60 * 1000,
+      feeAddress: fees.address,
+      payFeeBps: 100,
+      placeFee: 0,
+    };
+
+    // Publish the vault's scripts and register its admin, then create it.
+    const prepared = await new Vault(chain, deployment).prepare(business.wallet);
+    await send(prepared.built);
+    deployment = prepared.deployment;
+    const vault = new Vault(chain, deployment);
+    await send(await vault.create(business.wallet));
+
+    let pool = await vault.pool();
+    expect(pool.balance).toBe(0n);
+    expect(pool.state).toEqual({
+      nextTicket: 0n,
+      nextToServe: 0n,
+      waitingTotal: 0n,
+      feesOwed: 0n,
+      paused: false,
+      closingSince: null,
+    });
+    expect((await vault.terms()).terms).toEqual(terms);
+
+    // Fund the pool.
+    await send(await vault.fund(business.wallet, 10_000n));
+    pool = await vault.pool();
+    expect(pool.balance).toBe(10_000n);
+    expect(pool.available).toBe(10_000n);
+
+    // Over the limit (1% of 10,000 is 100): refused before a transaction is built.
+    const claim = { payout: member.address, memberRef: "c0ffee", approvalKeyHash: businessKey };
+    await expect(vault.place(member.wallet, { ...claim, points: 1_010n })).rejects.toThrow(
+      /over the limit/,
+    );
+
+    // The member places a claim of 1,000 points, worth 100. The business co-signs.
+    const placed = await vault.place(member.wallet, { ...claim, points: 1_000n });
+    expect(placed.ticket.amount).toBe(100n);
+    await send(placed.built, member.wallet, business.wallet);
+
+    pool = await vault.pool();
+    expect(pool.state.nextTicket).toBe(1n);
+    expect(pool.state.waitingTotal).toBe(100n);
+    expect(pool.balance).toBe(10_000n);
+    expect(pool.available).toBe(9_900n);
+    const line = await vault.tickets();
+    expect(line.map((t) => t.ticket)).toEqual([placed.ticket]);
+
+    // Without the business's signature the pool does not move.
+    const unsigned = await vault.place(member.wallet, { ...claim, points: 500n });
+    await unsigned.built.sign({ signers: [member.wallet] });
+    await expect(unsigned.built.submit()).rejects.toThrow();
+
+    // The business pays the head of the line: 100 to the member, in full.
+    const paid = await vault.pay(business.wallet, businessKey);
+    expect(paid.ticket).toEqual(placed.ticket);
+    await send(paid.built);
+
+    expect(await stableOf(provider, member.address, token.unit)).toBe(100n);
+    pool = await vault.pool();
+    expect(pool.balance).toBe(9_900n);
+    expect(pool.state).toEqual({
+      nextTicket: 1n,
+      nextToServe: 1n,
+      waitingTotal: 0n,
+      // 1% of the claim, held in the pool for the protocol.
+      feesOwed: 1n,
+      paused: false,
+      closingSince: null,
+    });
+    expect(await vault.tickets()).toEqual([]);
+
+    // Nothing is left to pay.
+    await expect(vault.pay(business.wallet, businessKey)).rejects.toThrow(/no claim waiting/);
+  }, 600_000);
+});

@@ -1,0 +1,956 @@
+import {
+  applyParamsToScript,
+  type Asset,
+  type BuiltTx,
+  certificate,
+  type Data,
+  deserializeAddress,
+  deserializeDatum,
+  guard,
+  type IFetcher,
+  type ISubmitter,
+  mConStr,
+  mConStr0,
+  mConStr1,
+  mConStr2,
+  mint,
+  type NativeScript,
+  networkConfig,
+  type NetworkInput,
+  output,
+  pubKeyAddress,
+  referenceInput,
+  resolveNativeScriptHash,
+  resolveScriptHash,
+  serializeAddressObj,
+  serializePlutusScript,
+  spend,
+  toMeshUtxo,
+  TxBuilder,
+  type TxWallet,
+  type UTxO,
+  validity,
+  withdrawal,
+} from "@meshsdk/core";
+import {
+  addressToData,
+  credentialToData,
+  launchParts,
+  outputRefToData,
+  SETTINGS_TOKEN_NAME,
+  settingsScript,
+  settingsScriptAddress,
+  settingsTypedScript,
+  smartWalletScript,
+  smartWalletScriptAddress,
+  walletConfigToData,
+  walletDatumToData,
+  walletDepositRedeemer,
+  walletMintRedeemer,
+  walletSpendRedeemer,
+} from "@contracts-library/meshjs";
+
+import { bundledBlueprint, findValidator } from "./contract.js";
+
+// Cashier, off-chain: builds the transactions of a vault. See ../spec/cashier.md.
+//
+// A vault is a contracts-library Smart Wallet (the pool) whose only rule script
+// is Cashier's `cashier` validator. Two contracts-library Settings instances
+// sit beside it: one holds the keys that approve payments, the other the terms.
+// This module derives the vault's scripts from a `VaultDeployment`, reads its
+// state from the chain and builds each transaction, UNSIGNED: sign it with
+// `await built.sign(...)` and send it with `await built.submit()`.
+//
+// Like ./contract.ts it has no Node-only dependencies, so a frontend can use it.
+
+const V3 = "V3" as const;
+const UNIT = mConStr0([]);
+
+/** Asset name of a vault's wallet NFT: "vault" in hex. */
+export const WALLET_TOKEN_NAME = "7661756c74";
+
+/** Lovelace a ticket UTxO holds. It is returned with the payout or the refund. */
+export const TICKET_DEPOSIT = 2_000_000n;
+
+/** Lovelace the pool UTxO starts with. It stays in the pool. */
+export const POOL_LOVELACE = 5_000_000n;
+
+/** How long a transaction with an upper validity bound stays valid. */
+export const TX_TTL_MS = 180_000;
+
+export type CashierProvider = IFetcher & ISubmitter;
+
+export type OutRef = { txHash: string; outputIndex: number };
+
+// ------------------------------------------------------------------ types
+
+/** The terms a business sets for future claims. Mirrors the on-chain `Terms`. */
+export type Terms = {
+  /** A claim of `points` pays `points * rateNum / rateDen`, rounded down. */
+  rateNum: bigint;
+  rateDen: bigint;
+  /** The balance at or below which the claim limit stops shrinking. */
+  lowBalanceLevel: bigint;
+  /** The largest claim allowed at that level. */
+  maxClaimAtLow: bigint;
+  /** How often one member may claim. Enforced by the business. */
+  claimsPerCycle: bigint;
+  cycleDays: bigint;
+};
+
+/** A vault's mutable state. Mirrors the on-chain `VaultState`. */
+export type VaultState = {
+  nextTicket: bigint;
+  nextToServe: bigint;
+  waitingTotal: bigint;
+  feesOwed: bigint;
+  paused: boolean;
+  closingSince: bigint | null;
+};
+
+/** One placed claim. Mirrors the on-chain `Ticket`. */
+export type Ticket = {
+  number: bigint;
+  /** Bech32 address the claim is paid to. */
+  payout: string;
+  amount: bigint;
+  points: bigint;
+  /** Hex, at most 32 bytes. */
+  memberRef: string;
+  status: "waiting" | "cancelled";
+};
+
+/** A Settings instance: its one-shot seed, its owner and its apply delay. */
+export type SettingsRecord = {
+  seedUtxo: OutRef;
+  /** Payment key hash that may propose and apply changes. */
+  authKeyHash: string;
+  /** Minimum ms between a proposal and its apply. */
+  applyDelay: number;
+};
+
+/**
+ * Everything needed to re-derive a vault's scripts and find it on chain. All of
+ * it is public chain data, so it is safe to store and share.
+ */
+export type VaultDeployment = {
+  /** The UTxO spent to create the vault, which makes its scripts unique. */
+  seedUtxo: OutRef;
+  /** Settings instance holding the approval keys. */
+  keys: SettingsRecord;
+  /** Settings instance holding the terms. */
+  terms: SettingsRecord;
+  /** The asset claims are paid in. `name` is hex. */
+  stable: { policyId: string; name: string };
+  /** Payment key hash that may pause, close and withdraw. */
+  creatorKeyHash: string;
+  /** Ms between starting to close and being able to withdraw. */
+  closingPeriod: number;
+  /** Bech32 address protocol fees are paid to. */
+  feeAddress: string;
+  /** Fee on each paid claim, in hundredths of a percent. */
+  payFeeBps: number;
+  /** Flat fee in lovelace for placing a claim. */
+  placeFee: number;
+  /** Where the vault's scripts are published, once `prepare` has run. */
+  refs?: { cashier: OutRef; wallet: OutRef };
+};
+
+type PlutusScript = { code: string; version: typeof V3 };
+
+/** The scripts and addresses of a vault, derived from its deployment. */
+export type VaultScripts = {
+  admin: { script: PlutusScript; hash: string; address: string };
+  wallet: { script: PlutusScript; hash: string; address: string; unit: string };
+  cashier: { script: PlutusScript; hash: string; address: string };
+  keys: { policyId: string; address: string; unit: string };
+  terms: { policyId: string; address: string; unit: string };
+  stableUnit: string;
+};
+
+// ------------------------------------------------------------------ data
+
+const bool = (value: boolean): Data => (value ? mConStr1([]) : mConStr0([]));
+const optionInt = (value: bigint | null): Data =>
+  value === null ? mConStr1([]) : mConStr0([value]);
+
+export function termsToData(terms: Terms): Data {
+  return mConStr0([
+    terms.rateNum,
+    terms.rateDen,
+    terms.lowBalanceLevel,
+    terms.maxClaimAtLow,
+    terms.claimsPerCycle,
+    terms.cycleDays,
+  ]);
+}
+
+/** `TermsSetting { terms }`, the value the terms Settings instance holds. */
+export function termsSettingToData(terms: Terms): Data {
+  return mConStr0([termsToData(terms)]);
+}
+
+export function stateToData(state: VaultState): Data {
+  return mConStr0([
+    state.nextTicket,
+    state.nextToServe,
+    state.waitingTotal,
+    state.feesOwed,
+    bool(state.paused),
+    optionInt(state.closingSince),
+  ]);
+}
+
+export function ticketToData(ticket: Ticket): Data {
+  return mConStr0([
+    ticket.number,
+    addressToData(ticket.payout),
+    ticket.amount,
+    ticket.points,
+    ticket.memberRef,
+    ticket.status === "waiting" ? mConStr0([]) : mConStr1([]),
+  ]);
+}
+
+/** Redeemers of the `withdraw` handler. */
+export const action = {
+  place: (ticketOut: number, feeOut: number): Data => mConStr0([ticketOut, feeOut]),
+  pay: (payoutOut: number): Data => mConStr1([payoutOut]),
+  skip: (refundOut: number): Data => mConStr2([refundOut]),
+  collectFees: (feeOut: number): Data => mConStr(3, [feeOut]),
+  setPaused: (paused: boolean): Data => mConStr(4, [bool(paused)]),
+  startClosing: (): Data => mConStr(5, []),
+  cancelClosing: (): Data => mConStr(6, []),
+  withdrawRemaining: (): Data => mConStr(7, []),
+};
+
+/** Redeemers of the `spend` handler, for ticket UTxOs. */
+export const ticketRedeemer = {
+  settle: (): Data => mConStr0([]),
+  cancel: (outIx: number): Data => mConStr1([outIx]),
+};
+
+/** The asset name of ticket `number`: 8 bytes, big-endian. */
+export function ticketName(number: bigint): string {
+  return number.toString(16).padStart(16, "0");
+}
+
+type Json = {
+  constructor?: number | bigint;
+  fields?: Json[];
+  int?: number | bigint;
+  bytes?: string;
+  map?: { k: Json; v: Json }[];
+  list?: Json[];
+};
+
+function constr(value: Json | undefined, what: string): { index: number; fields: Json[] } {
+  const index = value?.constructor;
+  if ((typeof index !== "number" && typeof index !== "bigint") || !value?.fields) {
+    throw new Error(`${what} is not a constructor`);
+  }
+  return { index: Number(index), fields: value.fields };
+}
+
+function int(value: Json | undefined, what: string): bigint {
+  if (value?.int === undefined) throw new Error(`${what} is not an integer`);
+  return BigInt(value.int);
+}
+
+function bytes(value: Json | undefined, what: string): string {
+  if (typeof value?.bytes !== "string") throw new Error(`${what} is not a byte string`);
+  return value.bytes;
+}
+
+function decodeState(value: Json | undefined): VaultState {
+  const { fields } = constr(value, "vault state");
+  const closing = constr(fields[5], "closing_since");
+  return {
+    nextTicket: int(fields[0], "next_ticket"),
+    nextToServe: int(fields[1], "next_to_serve"),
+    waitingTotal: int(fields[2], "waiting_total"),
+    feesOwed: int(fields[3], "fees_owed"),
+    paused: constr(fields[4], "paused").index === 1,
+    closingSince: closing.index === 0 ? int(closing.fields[0], "closing_since") : null,
+  };
+}
+
+function decodeTerms(value: Json | undefined): Terms {
+  const { fields } = constr(value, "terms");
+  return {
+    rateNum: int(fields[0], "rate_num"),
+    rateDen: int(fields[1], "rate_den"),
+    lowBalanceLevel: int(fields[2], "low_balance_level"),
+    maxClaimAtLow: int(fields[3], "max_claim_at_low"),
+    claimsPerCycle: int(fields[4], "claims_per_cycle"),
+    cycleDays: int(fields[5], "cycle_days"),
+  };
+}
+
+function decodeAddress(value: Json | undefined, networkId: number): string {
+  const { fields } = constr(value, "address");
+  const payment = constr(fields[0], "payment credential");
+  if (payment.index !== 0) throw new Error("payout address is not a key address");
+  const stake = constr(fields[1], "stake credential");
+  let stakeHash: string | undefined;
+  let stakeIsScript = false;
+  if (stake.index === 0) {
+    const inline = constr(stake.fields[0], "stake reference");
+    if (inline.index !== 0) throw new Error("pointer addresses are not supported");
+    const credential = constr(inline.fields[0], "stake credential");
+    stakeHash = bytes(credential.fields[0], "stake hash");
+    stakeIsScript = credential.index === 1;
+  }
+  return serializeAddressObj(
+    pubKeyAddress(bytes(payment.fields[0], "payment hash"), stakeHash, stakeIsScript),
+    networkId,
+  );
+}
+
+function decodeTicket(value: Json | undefined, networkId: number): Ticket {
+  const { fields } = constr(value, "ticket");
+  return {
+    number: int(fields[0], "number"),
+    payout: decodeAddress(fields[1], networkId),
+    amount: int(fields[2], "amount"),
+    points: int(fields[3], "points"),
+    memberRef: bytes(fields[4], "member_ref"),
+    status: constr(fields[5], "status").index === 0 ? "waiting" : "cancelled",
+  };
+}
+
+// ------------------------------------------------------------------ rules
+// The same arithmetic as on-chain/lib/cashier/rules.ak, so a claim that would
+// be rejected is refused before a transaction is built.
+
+/** The stablecoin a claim of `points` pays, rounded down. */
+export function claimAmount(points: bigint, terms: Terms): bigint {
+  return (points * terms.rateNum) / terms.rateDen;
+}
+
+/** The pool's balance that no waiting claim or owed fee has a call on. */
+export function availableBalance(balance: bigint, state: VaultState): bigint {
+  const free = balance - state.waitingTotal - state.feesOwed;
+  return free > 0n ? free : 0n;
+}
+
+/** The largest claim that can be placed right now. */
+export function claimLimit(available: bigint, terms: Terms): bigint {
+  const scaled = (available * terms.maxClaimAtLow) / terms.lowBalanceLevel;
+  return scaled > terms.maxClaimAtLow ? scaled : terms.maxClaimAtLow;
+}
+
+/** The protocol fee for paying a claim of `amount`. */
+export function payFee(amount: bigint, payFeeBps: number): bigint {
+  return (amount * BigInt(payFeeBps)) / 10_000n;
+}
+
+// ------------------------------------------------------------------ scripts
+
+function validatorCode(suffix: string): string {
+  if (bundledBlueprint === null) {
+    throw new Error(
+      "No blueprint was bundled into this build. Run `just build` from the project root.",
+    );
+  }
+  return findValidator(bundledBlueprint, suffix);
+}
+
+function settingsParams(record: SettingsRecord) {
+  const auth = { kind: "key", hash: record.authKeyHash } as const;
+  return {
+    seedUtxo: record.seedUtxo,
+    proposeAuth: auth,
+    applyAuth: auth,
+    applyDelay: record.applyDelay,
+    settingsTokenName: SETTINGS_TOKEN_NAME,
+  };
+}
+
+/** The approval-keys Settings script: the library's `settings`, any value. */
+function keysScript(record: SettingsRecord): PlutusScript {
+  return settingsScript(settingsParams(record)) as PlutusScript;
+}
+
+/** The terms Settings script: the library's `settings_typed`, one-field records. */
+function termsScript(record: SettingsRecord): PlutusScript {
+  return settingsTypedScript(settingsParams(record)) as PlutusScript;
+}
+
+/** Derive every script and address of a vault. */
+export function vaultScripts(deployment: VaultDeployment, networkId: number): VaultScripts {
+  const address = (script: PlutusScript) =>
+    serializePlutusScript(script, undefined, networkId).address;
+  const hashOf = (script: PlutusScript) => resolveScriptHash(script.code, script.version);
+
+  const keys = keysScript(deployment.keys);
+  const terms = termsScript(deployment.terms);
+  const keysPolicy = hashOf(keys);
+  const termsPolicy = hashOf(terms);
+
+  const admin: PlutusScript = {
+    code: applyParamsToScript(
+      validatorCode("vault_admin.withdraw"),
+      [outputRefToData(deployment.seedUtxo)],
+      "Mesh",
+    ),
+    version: V3,
+  };
+  const adminHash = hashOf(admin);
+
+  const wallet = smartWalletScript({
+    seedUtxo: deployment.seedUtxo,
+    settingsPolicy: keysPolicy,
+    settingsTokenName: SETTINGS_TOKEN_NAME,
+    walletTokenName: WALLET_TOKEN_NAME,
+    admin: { kind: "script", hash: adminHash },
+  }) as PlutusScript;
+  const walletHash = hashOf(wallet);
+
+  const config = mConStr0([
+    walletHash,
+    WALLET_TOKEN_NAME,
+    termsPolicy,
+    SETTINGS_TOKEN_NAME,
+    deployment.stable.policyId,
+    deployment.stable.name,
+    credentialToData({ kind: "key", hash: deployment.creatorKeyHash }),
+    deployment.closingPeriod,
+    addressToData(deployment.feeAddress),
+    deployment.payFeeBps,
+    deployment.placeFee,
+  ]);
+  const cashier: PlutusScript = {
+    code: applyParamsToScript(validatorCode("cashier.withdraw"), [config], "Mesh"),
+    version: V3,
+  };
+
+  return {
+    admin: { script: admin, hash: adminHash, address: address(admin) },
+    wallet: {
+      script: wallet,
+      hash: walletHash,
+      address: smartWalletScriptAddress(wallet, networkId),
+      unit: walletHash + WALLET_TOKEN_NAME,
+    },
+    cashier: { script: cashier, hash: hashOf(cashier), address: address(cashier) },
+    keys: {
+      policyId: keysPolicy,
+      address: settingsScriptAddress(keys, networkId),
+      unit: keysPolicy + SETTINGS_TOKEN_NAME,
+    },
+    terms: {
+      policyId: termsPolicy,
+      address: settingsScriptAddress(terms, networkId),
+      unit: termsPolicy + SETTINGS_TOKEN_NAME,
+    },
+    stableUnit: deployment.stable.policyId + deployment.stable.name,
+  };
+}
+
+// ------------------------------------------------------------------ demo token
+// A stand-in for a stablecoin on test networks. Its policy is a native script
+// with no conditions, so anyone can mint it. It has no value and must never be
+// used on mainnet.
+
+const DEMO_TOKEN_SCRIPT: NativeScript = { type: "all", scripts: [] };
+
+/** "tUSD" in hex. */
+const DEMO_TOKEN_NAME = "74555344";
+
+/** The freely mintable demo token. */
+export function demoToken(): { policyId: string; name: string; unit: string } {
+  const policyId = resolveNativeScriptHash(DEMO_TOKEN_SCRIPT);
+  return { policyId, name: DEMO_TOKEN_NAME, unit: policyId + DEMO_TOKEN_NAME };
+}
+
+// ------------------------------------------------------------------ helpers
+
+type Chain = { provider: CashierProvider; network: NetworkInput };
+
+const networkIdOf = (network: NetworkInput): 0 | 1 =>
+  networkConfig(network).networkId === 1 ? 1 : 0;
+
+const sameRef = (a: OutRef, b: OutRef) =>
+  a.txHash === b.txHash && a.outputIndex === b.outputIndex;
+
+function quantityOf(amount: readonly Asset[], unit: string): bigint {
+  return BigInt(amount.find((a) => a.unit === unit)?.quantity ?? "0");
+}
+
+/** `amount` with `delta` added to `unit`; an asset that reaches zero is dropped. */
+function adjust(amount: readonly Asset[], unit: string, delta: bigint): Asset[] {
+  const result = amount.map((a) => ({ ...a }));
+  const existing = result.find((a) => a.unit === unit);
+  if (existing) existing.quantity = (BigInt(existing.quantity) + delta).toString();
+  else result.push({ unit, quantity: delta.toString() });
+  for (const a of result) {
+    if (BigInt(a.quantity) < 0n) throw new Error(`Not enough ${a.unit} in the pool`);
+  }
+  return result.filter((a) => BigInt(a.quantity) !== 0n);
+}
+
+/** The payment key hash behind an address. */
+export function paymentKeyHash(address: string): string {
+  const { pubKeyHash } = deserializeAddress(address);
+  if (!pubKeyHash) throw new Error(`${address} has no payment key`);
+  return pubKeyHash;
+}
+
+/** The chain's "now": the latest block's time, in POSIX ms. */
+async function chainTime(fetcher: IFetcher): Promise<number> {
+  const block = await fetcher.get("blocks/latest");
+  return Number(block.time) * 1000;
+}
+
+// ------------------------------------------------------------------ setup
+
+/**
+ * Build the transaction that launches a Settings instance owned by the payer.
+ * `kind` selects what it holds: the approval keys or the terms.
+ */
+async function launchSettings(
+  chain: Chain,
+  payer: TxWallet,
+  kind: "keys" | "terms",
+  current: Data,
+  applyDelay: number,
+): Promise<{ built: BuiltTx; record: SettingsRecord }> {
+  const builder = new TxBuilder(chain);
+  const { utxos, changeAddress } = await builder.readPayer(payer);
+  const seed = utxos[0];
+  if (seed === undefined) throw new Error("The wallet holds no UTxOs");
+
+  const authKeyHash = paymentKeyHash(changeAddress);
+  const record: SettingsRecord = {
+    seedUtxo: { txHash: seed.txHash, outputIndex: seed.outputIndex },
+    authKeyHash,
+    applyDelay,
+  };
+  const parts = launchParts({
+    script: kind === "keys" ? keysScript(record) : termsScript(record),
+    seedUtxo: toMeshUtxo(seed),
+    datum: { current, next: null, nextApply: null },
+    applyAuth: { kind: "key", hash: authKeyHash },
+    networkId: networkIdOf(chain.network),
+    minUtxoLovelace: 2_000_000n,
+  });
+  return { built: await builder.build(parts, { payer }), record };
+}
+
+/**
+ * Launch the Settings instance that holds the approval keys: the keys of which
+ * one must sign every payment from the pool. Changes take effect at once.
+ */
+export function launchKeys(
+  chain: Chain,
+  payer: TxWallet,
+  approvalKeyHashes: string[],
+): Promise<{ built: BuiltTx; record: SettingsRecord }> {
+  const config = walletConfigToData({ members: approvalKeyHashes, threshold: 1 });
+  return launchSettings(chain, payer, "keys", config, 0);
+}
+
+/**
+ * Launch the Settings instance that holds the terms. A change to them takes
+ * effect `noticePeriod` ms after it is proposed.
+ */
+export function launchTerms(
+  chain: Chain,
+  payer: TxWallet,
+  terms: Terms,
+  noticePeriod: number,
+): Promise<{ built: BuiltTx; record: SettingsRecord }> {
+  return launchSettings(chain, payer, "terms", termsSettingToData(terms), noticePeriod);
+}
+
+/**
+ * Choose the UTxO a new vault is created from: the payer's smallest UTxO that
+ * holds only lovelace. Nothing else may spend it until `Vault.create` does.
+ */
+export async function chooseVaultSeed(chain: Chain, payer: TxWallet): Promise<OutRef> {
+  const builder = new TxBuilder(chain);
+  const { utxos } = await builder.readPayer(payer);
+  const plain = utxos
+    .filter((u) => Object.keys(u.value).every((unit) => unit === "lovelace"))
+    .sort((a, b) => (BigInt(a.value.lovelace ?? 0n) < BigInt(b.value.lovelace ?? 0n) ? -1 : 1));
+  const seed = plain[0];
+  if (seed === undefined) throw new Error("The wallet holds no UTxO with only lovelace");
+  return { txHash: seed.txHash, outputIndex: seed.outputIndex };
+}
+
+// ------------------------------------------------------------------ the vault
+
+/** The pool as it is on chain. */
+export type Pool = {
+  utxo: UTxO;
+  state: VaultState;
+  /** Stablecoin held. */
+  balance: bigint;
+  /** Stablecoin no waiting claim or owed fee has a call on. */
+  available: bigint;
+};
+
+/** A ticket UTxO and the claim it holds. */
+export type TicketUtxo = { utxo: UTxO; ticket: Ticket };
+
+export class Vault {
+  readonly deployment: VaultDeployment;
+  readonly scripts: VaultScripts;
+  readonly networkId: 0 | 1;
+  private readonly chain: Chain;
+  private readonly builder: TxBuilder;
+
+  constructor(chain: Chain, deployment: VaultDeployment) {
+    this.chain = chain;
+    this.deployment = deployment;
+    this.networkId = networkIdOf(chain.network);
+    this.scripts = vaultScripts(deployment, this.networkId);
+    this.builder = new TxBuilder(chain);
+  }
+
+  // ---------------------------------------------------------------- reading
+
+  private async utxoWith(address: string, unit: string, what: string): Promise<UTxO> {
+    const utxos = await this.chain.provider.fetchAddressUTxOs(address, unit);
+    const utxo = utxos.find((u) => u.output.plutusData !== undefined);
+    if (utxo === undefined) throw new Error(`${what} was not found on chain`);
+    return utxo;
+  }
+
+  /** The pool: its UTxO, state and balance. */
+  async pool(): Promise<Pool> {
+    const utxo = await this.utxoWith(this.scripts.wallet.address, this.scripts.wallet.unit, "The vault");
+    const datum = deserializeDatum<Json>(utxo.output.plutusData!);
+    const spenders = constr(datum, "wallet datum").fields[0]?.map ?? [];
+    const own = spenders.find((entry) => entry.k.bytes === this.scripts.cashier.hash);
+    if (own === undefined) throw new Error("The vault does not list Cashier's rules");
+    const state = decodeState(own.v);
+    const balance = quantityOf(utxo.output.amount, this.scripts.stableUnit);
+    return { utxo, state, balance, available: availableBalance(balance, state) };
+  }
+
+  /** The UTxO of the approval-keys Settings instance. */
+  keysUtxo(): Promise<UTxO> {
+    return this.utxoWith(this.scripts.keys.address, this.scripts.keys.unit, "The approval keys");
+  }
+
+  /** The UTxO of the terms Settings instance and the terms now in force. */
+  async terms(): Promise<{ utxo: UTxO; terms: Terms }> {
+    const utxo = await this.utxoWith(this.scripts.terms.address, this.scripts.terms.unit, "The terms");
+    const datum = constr(deserializeDatum<Json>(utxo.output.plutusData!), "settings datum");
+    const setting = constr(datum.fields[0], "terms setting");
+    return { utxo, terms: decodeTerms(setting.fields[0]) };
+  }
+
+  /** Every claim in the line, in ticket order. */
+  async tickets(): Promise<TicketUtxo[]> {
+    const utxos = await this.chain.provider.fetchAddressUTxOs(this.scripts.cashier.address);
+    const tickets: TicketUtxo[] = [];
+    for (const utxo of utxos) {
+      const holdsTicket = utxo.output.amount.some(
+        (a) => a.unit.startsWith(this.scripts.cashier.hash) && a.quantity === "1",
+      );
+      if (!holdsTicket || utxo.output.plutusData === undefined) continue;
+      try {
+        const ticket = decodeTicket(deserializeDatum<Json>(utxo.output.plutusData), this.networkId);
+        tickets.push({ utxo, ticket });
+      } catch {
+        // Not a ticket: ignore it.
+      }
+    }
+    return tickets.sort((a, b) => (a.ticket.number < b.ticket.number ? -1 : 1));
+  }
+
+  // ---------------------------------------------------------------- scripts
+
+  private refs(): { cashier: OutRef; wallet: OutRef } {
+    if (!this.deployment.refs) {
+      throw new Error("The vault's scripts are not published yet: run `prepare` first");
+    }
+    return this.deployment.refs;
+  }
+
+  /** The `cashier` script, read from the UTxO that publishes it. */
+  private cashierScript() {
+    return {
+      reference: this.refs().cashier,
+      scriptHash: this.scripts.cashier.hash,
+      version: V3,
+    };
+  }
+
+  /** The Smart Wallet script, read from the UTxO that publishes it. */
+  private walletScript() {
+    return {
+      reference: this.refs().wallet,
+      scriptHash: this.scripts.wallet.hash,
+      version: V3,
+    };
+  }
+
+  private walletDatum(state: VaultState): Data {
+    return walletDatumToData({
+      spenders: [{ scriptHash: this.scripts.cashier.hash, data: stateToData(state) }],
+      depositors: [],
+    });
+  }
+
+  // ---------------------------------------------------------------- creation
+
+  /**
+   * Build the transaction that publishes the vault's two scripts on chain, so
+   * later transactions can refer to them instead of carrying them, and
+   * registers `vault_admin` so it can approve the vault's creation. It must not
+   * spend the vault's seed. Returns the transaction and the deployment to keep.
+   */
+  async prepare(payer: TxWallet): Promise<{ built: BuiltTx; deployment: VaultDeployment }> {
+    const { admin, cashier, wallet } = this.scripts;
+    const seed = this.deployment.seedUtxo;
+    const parts = [
+      certificate.stakeRegistration({
+        stake: { type: "SCRIPT", value: admin.hash },
+        witness: { plutus: admin.script, redeemer: { data: UNIT } },
+      }),
+      output({ address: admin.address, value: {}, scriptRef: cashier.script }),
+      output({ address: admin.address, value: {}, scriptRef: wallet.script }),
+    ];
+    const built = await this.builder.build(parts, {
+      payer,
+      canSelect: (utxo) => !sameRef(utxo, seed),
+    });
+    const indexOf = (hash: string) => {
+      const index = built.outputs.findIndex(
+        (o) => o.address === admin.address && o.script?.hash === hash,
+      );
+      if (index < 0) throw new Error("The published script was not found in the transaction");
+      return { txHash: built.txHash, outputIndex: index };
+    };
+    const refs = { cashier: indexOf(cashier.hash), wallet: indexOf(wallet.hash) };
+    return { built, deployment: { ...this.deployment, refs } };
+  }
+
+  /**
+   * Build the transaction that creates the vault: it spends the seed, mints the
+   * wallet NFT and locks it in the pool with Cashier's rules and their initial
+   * state. `vault_admin` approves it, which it can do only here.
+   */
+  async create(payer: TxWallet): Promise<BuiltTx> {
+    const { admin, cashier, wallet } = this.scripts;
+    const initial: VaultState = {
+      nextTicket: 0n,
+      nextToServe: 0n,
+      waitingTotal: 0n,
+      feesOwed: 0n,
+      paused: false,
+      closingSince: null,
+    };
+    const parts = [
+      withdrawal.plutus({ script: admin.script, redeemer: { data: UNIT }, amount: 0n }),
+      certificate.stakeRegistration({
+        stake: { type: "SCRIPT", value: cashier.hash },
+        witness: { plutus: this.cashierScript(), redeemer: { data: UNIT } },
+      }),
+      mint.plutus({
+        script: this.walletScript(),
+        redeemer: { data: (tx) => walletMintRedeemer(tx.output("pool")) },
+        assets: { [WALLET_TOKEN_NAME]: 1n },
+      }),
+      spend.pubKey({ utxo: this.deployment.seedUtxo }),
+      output({
+        label: "pool",
+        address: wallet.address,
+        value: { lovelace: POOL_LOVELACE, [wallet.unit]: 1n },
+        datum: { type: "inline", data: this.walletDatum(initial) },
+      }),
+    ];
+    return this.builder.build(parts, { payer });
+  }
+
+  /** Build the transaction that adds `amount` of the stablecoin to the pool. */
+  async fund(payer: TxWallet, amount: bigint): Promise<BuiltTx> {
+    if (amount <= 0n) throw new Error("The amount must be positive");
+    const pool = await this.pool();
+    const parts = [
+      spend.plutus({
+        utxo: pool.utxo,
+        script: this.walletScript(),
+        redeemer: { data: (tx) => walletDepositRedeemer(tx.output("pool")) },
+      }),
+      output({
+        label: "pool",
+        address: this.scripts.wallet.address,
+        value: adjust(pool.utxo.output.amount, this.scripts.stableUnit, amount),
+        // The deposit must leave the rules' state exactly as it is.
+        datum: { type: "inline", data: { type: "CBOR", content: pool.utxo.output.plutusData! } },
+      }),
+    ];
+    return this.builder.build(parts, { payer });
+  }
+
+  // ---------------------------------------------------------------- claims
+
+  /**
+   * Build the transaction that places a claim at the back of the line. The
+   * member pays for it and signs it; one approval key must sign it too.
+   */
+  async place(
+    payer: TxWallet,
+    claim: { points: bigint; payout: string; memberRef: string; approvalKeyHash: string },
+  ): Promise<{ built: BuiltTx; ticket: Ticket }> {
+    const [pool, { utxo: termsUtxo, terms }, keysUtxo] = await Promise.all([
+      this.pool(),
+      this.terms(),
+      this.keysUtxo(),
+    ]);
+    const { state } = pool;
+    const amount = claimAmount(claim.points, terms);
+    const limit = claimLimit(pool.available, terms);
+    if (state.paused) throw new Error("The vault is paused");
+    if (claim.points <= 0n || amount <= 0n) throw new Error("The claim is too small to pay anything");
+    if (amount > limit) {
+      throw new Error(`The claim is over the limit: ${amount} asked, ${limit} allowed right now`);
+    }
+    if (claim.memberRef.length > 64) throw new Error("The member reference is longer than 32 bytes");
+
+    const ticket: Ticket = {
+      number: state.nextTicket,
+      payout: claim.payout,
+      amount,
+      points: claim.points,
+      memberRef: claim.memberRef,
+      status: "waiting",
+    };
+    const next: VaultState = {
+      ...state,
+      nextTicket: state.nextTicket + 1n,
+      waitingTotal: state.waitingTotal + amount,
+    };
+    const name = ticketName(ticket.number);
+    const hasFee = this.deployment.placeFee > 0;
+
+    const parts = [
+      guard.pubKey({ keyHash: claim.approvalKeyHash }),
+      withdrawal.plutus({
+        script: this.cashierScript(),
+        redeemer: {
+          data: (tx) => action.place(tx.output("ticket"), hasFee ? tx.output("fee") : 0),
+        },
+        amount: 0n,
+      }),
+      spend.plutus({
+        utxo: pool.utxo,
+        script: this.walletScript(),
+        redeemer: { data: walletSpendRedeemer() },
+      }),
+      referenceInput({ utxo: keysUtxo }),
+      referenceInput({ utxo: termsUtxo }),
+      mint.plutus({
+        script: this.cashierScript(),
+        redeemer: { data: UNIT },
+        assets: { [name]: 1n },
+      }),
+      output({
+        label: "pool",
+        address: this.scripts.wallet.address,
+        value: pool.utxo.output.amount,
+        datum: { type: "inline", data: this.walletDatum(next) },
+      }),
+      output({
+        label: "ticket",
+        address: this.scripts.cashier.address,
+        value: { lovelace: TICKET_DEPOSIT, [this.scripts.cashier.hash + name]: 1n },
+        datum: { type: "inline", data: ticketToData(ticket) },
+      }),
+      hasFee &&
+        output({
+          label: "fee",
+          address: this.deployment.feeAddress,
+          value: { lovelace: BigInt(this.deployment.placeFee) },
+        }),
+      // While the vault is closing, the rules need to know the claim is in time.
+      state.closingSince !== null &&
+        validity({ until: (await chainTime(this.chain.provider)) + TX_TTL_MS }),
+    ];
+    return { built: await this.builder.build(parts, { payer }), ticket };
+  }
+
+  /**
+   * Build the transaction that pays the claim at the head of the line, in full,
+   * to the address on its ticket. One approval key must sign it.
+   */
+  async pay(payer: TxWallet, approvalKeyHash: string): Promise<{ built: BuiltTx; ticket: Ticket }> {
+    const [pool, keysUtxo, tickets] = await Promise.all([
+      this.pool(),
+      this.keysUtxo(),
+      this.tickets(),
+    ]);
+    const { state } = pool;
+    const head = tickets.find((t) => t.ticket.number === state.nextToServe);
+    if (head === undefined) throw new Error("There is no claim waiting");
+    if (head.ticket.status !== "waiting") {
+      throw new Error("The claim at the head of the line was cancelled: skip it instead");
+    }
+    const { ticket } = head;
+    const fee = payFee(ticket.amount, this.deployment.payFeeBps);
+    if (pool.balance - state.feesOwed < ticket.amount + fee) {
+      throw new Error("The pool cannot pay the claim at the head of the line yet");
+    }
+    const next: VaultState = {
+      ...state,
+      nextToServe: state.nextToServe + 1n,
+      waitingTotal: state.waitingTotal - ticket.amount,
+      feesOwed: state.feesOwed + fee,
+    };
+    const name = ticketName(ticket.number);
+
+    const parts = [
+      guard.pubKey({ keyHash: approvalKeyHash }),
+      withdrawal.plutus({
+        script: this.cashierScript(),
+        redeemer: { data: (tx) => action.pay(tx.output("payout")) },
+        amount: 0n,
+      }),
+      spend.plutus({
+        utxo: pool.utxo,
+        script: this.walletScript(),
+        redeemer: { data: walletSpendRedeemer() },
+      }),
+      referenceInput({ utxo: keysUtxo }),
+      spend.plutus({
+        utxo: head.utxo,
+        script: this.cashierScript(),
+        redeemer: { data: ticketRedeemer.settle() },
+      }),
+      mint.plutus({
+        script: this.cashierScript(),
+        redeemer: { data: UNIT },
+        assets: { [name]: -1n },
+      }),
+      output({
+        label: "pool",
+        address: this.scripts.wallet.address,
+        value: adjust(pool.utxo.output.amount, this.scripts.stableUnit, -ticket.amount),
+        datum: { type: "inline", data: this.walletDatum(next) },
+      }),
+      output({
+        label: "payout",
+        address: ticket.payout,
+        value: {
+          lovelace: quantityOf(head.utxo.output.amount, "lovelace"),
+          [this.scripts.stableUnit]: ticket.amount,
+        },
+      }),
+    ];
+    return { built: await this.builder.build(parts, { payer }), ticket };
+  }
+}
+
+/** Build the transaction that mints `amount` of the demo token to the payer. */
+export async function mintDemoToken(chain: Chain, payer: TxWallet, amount: bigint): Promise<BuiltTx> {
+  const builder = new TxBuilder(chain);
+  const parts = [
+    mint.native({ script: DEMO_TOKEN_SCRIPT, assets: { [DEMO_TOKEN_NAME]: amount } }),
+  ];
+  return builder.build(parts, { payer });
+}
