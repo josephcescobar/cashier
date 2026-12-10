@@ -272,7 +272,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Card collapsible title="Create a vault">
+    <Card collapsible title="Create a vault" tip="This is where you create and/or edit your vaults.">
       <Field label="Name" hint="Only shown in this interface.">
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
