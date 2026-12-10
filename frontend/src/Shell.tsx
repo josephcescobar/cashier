@@ -15,7 +15,7 @@ type Tab = "vault" | "business" | "member";
 const TABS: [Tab, string, string][] = [
   ["vault", "My Vaults", "what anyone can see"],
   ["business", "Create Vaults", "create and run a vault"],
-  ["member", "Member", "a demo rewards site"],
+  ["member", "Learn", "all information about our services"],
 ];
 
 /** Choose among the vaults this browser knows, or open one from its code. */

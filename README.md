@@ -86,14 +86,14 @@ It has three parts:
   nothing is left in it.
 - **Create Vaults**: create a vault, fund it, pay the line, announce new terms,
   pause, send fees, create or rotate the API key, close and withdraw.
-- **Member**: a demo rewards site, standing in for a business's own. A member
+- **Learn**: a demo rewards site, standing in for a business's own. A member
   redeems points for a claim, sees their place in line, and can cancel.
 
 Each part needs a wallet on preprod. Connect a browser wallet (CIP-30), or use
 a **test wallet** the interface makes in the browser, and fund it from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 To see a claim through, connect a business wallet and a member wallet, mint
-demo tokens, create a vault and fund it, then redeem points on the Member tab
+demo tokens, create a vault and fund it, then redeem points on the Learn tab
 and pay the claim on the Create Vaults tab. The same browser plays both parts: the
 member signs a claim, then the business approves it.
 
