@@ -31,6 +31,15 @@ describe("vault codes", () => {
     expect(parseVaultCode(JSON.stringify({ name: "A", deployment })).deployment).toEqual(deployment);
   });
 
+  it("accept a deployment on its own, as the command-line tool saves it", () => {
+    expect(parseVaultCode(JSON.stringify(deployment))).toEqual({ name: "Shared vault", deployment });
+  });
+
+  it("leave out what only this browser keeps about a vault", () => {
+    const closed = { at: 1, claims: 2, poolAddress: "addr_test1…" };
+    expect(parseVaultCode(vaultCode({ name: "A", deployment, closed }))).toEqual({ name: "A", deployment });
+  });
+
   it("refuse text that is not a vault", () => {
     expect(() => parseVaultCode("hello")).toThrow("not a vault code");
   });

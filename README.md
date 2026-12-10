@@ -79,9 +79,11 @@ is used by the local server only and is never sent to the page.
 
 It has three parts:
 
-- **Vault**: what anyone can see. The balance, what is available, the largest
-  claim right now, the terms and any announced change, the line, and the
-  vault's addresses and policy ids.
+- **My Vaults**: what anyone can see. The balance, what is available, the
+  largest claim right now, the terms and any announced change, the line, and
+  the vault's addresses and policy ids. At the bottom, **Vault History** lists
+  the vaults that have closed: a vault moves there once it has closed and
+  nothing is left in it.
 - **Business**: create a vault, fund it, pay the line, announce new terms,
   pause, send fees, create or rotate the API key, close and withdraw.
 - **Member**: a demo rewards site, standing in for a business's own. A member
@@ -257,9 +259,10 @@ Its life so far, on chain:
 | Claim #1 placed: 500 points for 50 tUSD, left waiting in line | [`f88e7184…`](https://preprod.cardanoscan.io/transaction/f88e71842d4dee260fbe2543b5cf0a4c7841d9059e61f7fa20c3c25b29d01a12) |
 
 To look at it, open the interface on preprod (your own, or the
-[hosted copy](https://cashier-zeta-six.vercel.app)) and choose **Open the demo
-vault on preprod** on the Vault tab. Its deployment, which is all public chain data,
-is in [`frontend/src/demo-vault.preprod.json`](frontend/src/demo-vault.preprod.json).
+[hosted copy](https://cashier-zeta-six.vercel.app)), choose **Open with a
+code** at the top, and paste the contents of
+[`frontend/src/demo-vault.preprod.json`](frontend/src/demo-vault.preprod.json):
+its deployment, which is all public chain data.
 For a vault of your own, `just -f off-chain/Justfile cashier addresses` prints
 the same list.
 

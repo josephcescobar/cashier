@@ -24,24 +24,66 @@ function write(key: string, value: unknown): void {
 
 // ---------------------------------------------------------------- vaults
 
-export type SavedVault = { name: string; deployment: VaultDeployment };
+/** What is kept about a vault that has closed, for the history. */
+export type ClosedRecord = {
+  /** When its closing period ended (ms). */
+  at: number;
+  /** How many claims were placed on it over its life. */
+  claims: number;
+  poolAddress: string;
+};
+
+export type SavedVault = { name: string; deployment: VaultDeployment; closed?: ClosedRecord };
 
 const VAULTS = `${SPACE}vaults`;
 const CURRENT = `${SPACE}currentVault`;
 
-export const savedVaults = (): SavedVault[] => read<SavedVault[]>(VAULTS, []);
+const allVaults = (): SavedVault[] => read<SavedVault[]>(VAULTS, []);
+
+/** The vaults in use: every one this browser knows that has not closed. */
+export const savedVaults = (): SavedVault[] => allVaults().filter((v) => !v.closed);
+
+/** The vaults that have closed, the latest to close first. */
+export const closedVaults = (): SavedVault[] =>
+  allVaults()
+    .filter((v) => v.closed)
+    .sort((a, b) => b.closed!.at - a.closed!.at);
 
 const sameVault = (a: VaultDeployment, b: VaultDeployment) =>
   a.seedUtxo.txHash === b.seedUtxo.txHash && a.seedUtxo.outputIndex === b.seedUtxo.outputIndex;
 
 export function saveVault(vault: SavedVault): void {
-  const others = savedVaults().filter((v) => !sameVault(v.deployment, vault.deployment));
+  const others = allVaults().filter((v) => !sameVault(v.deployment, vault.deployment));
   write(VAULTS, [...others, vault]);
   write(CURRENT, vault.deployment.seedUtxo);
 }
 
+/** Whether this browser still has the vault in its list. */
+export const knowsVault = (deployment: VaultDeployment): boolean =>
+  savedVaults().some((v) => sameVault(v.deployment, deployment));
+
 export function forgetVault(deployment: VaultDeployment): void {
-  write(VAULTS, savedVaults().filter((v) => !sameVault(v.deployment, deployment)));
+  write(VAULTS, allVaults().filter((v) => !sameVault(v.deployment, deployment)));
+}
+
+/** Move a vault that has closed out of the vaults in use and into the history. */
+export function closeSavedVault(deployment: VaultDeployment, closed: ClosedRecord): void {
+  write(VAULTS, allVaults().map((v) => (sameVault(v.deployment, deployment) ? { ...v, closed } : v)));
+}
+
+// The first demo vault on preprod was offered by this page and saved by the
+// browsers that opened it. The page no longer offers it. Once per browser it
+// is taken out of the list; it can still be opened with its code.
+const RETIRED = `${SPACE}retired`;
+const RETIRED_SEEDS = ["e15409c9175a6fc5de769e794445874482e6a483d30df720b1640cabcd57dd75#0"];
+
+export function retireOldVaults(): void {
+  const done = read<string[]>(RETIRED, []);
+  const due = RETIRED_SEEDS.filter((seed) => !done.includes(seed));
+  if (due.length === 0) return;
+  const kept = allVaults().filter((v) => !due.includes(`${v.deployment.seedUtxo.txHash}#${v.deployment.seedUtxo.outputIndex}`));
+  if (kept.length !== allVaults().length) write(VAULTS, kept);
+  write(RETIRED, [...done, ...due]);
 }
 
 export function currentVault(): SavedVault | null {
@@ -57,7 +99,8 @@ export function selectVault(deployment: VaultDeployment): void {
 
 /** A vault as text that can be shared: everything in it is public chain data. */
 export function vaultCode(vault: SavedVault): string {
-  return btoa(unescape(encodeURIComponent(JSON.stringify(vault))));
+  const { name, deployment } = vault;
+  return btoa(unescape(encodeURIComponent(JSON.stringify({ name, deployment }))));
 }
 
 export function parseVaultCode(code: string): SavedVault {
@@ -67,6 +110,10 @@ export function parseVaultCode(code: string): SavedVault {
     parsed = JSON.parse(text.startsWith("{") ? text : decodeURIComponent(escape(atob(text)))) as SavedVault;
   } catch {
     throw new Error("That is not a vault code");
+  }
+  // A deployment on its own, as the command-line tool saves it, is a vault too.
+  if (parsed && !parsed.deployment && (parsed as unknown as VaultDeployment).seedUtxo) {
+    parsed = { name: "Shared vault", deployment: parsed as unknown as VaultDeployment };
   }
   const d = parsed?.deployment;
   if (!d?.seedUtxo?.txHash || !d.keys || !d.terms || !d.stable || !d.refs) {

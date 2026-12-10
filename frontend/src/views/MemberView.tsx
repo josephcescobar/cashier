@@ -65,7 +65,10 @@ export function MemberView() {
   const points = member ? pointsOf(member.keyHash) : 0;
   const asked = toUnits(pointsText, units.pointDecimals);
   const worth = asked === null ? 0n : claimAmount(asked, terms);
-  const limit = claimLimit(pool.available, terms);
+  const closingEnds =
+    pool.state.closingSince === null ? null : Number(pool.state.closingSince) + vault.deployment.closingPeriod;
+  // Once the closing period has ended, no new claim can be placed.
+  const limit = closingEnds !== null && now >= closingEnds ? 0n : claimLimit(pool.available, terms);
   const mine = member ? tickets.filter((t) => t.ticket.payout === member.address) : [];
 
   // The business's own record of the claims it approved for this member.
@@ -79,19 +82,21 @@ export function MemberView() {
       ? "the business wallet (Business tab) must be connected to approve"
       : !keys.includes(business.keyHash)
         ? "the connected business wallet is not an approval key of this vault"
-        : pool.state.paused
-          ? "new claims are paused"
-          : asked === null || asked === 0n
-            ? "enter a number of points"
-            : asked > BigInt(Math.round(points * pointUnit))
-              ? "more points than the member has"
-              : worth === 0n
-                ? "too few points to be worth anything"
-                : worth > limit
-                  ? `over the largest claim right now (${coin(limit)} ${token})`
-                  : nextAllowed !== null
-                    ? `this member can claim again on ${dateTime(nextAllowed)}`
-                    : null;
+        : closingEnds !== null && now >= closingEnds
+          ? "this vault is closed to new claims"
+          : pool.state.paused
+            ? "new claims are paused"
+            : asked === null || asked === 0n
+              ? "enter a number of points"
+              : asked > BigInt(Math.round(points * pointUnit))
+                ? "more points than the member has"
+                : worth === 0n
+                  ? "too few points to be worth anything"
+                  : worth > limit
+                    ? `over the largest claim right now (${coin(limit)} ${token})`
+                    : nextAllowed !== null
+                      ? `this member can claim again on ${dateTime(nextAllowed)}`
+                      : null;
 
   const redeem = () =>
     void run("Redeem points", async (report) => {

@@ -416,6 +416,28 @@ export function availableBalance(balance: bigint, state: VaultState): bigint {
   return free > 0n ? free : 0n;
 }
 
+/** Where a vault stands in its life. */
+export type VaultStatus = "open" | "paused" | "closing" | "closed";
+
+/**
+ * Where a vault stands at time `now` (POSIX ms). A vault is closed once its
+ * closing period has ended and nothing is left in it but fees still owed: no
+ * new claim can be placed, and there is nothing to pay one with. Until then a
+ * vault that has started closing is closing, whether or not it is paused.
+ */
+export function vaultStatus(
+  pool: { balance: bigint; state: VaultState },
+  closingPeriod: number,
+  now: number,
+): VaultStatus {
+  const { state } = pool;
+  if (state.closingSince !== null) {
+    const ended = now >= Number(state.closingSince) + closingPeriod;
+    return ended && pool.balance <= state.feesOwed ? "closed" : "closing";
+  }
+  return state.paused ? "paused" : "open";
+}
+
 /** The largest claim that can be placed right now. */
 export function claimLimit(available: bigint, terms: Terms): bigint {
   const scaled = (available * terms.maxClaimAtLow) / terms.lowBalanceLevel;

@@ -1,10 +1,9 @@
-import { claimLimit, type Terms, type Units, unitsOf, type VaultDeployment } from "cashier-off-chain";
+import { claimLimit, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
+import { useState } from "react";
 
 import { useApp } from "../app";
-import demoVault from "../demo-vault.preprod.json";
-import { config, isDevnet } from "../env";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
-import { vaultCode } from "../storage";
+import { closedVaults, forgetVault, vaultCode } from "../storage";
 import { Card, Copy, Ident, Stat } from "./parts";
 
 export function termsLines(terms: Terms, token: string, units: Units): string[] {
@@ -16,27 +15,82 @@ export function termsLines(terms: Terms, token: string, units: Units): string[] 
   ];
 }
 
-/** What anyone can see about a vault: its money, its terms and its line. */
+/** The vault in use, and below it the vaults that have closed. */
 export function VaultView() {
-  const { saved, vault, data, dataError, now, openVault } = useApp();
+  return (
+    <>
+      <VaultDetails />
+      <VaultHistory />
+    </>
+  );
+}
+
+/**
+ * The vaults this browser knew that have closed. A vault moves here once it
+ * has closed and nothing is left in it: no balance, no fee owed, no claim.
+ */
+function VaultHistory() {
+  // The list is read from the browser on every render; the app's clock keeps this current.
+  useApp();
+  const [, bump] = useState(0);
+  const closed = closedVaults();
+  return (
+    <Card collapsible title="Vault History" aside={closed.length > 0 ? <span className="chip">{closed.length}</span> : undefined}>
+      {closed.length === 0 ? (
+        <p className="muted">No closed vaults yet. A vault moves here once it has closed and nothing is left in it.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Vault</th>
+              <th>Closing period ended</th>
+              <th className="num">Claims placed</th>
+              <th>Pool address</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {closed.map((v) => (
+              <tr key={`${v.deployment.seedUtxo.txHash}#${v.deployment.seedUtxo.outputIndex}`}>
+                <td>
+                  {v.name} <span className="chip">Closed</span>
+                </td>
+                <td>{dateTime(v.closed!.at)}</td>
+                <td className="num">{amount(v.closed!.claims)}</td>
+                <td>
+                  <Ident value={v.closed!.poolAddress} />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      if (!window.confirm(`Remove “${v.name}” from this browser's history? The vault's record stays on chain.`)) return;
+                      forgetVault(v.deployment);
+                      bump((n) => n + 1);
+                    }}
+                  >
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
+/** What anyone can see about a vault: its money, its terms and its line. */
+function VaultDetails() {
+  const { saved, vault, data, dataError, now } = useApp();
   if (!saved || !vault) {
     return (
       <Card title="No vault open">
         <p className="muted">
           Create a vault on the <strong>Business</strong> tab, or open one with a vault code using the box at the top.
         </p>
-        {config.network === "preprod" && !isDevnet && (
-          <div className="row">
-            <button
-              type="button"
-              className="button plain"
-              onClick={() => openVault({ name: "Demo vault (preprod)", deployment: demoVault as VaultDeployment })}
-            >
-              Open the demo vault on preprod
-            </button>
-            <span className="why">a vault already running on preprod, to look at</span>
-          </div>
-        )}
       </Card>
     );
   }
@@ -60,10 +114,12 @@ export function VaultView() {
 
   const { pool, terms, pending, tickets, keys } = data;
   const { state } = pool;
-  const limit = claimLimit(pool.available, terms);
+  const status = vaultStatus(pool, deployment.closingPeriod, now);
   const units = unitsOf(deployment);
   const coin = (value: bigint) => amount(value, units.stableDecimals);
   const closingEnds = state.closingSince === null ? null : Number(state.closingSince) + deployment.closingPeriod;
+  // Once the closing period has ended, no new claim can be placed.
+  const limit = closingEnds !== null && now >= closingEnds ? 0n : claimLimit(pool.available, terms);
   const waiting = tickets.filter((t) => t.ticket.status === "waiting").length;
 
   return (
@@ -71,8 +127,8 @@ export function VaultView() {
       <Card
         title={saved.name}
         aside={
-          <span className={`chip ${state.paused || closingEnds !== null ? "chip-warn" : "chip-ok"}`}>
-            {closingEnds !== null ? "Closing" : state.paused ? "Paused" : "Open"}
+          <span className={`chip ${status === "open" ? "chip-ok" : status === "closed" ? "" : "chip-warn"}`}>
+            {{ open: "Open", paused: "Paused", closing: "Closing", closed: "Closed" }[status]}
           </span>
         }
       >
@@ -82,8 +138,16 @@ export function VaultView() {
           <Stat label="Largest claim now" value={coin(limit)} note={token} />
           <Stat label="Waiting in line" value={amount(waiting)} note={`${coin(state.waitingTotal)} ${token} in total`} />
         </div>
-        {state.paused && <p className="warn">New claims are paused. Claims already in line are still paid.</p>}
-        {closingEnds !== null && (
+        {status === "closed" && (
+          <p className="muted">
+            This vault is closed. Its closing period ended on {dateTime(closingEnds!)} and its unused balance has been
+            withdrawn by the business. It takes no new claims.
+            {state.feesOwed > 0n ? ` Fees of ${coin(state.feesOwed)} ${token} are still owed and stay in the vault until they are sent.` : ""}
+            {tickets.length > 0 ? " Claims still in its line can be cancelled by their members, to take back what they set aside." : ""}
+          </p>
+        )}
+        {state.paused && status !== "closed" && <p className="warn">New claims are paused. Claims already in line are still paid.</p>}
+        {status === "closing" && closingEnds !== null && (
           <p className="warn">
             The business has started closing this vault. Claims are still paid in order. From {dateTime(closingEnds)}
             {untilText(closingEnds, now) ? ` (in ${untilText(closingEnds, now)})` : ""} it can withdraw what no waiting

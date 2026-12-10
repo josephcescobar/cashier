@@ -12,6 +12,7 @@ import {
   ticketName,
   toUnits,
   unitsOf,
+  vaultStatus,
   type VaultDeployment,
   type VaultState,
   vaultScripts,
@@ -66,6 +67,28 @@ describe("claim arithmetic", () => {
     expect(payFee(25n, 100)).toBe(0n);
     expect(payFee(250n, 100)).toBe(2n);
     expect(payFee(10_000n, 100)).toBe(100n);
+  });
+});
+
+describe("vault status", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const closing = { ...fresh, closingSince: 1_000n };
+
+  it("is open or paused until closing starts", () => {
+    expect(vaultStatus({ balance: 500n, state: fresh }, DAY, 0)).toBe("open");
+    expect(vaultStatus({ balance: 500n, state: { ...fresh, paused: true } }, DAY, 0)).toBe("paused");
+  });
+
+  it("is closing while the period runs, and while funds are left after it", () => {
+    expect(vaultStatus({ balance: 0n, state: closing }, DAY, 1_000 + DAY - 1)).toBe("closing");
+    expect(vaultStatus({ balance: 500n, state: closing }, DAY, 1_000 + DAY)).toBe("closing");
+    expect(vaultStatus({ balance: 500n, state: { ...closing, paused: true } }, DAY, 2_000)).toBe("closing");
+  });
+
+  it("is closed once the period has ended and only owed fees are left", () => {
+    expect(vaultStatus({ balance: 0n, state: closing }, DAY, 1_000 + DAY)).toBe("closed");
+    expect(vaultStatus({ balance: 7n, state: { ...closing, feesOwed: 7n } }, DAY, 1_000 + DAY)).toBe("closed");
+    expect(vaultStatus({ balance: 8n, state: { ...closing, feesOwed: 7n } }, DAY, 1_000 + DAY)).toBe("closing");
   });
 });
 

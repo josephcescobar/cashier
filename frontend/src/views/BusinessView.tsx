@@ -14,6 +14,7 @@ import {
   type Units,
   unitsOf,
   Vault,
+  vaultStatus,
   type VaultDeployment,
   vaultSeed,
   waitUntil,
@@ -376,6 +377,9 @@ function ManageVault() {
   const headCost = head ? head.amount + payFee(head.amount, deployment.payFeeBps) : 0n;
   const canAfford = head ? headCost <= pool.balance - state.feesOwed : true;
   const closingEnds = state.closingSince === null ? null : Number(state.closingSince) + deployment.closingPeriod;
+  const status = vaultStatus(pool, deployment.closingPeriod, now);
+  // Once the closing period has ended, the vault takes no new claims.
+  const intake = closingEnds !== null && now >= closingEnds ? "closed" : state.paused ? "paused" : "open";
 
   const fundAmount = toUnits(fundText, units.stableDecimals);
   const editing = termsText ?? toText(terms, units);
@@ -389,6 +393,16 @@ function ManageVault() {
 
   return (
     <>
+      {status === "closed" && (
+        <Card title="This vault is closed" aside={<span className="chip">Closed</span>}>
+          <p className="muted">
+            Its closing period ended on {dateTime(closingEnds!)} and its unused balance has been withdrawn. It takes no
+            new claims. It moves to Vault History, on the My Vaults page, once nothing is left in it.
+            {state.feesOwed > 0n ? ` Fees of ${coin(state.feesOwed)} ${token} are still owed: send them under Vault Controls.` : ""}
+            {tickets.length > 0 ? " Claims are still in its line: their members can cancel them, or you can skip cancelled ones under Claims Queue." : ""}
+          </p>
+        </Card>
+      )}
       <Card collapsible title="Vault Funding" tip="This is where you fund the vault with funds.">
         <div className="form-row">
           <Field label={`Amount (${token})`}>
@@ -498,9 +512,9 @@ function ManageVault() {
             <div className="control-head">
               <strong>Claims Status</strong>
               <Tip text="Current claim status at claim point." />
-              <span className={state.paused ? "status status-paused" : "status status-on"} role="status">
+              <span className={`status status-${{ open: "on", paused: "paused", closed: "off" }[intake]}`} role="status">
                 <span className="status-dot" aria-hidden="true" />
-                {state.paused ? "Claim intake paused" : "Intaking claims"}
+                {{ open: "Intaking claims", paused: "Claim intake paused", closed: "Claim intake closed" }[intake]}
               </span>
             </div>
             <p className="fine">Pausing takes effect at once. Claims already in line are still paid.</p>
@@ -532,9 +546,11 @@ function ManageVault() {
               <strong>
                 {closingEnds === null
                   ? "Close Vault"
-                  : untilText(closingEnds, now)
-                    ? `Closing: unused funds can be withdrawn in ${untilText(closingEnds, now)}`
-                    : "Closing: unused funds can be withdrawn now"}
+                  : status === "closed"
+                    ? "Closed: the unused balance has been withdrawn"
+                    : untilText(closingEnds, now)
+                      ? `Closing: unused funds can be withdrawn in ${untilText(closingEnds, now)}`
+                      : "Closing: unused funds can be withdrawn now"}
               </strong>
               <Tip text="This is where you start the process of closing the vault." />
             </div>
@@ -564,7 +580,14 @@ function ManageVault() {
               <Action
                 kind="danger"
                 onClick={() => one("Withdraw unused funds", "Unused funds withdrawn", () => vault.withdrawRemaining(business!.wallet, key))}
-                why={notCreator ?? (untilText(closingEnds, now) ? `possible in ${untilText(closingEnds, now)}` : null)}
+                why={
+                  notCreator ??
+                  (untilText(closingEnds, now)
+                    ? `possible in ${untilText(closingEnds, now)}`
+                    : pool.balance <= state.feesOwed
+                      ? "nothing is left to withdraw"
+                      : null)
+                }
               >
                 Withdraw
               </Action>
@@ -689,8 +712,9 @@ export function BusinessView() {
       />
       {managing ? (
         <>
-          {data ? (
-            <ManageVault />
+          {data && vault ? (
+            // Each vault gets fresh forms: nothing typed for another one carries over.
+            <ManageVault key={vault.scripts.cashier.hash} />
           ) : (
             <Card collapsible title={saved.name}>
               <p className={dataError ? "warn" : "muted"}>

@@ -37,7 +37,7 @@ That information is held by the business in its own systems. Cashier does not re
 The Cashier interface runs in your browser. It keeps a few things in your browser's local storage so that it works between visits:
 
 - which wallet you last connected for each role
-- the vaults you created or opened, and how far the creation of a vault has got
+- the vaults you created or opened, including closed ones kept as a history until you remove them, and how far the creation of a vault has got
 - the key of any test wallet you made in the interface. Test wallets are for test networks only and must never hold anything of value
 - for the demo rewards site: each member's points, and when the demo business approved their claims
 - the wallet address of an API key you made, so the page can show where to send it funds. The API key itself is shown once and is not kept, in your browser or anywhere else
