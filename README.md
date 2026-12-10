@@ -259,8 +259,8 @@ Its life so far, on chain:
 | Claim #1 placed: 500 points for 50 tUSD, left waiting in line | [`f88e7184…`](https://preprod.cardanoscan.io/transaction/f88e71842d4dee260fbe2543b5cf0a4c7841d9059e61f7fa20c3c25b29d01a12) |
 
 To look at it, open the interface on preprod (your own, or the
-[hosted copy](https://cashier-zeta-six.vercel.app)), choose **Open with a
-code** at the top, and paste the contents of
+[hosted copy](https://cashier-zeta-six.vercel.app)), choose **Open a shared
+vault** at the top, and paste the contents of
 [`frontend/src/demo-vault.preprod.json`](frontend/src/demo-vault.preprod.json):
 its deployment, which is all public chain data.
 For a vault of your own, `just -f off-chain/Justfile cashier addresses` prints

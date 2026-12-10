@@ -89,7 +89,7 @@ function VaultDetails() {
     return (
       <Card title="No vault open">
         <p className="muted">
-          Create a vault on the <strong>Create Vaults</strong> tab, or open one with a vault code using the box at the top.
+          Create a vault on the <strong>Create Vaults</strong> tab, or open one that was shared with you: choose <strong>Open a shared vault</strong> at the top and paste its code.
         </p>
       </Card>
     );
@@ -102,8 +102,8 @@ function VaultDetails() {
       <Card title={saved.name}>
         {dataError ? (
           <p className="warn">
-            This vault could not be read: {dataError}. If the local devnet was restarted, the vault is gone: forget it
-            with the box at the top.
+            This vault could not be read: {dataError}. If the local devnet was restarted, the vault is gone: choose
+            Forget at the top.
           </p>
         ) : (
           <p className="muted">Reading the vault from the chain…</p>

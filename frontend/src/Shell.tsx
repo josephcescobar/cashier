@@ -45,7 +45,7 @@ function VaultPicker() {
         </select>
       )}
       <button type="button" className="link" onClick={() => setOpen(!open)}>
-        {open ? "Close" : "Open with a code"}
+        {open ? "Close" : "Open a shared vault"}
       </button>
       {saved && (
         <button
@@ -73,7 +73,7 @@ function VaultPicker() {
             }
           }}
         >
-          <input placeholder="Paste a vault code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <input placeholder="Paste the vault's code" aria-label="The shared vault's code" value={code} onChange={(e) => setCode(e.target.value)} />
           <button type="submit" className="button plain">Open</button>
           {problem && <span className="why">{problem}</span>}
         </form>
