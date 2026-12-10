@@ -122,10 +122,24 @@ export function Card({
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+export function Field({
+  label,
+  tip,
+  hint,
+  children,
+}: {
+  label: string;
+  /** A short explanation shown beside the label. */
+  tip?: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <label className="field">
-      <span className="field-label">{label}</span>
+      <span className="field-label">
+        {label}
+        {tip && <Tip text={tip} />}
+      </span>
       {children}
       {hint && <span className="field-hint">{hint}</span>}
     </label>

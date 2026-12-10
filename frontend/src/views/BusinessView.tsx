@@ -16,7 +16,6 @@ import { config } from "../env";
 import { amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { clearSetup, loadSetup, saveSetup, type Setup } from "../storage";
 import { Action, Card, Field, whole } from "./parts";
-import { termsLines } from "./VaultView";
 import { WalletCard } from "./WalletCard";
 
 const MINUTE = 60_000;
@@ -58,23 +57,56 @@ function parseTerms(text: TermsText): Terms | null {
   return values as unknown as Terms;
 }
 
+/** The terms a form holds, said in one go. */
+export function termsSentence(terms: Terms, token: string): string {
+  const plural = (n: bigint, word: string) => `${amount(n)} ${word}${n === 1n ? "" : "s"}`;
+  return (
+    `${plural(terms.rateDen, "point")} will grant ${amount(terms.rateNum)} ${token} worth of value, ` +
+    `in claims of up to ${amount(terms.maxClaimAtLow)} ${token} per claim when the vault balance is ` +
+    `${amount(terms.lowBalanceLevel)} ${token} or less. ` +
+    `Members can make ${plural(terms.claimsPerCycle, "claim")} every ${plural(terms.cycleDays, "day")}. ` +
+    `Note: The size of the max claim increases based on vault balance.`
+  );
+}
+
 function TermsFields({ text, onChange, token }: { text: TermsText; onChange: (t: TermsText) => void; token: string }) {
   const input = (key: keyof Terms) => (
     <input inputMode="numeric" value={text[key]} onChange={(e) => onChange({ ...text, [key]: e.target.value })} />
   );
+  const terms = parseTerms(text);
   return (
-    <div className="grid">
-      <Field label="Points">{input("rateDen")}</Field>
-      <Field label={`are worth (${token})`}>{input("rateNum")}</Field>
-      <Field label={`Largest claim (${token})`} hint="while the amount below, or less, is available">
-        {input("maxClaimAtLow")}
-      </Field>
-      <Field label={`Available (${token})`} hint="above it, the largest claim grows in step">
-        {input("lowBalanceLevel")}
-      </Field>
-      <Field label="Claims per member">{input("claimsPerCycle")}</Field>
-      <Field label="every (days)">{input("cycleDays")}</Field>
-    </div>
+    <>
+      <div className="grid">
+        <Field label="Points" tip="Where you assign the number of points equals how much money.">
+          {input("rateDen")}
+        </Field>
+        <Field
+          label={`are worth (${token})`}
+          tip="Where you assign how much money equals the previously assigned equivalent of points."
+        >
+          {input("rateNum")}
+        </Field>
+        <Field
+          label={`Max claim size (${token})`}
+          tip="Maximum claim at vault balance."
+          hint="while the vault balance below, or less, is available"
+        >
+          {input("maxClaimAtLow")}
+        </Field>
+        <Field label={`Vault balance (${token})`} hint="above it, the max claim size grows in step">
+          {input("lowBalanceLevel")}
+        </Field>
+        <Field label="Claims per member" tip="How many claims can a member make.">
+          {input("claimsPerCycle")}
+        </Field>
+        <Field label="Claim cycle (days)" tip="How often the member can claim.">
+          {input("cycleDays")}
+        </Field>
+      </div>
+      <p className={terms ? "notice" : "fine"}>
+        {terms ? termsSentence(terms, token) : "Fill in every term with a whole number above zero to read the terms in words."}
+      </p>
+    </>
   );
 }
 
@@ -200,13 +232,6 @@ function CreateVault({ onDone }: { onDone: () => void }) {
       </Field>
       <h3>Terms for members</h3>
       <TermsFields text={terms} onChange={setTerms} token={tokenLabel(token.name)} />
-      {parsed && (
-        <ul className="plain preview">
-          {termsLines(parsed, tokenLabel(token.name)).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
       <h3>Promises to members</h3>
       <div className="grid">
         <Field label="Notice before new terms apply">
