@@ -99,7 +99,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const feeBps = Math.round(Number(feePercent) * 100);
   const lovelace = balances.business?.lovelace ?? 0n;
   const why = !business
-    ? "connect the business wallet"
+    ? "connect your Cardano crypto wallet"
     : lovelace < 80_000_000n
       ? "the wallet needs about 80 test ADA"
       : setup
@@ -246,7 +246,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         </Action>
       </div>
       <p className="fine">
-        Creating a vault takes four or five transactions, each signed by the business wallet. About 60 test ADA stays locked
+        Creating a vault takes four or five transactions, each signed by your wallet. About 60 test ADA stays locked
         with the vault's published rules.
       </p>
     </Card>
@@ -266,7 +266,7 @@ function ManageVault() {
   const { state } = pool;
   const token = tokenLabel(deployment.stable.name);
   const key = business?.keyHash ?? "";
-  const noWallet = !business ? "connect the business wallet" : null;
+  const noWallet = !business ? "connect your Cardano crypto wallet" : null;
   const notApprover = noWallet ?? (!keys.includes(key) ? "this wallet is not an approval key of the vault" : null);
   const notCreator = notApprover ?? (key !== deployment.creatorKeyHash ? "only the wallet that created the vault can do this" : null);
   const notTermsOwner = noWallet ?? (key !== deployment.terms.authKeyHash ? "only the wallet that created the vault can do this" : null);
@@ -290,7 +290,7 @@ function ManageVault() {
 
   return (
     <>
-      <Card collapsible title="Fund the vault">
+      <Card collapsible title="Vault Funding" tip="This is where you fund the vault with funds.">
         <div className="form-row">
           <Field label={`Amount (${token})`}>
             <input inputMode="numeric" value={fundText} onChange={(e) => setFundText(e.target.value)} />

@@ -7,7 +7,7 @@ import { faucet, installedExtensions, type Role } from "../wallets";
 import { Action, Card, Ident } from "./parts";
 
 const TITLES: Record<Role, string> = {
-  business: "My Funding Wallet",
+  business: "My Wallet",
   member: "Member wallet",
   protocol: "Protocol wallet",
 };
