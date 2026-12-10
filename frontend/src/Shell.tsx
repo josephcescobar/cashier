@@ -14,7 +14,7 @@ const REPO = "https://github.com/josephcescobar/cashier";
 type Tab = "vault" | "business" | "member";
 const TABS: [Tab, string, string][] = [
   ["vault", "My Vaults", "what anyone can see"],
-  ["business", "Create Vaults", "create and run a vault"],
+  ["business", "Create Vaults", "Create and edit your vaults"],
   ["member", "Learn", "all information about our services"],
 ];
 
