@@ -9,3 +9,4 @@
 // bundle.
 export * from "./blueprint.js";
 export * from "./cashier.js";
+export * from "./chain.js";

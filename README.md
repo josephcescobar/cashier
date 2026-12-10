@@ -45,6 +45,7 @@ IOG's [contracts-library](https://github.com/input-output-hk/contracts-library)
 | The vault's rules: the line, the claim limit, fees, pausing, closing | New: the `cashier` validator, the only rule script the pool lists. |
 | Locking the pool's rules for good | New: the `vault_admin` validator. It approves a vault's creation and nothing after it, so nobody can swap the rules or close the pool. |
 | Transactions | New: `off-chain/src/cashier.ts`, using the library's script constructors, data encoders and Settings builders. |
+| Web interface | New: `frontend/`, which builds its transactions in the browser with the off-chain code above. |
 
 Nothing in this repository existed before the hackathon. The only code not
 written for it is what cardano-init generated (the project layout, the
@@ -57,22 +58,56 @@ cashier/
 ├── Justfile        # build, test, clean
 ├── on-chain/       # Aiken: the cashier and vault_admin validators and their tests
 ├── off-chain/      # TypeScript (MeshJS): transactions, terminal commands, tests
+├── frontend/       # TypeScript (Vite + React): the web interface
 ├── devnet/         # Yaci DevKit: a local chain for the end-to-end test
 ├── blueprint/      # the compiled validators (plutus.json), written by the build
 ├── spec/           # the protocol specification
 └── docs/           # draft terms of service and privacy policy
 ```
 
+## Run the interface
+
+```bash
+cp frontend/.env.example frontend/.env.local   # then set BLOCKFROST_PROJECT_ID (preprod)
+just frontend                                  # http://localhost:5173
+```
+
+The interface runs against **preprod** with your own provider key: a
+[Blockfrost](https://blockfrost.io) project id or a
+[Demeter](https://demeter.run) API key, set in `frontend/.env.local`. The key
+is used by the local server only and is never sent to the page.
+
+It has three parts:
+
+- **Vault**: what anyone can see. The balance, what is available, the largest
+  claim right now, the terms and any announced change, the line, and the
+  vault's addresses and policy ids.
+- **Business**: create a vault, fund it, pay the line, announce new terms,
+  pause, send fees, replace approval keys, close and withdraw.
+- **Member**: a demo rewards site, standing in for a business's own. A member
+  redeems points for a claim, sees their place in line, and can cancel.
+
+Each part needs a wallet on preprod. Connect a browser wallet (CIP-30), or use
+a **test wallet** the interface makes in the browser, and fund it from the
+[Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+To see a claim through, connect a business wallet and a member wallet, mint
+demo tokens, create a vault and fund it, then redeem points on the Member tab
+and pay the claim on the Business tab. The same browser plays both parts: the
+member signs a claim, then the business approves it.
+
+With a local devnet running (`just -f devnet/Justfile dev`) the interface uses
+it instead, needs no key, and gets test ADA from the devnet's faucet.
+
 ## Build and test
 
-You need [just](https://just.systems), [Aiken](https://aiken-lang.org) v1.1.24
-and Node.js 22 or later. The end-to-end test also needs
+Everything here needs [just](https://just.systems),
+[Aiken](https://aiken-lang.org) v1.1.24 and Node.js 22 or later. The end-to-end test also needs
 [Yaci DevKit](https://devkit.yaci.xyz) (`npm install -g @bloxbean/yaci-devkit`,
 Linux or macOS); without it that test is skipped.
 
 ```bash
-just build    # compile the validators, then build the off-chain library
-just test     # contract tests, off-chain tests, and the end-to-end test on a local devnet
+just build    # compile the validators, build the off-chain library and the interface
+just test     # contract tests, off-chain and interface tests, and the end-to-end test on a local devnet
 ```
 
 What the tests cover:
@@ -119,8 +154,8 @@ The network is set by `CARDANO_NETWORK` in [`.env`](.env). This project targets
 CARDANO_NETWORK=preprod
 ```
 
-On a public network the off-chain code needs a provider key, set in
-`off-chain/.env.local`: either `BLOCKFROST_PROJECT_ID`
+On a public network the terminal commands need a provider key of their own,
+set in `off-chain/.env.local`: either `BLOCKFROST_PROJECT_ID`
 ([Blockfrost](https://blockfrost.io)) or `DEMETER_API_KEY`
 ([Demeter](https://demeter.run)). When a local devnet is running it is used
 instead and no key is needed.
@@ -138,6 +173,8 @@ addresses and policy ids, derived from the UTxO it was created from;
   when it approves a claim. The contract does not track members.
 - Anyone can add unrelated tokens to a pool. No funds are at risk, but the
   pool's later transactions cost more.
+- In the interface, the business and the member sign in the same browser. A
+  business would approve claims from its own server instead.
 
 The specification's [threat model](spec/cashier.md#threat-model) lists these
 and the rest.

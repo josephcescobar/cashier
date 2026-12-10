@@ -1,0 +1,34 @@
+# Frontend component (Vite + React) — the web interface for Cashier vaults
+# Part of cashier
+#
+# The page builds every transaction in the browser with the off-chain
+# component's library (../off-chain/dist), so that library must be built
+# first: the project's top-level `just frontend` and `just build` do so.
+#
+# @meshsdk/core and @contracts-library/meshjs are pinned to the same versions
+# as in ../off-chain/package.json, and vite.config.ts makes the off-chain
+# library use this component's copies. Bump them together.
+
+# Install dependencies only when needed (see ../off-chain/Justfile).
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# The off-chain library the page is built on. Built here only when it is
+# missing, so this component also works when run on its own.
+_library:
+    @if [ ! -f ../off-chain/dist/index.js ]; then just -f ../off-chain/Justfile build; fi
+
+# Serve the interface on http://localhost:5173, against the chain named by the
+# environment (see .env.example).
+dev: _install _library
+    npm run dev
+
+# Type-check and bundle into dist/.
+build: _install _library
+    @npm run --silent build
+
+test: _install _library
+    @npm run --silent test
+
+clean:
+    @rm -rf node_modules dist

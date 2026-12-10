@@ -20,7 +20,7 @@ When you use Cashier, you sign transactions with your wallet and they are record
 - the wallet address of a business that creates, funds or manages a vault
 - a vault's terms, its balance, and every change to them
 - for each claim: the member's payout address, the amount, the ticket number, and when it was placed, paid or cancelled
-- a scrambled reference to the member on each claim, which lets anyone check a vault's claim frequency rule without showing who the member is
+- a reference to the member on each claim, chosen by the business. It is meant to be a scrambled value that says nothing about the member by itself; the demo site in the prototype uses a hash of the vault and the member's wallet key
 
 We do not control the blockchain. We cannot change or remove anything recorded on it, and neither can anyone else. Anyone can read this information, link the activity of one address together, and keep copies of it.
 
@@ -34,19 +34,20 @@ That information is held by the business in its own systems. Cashier does not re
 
 ## 4. Information that stays in your browser
 
-The Cashier interface runs in your browser. It may keep a few settings in your browser's local storage so that it works between visits, for example:
+The Cashier interface runs in your browser. It keeps a few things in your browser's local storage so that it works between visits:
 
-- the data provider key you entered
-- which wallet you last connected
-- which network and vault you were viewing
+- which wallet you last connected for each role
+- the vaults you created or opened, and how far the creation of a vault has got
+- the key of any test wallet you made in the interface. Test wallets are for test networks only and must never hold anything of value
+- for the demo rewards site: each member's points, and when the demo business approved their claims
 
-These stay on your device. They are not sent to us. Clearing your browser's site data removes them.
+These stay on your device. They are not sent to us. Clearing your browser's site data removes them, including the keys of test wallets.
 
-## 5. Services your browser talks to
+## 5. Services the interface talks to
 
-To read the blockchain and submit transactions, the interface connects from your browser to services that we do not run:
+To read the blockchain and submit transactions, the interface relies on services that we do not run:
 
-- **A blockchain data provider**, such as Blockfrost, Koios or Demeter. It receives your requests, which include the addresses being looked up and the transactions being submitted, together with technical details such as your IP address.
+- **A blockchain data provider**, such as Blockfrost or Demeter. The page sends its requests to the server it was loaded from, which is your own computer when you run the interface yourself. That server adds the provider key and passes them on. The provider receives the addresses being looked up and the transactions being submitted, together with technical details such as the IP address of the server.
 - **Your wallet software.** It holds your keys and handles signing. Cashier never sees your recovery phrase or private keys.
 - **The web host**, if you use a hosted copy of the interface rather than running it yourself. Like any web host, it may record technical details of visits, such as IP address and time.
 

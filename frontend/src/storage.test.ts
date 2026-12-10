@@ -1,0 +1,66 @@
+import type { VaultDeployment } from "cashier-off-chain";
+import { describe, expect, it } from "vitest";
+
+import { amount, duration, percent, short, tokenLabel, untilText } from "./format";
+import { parseVaultCode, vaultCode } from "./storage";
+
+const record = { seedUtxo: { txHash: "aa".repeat(32), outputIndex: 1 }, authKeyHash: "bb".repeat(28), applyDelay: 60_000 };
+const deployment: VaultDeployment = {
+  seedUtxo: { txHash: "cc".repeat(32), outputIndex: 0 },
+  keys: { ...record, applyDelay: 0 },
+  terms: record,
+  stable: { policyId: "dd".repeat(28), name: "74555344" },
+  creatorKeyHash: "bb".repeat(28),
+  closingPeriod: 60_000,
+  feeAddress: "addr_test1example",
+  payFeeBps: 100,
+  placeFee: 0,
+  refs: {
+    cashier: { txHash: "ee".repeat(32), outputIndex: 0 },
+    wallet: { txHash: "ee".repeat(32), outputIndex: 1 },
+  },
+};
+
+describe("vault codes", () => {
+  it("round-trip a vault, with a name that is not plain ASCII", () => {
+    const vault = { name: "Café “Rewards”", deployment };
+    expect(parseVaultCode(vaultCode(vault))).toEqual(vault);
+  });
+
+  it("accept the deployment as plain JSON too", () => {
+    expect(parseVaultCode(JSON.stringify({ name: "A", deployment })).deployment).toEqual(deployment);
+  });
+
+  it("refuse text that is not a vault", () => {
+    expect(() => parseVaultCode("hello")).toThrow("not a vault code");
+  });
+
+  it("refuse a vault whose scripts were never published", () => {
+    const { refs: _refs, ...unfinished } = deployment;
+    expect(() => parseVaultCode(JSON.stringify({ name: "A", deployment: unfinished }))).toThrow("incomplete");
+  });
+});
+
+describe("formatting", () => {
+  it("shows amounts, shares and identifiers", () => {
+    expect(amount(1234567n)).toBe("1,234,567");
+    expect(percent(100)).toBe("1%");
+    expect(percent(25)).toBe("0.25%");
+    expect(short("abcdefghijklmnopqrstuvwxyz", 4)).toBe("abcd…wxyz");
+    expect(short("short")).toBe("short");
+  });
+
+  it("names a token by its text when it has one", () => {
+    expect(tokenLabel("74555344")).toBe("tUSD");
+    expect(tokenLabel("00ff")).toBe("00ff");
+    expect(tokenLabel("")).toBe("tokens");
+  });
+
+  it("describes lengths of time", () => {
+    expect(duration(60_000)).toBe("1 minute");
+    expect(duration(7 * 24 * 60 * 60 * 1000)).toBe("7 days");
+    expect(duration(0)).toBe("no time");
+    expect(untilText(2_000, 1_000)).toBe("1 second");
+    expect(untilText(1_000, 2_000)).toBeNull();
+  });
+});

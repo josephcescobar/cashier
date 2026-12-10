@@ -1,0 +1,182 @@
+import { useState } from "react";
+
+import { useApp } from "./app";
+import { config, hasChain, isDevnet, networkName } from "./env";
+import { errorText } from "./format";
+import { parseVaultCode, savedVaults } from "./storage";
+import { BusinessView } from "./views/BusinessView";
+import { MemberView } from "./views/MemberView";
+import { Card, TxLink } from "./views/parts";
+import { VaultView } from "./views/VaultView";
+
+const REPO = "https://github.com/josephcescobar/cashier";
+
+type Tab = "vault" | "business" | "member";
+const TABS: [Tab, string, string][] = [
+  ["vault", "Vault", "what anyone can see"],
+  ["business", "Business", "create and run a vault"],
+  ["member", "Member", "a demo rewards site"],
+];
+
+/** Choose among the vaults this browser knows, or open one from its code. */
+function VaultPicker() {
+  const { saved, openVault, closeVault } = useApp();
+  const [code, setCode] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const vaults = savedVaults();
+  const idOf = (v: { deployment: { seedUtxo: { txHash: string; outputIndex: number } } }) =>
+    `${v.deployment.seedUtxo.txHash}#${v.deployment.seedUtxo.outputIndex}`;
+
+  return (
+    <div className="picker">
+      {vaults.length > 0 && (
+        <select
+          aria-label="Vault"
+          value={saved ? idOf(saved) : ""}
+          onChange={(e) => {
+            const next = vaults.find((v) => idOf(v) === e.target.value);
+            if (next) openVault(next);
+          }}
+        >
+          {vaults.map((v) => (
+            <option key={idOf(v)} value={idOf(v)}>{v.name}</option>
+          ))}
+        </select>
+      )}
+      <button type="button" className="link" onClick={() => setOpen(!open)}>
+        {open ? "Close" : "Open with a code"}
+      </button>
+      {saved && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            if (window.confirm(`Forget “${saved.name}” in this browser? The vault itself stays on chain.`)) closeVault(true);
+          }}
+        >
+          Forget
+        </button>
+      )}
+      {open && (
+        <form
+          className="picker-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            try {
+              openVault(parseVaultCode(code));
+              setCode("");
+              setProblem(null);
+              setOpen(false);
+            } catch (err) {
+              setProblem(errorText(err));
+            }
+          }}
+        >
+          <input placeholder="Paste a vault code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <button type="submit" className="button plain">Open</button>
+          {problem && <span className="why">{problem}</span>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function Shell() {
+  const { chain, chainError, busy, error, clearError, activity } = useApp();
+  const [tab, setTab] = useState<Tab>("vault");
+
+  return (
+    <div className="page">
+      <header className="top">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <div>
+            <h1>Cashier</h1>
+            <p>Points backed by a vault that pays in order</p>
+          </div>
+        </div>
+        <div className="top-right">
+          <span className={`chip ${isDevnet ? "" : "chip-ok"}`}>{networkName}</span>
+          {hasChain && <VaultPicker />}
+        </div>
+      </header>
+
+      {!hasChain ? (
+        <Card title="Connect to a chain">
+          <p>
+            This interface needs a way to read {config.network} and submit transactions. Copy{" "}
+            <code>frontend/.env.example</code> to <code>frontend/.env.local</code>, set{" "}
+            <code>BLOCKFROST_PROJECT_ID</code> (a free {config.network} project from blockfrost.io) or{" "}
+            <code>DEMETER_API_KEY</code>, and start the interface again.
+          </p>
+          <p className="fine">The key stays on this machine: the page reaches the provider through the local server.</p>
+        </Card>
+      ) : chainError ? (
+        <Card title="The chain could not be reached">
+          <p className="warn">{chainError}</p>
+          <p className="fine">Check the provider key in <code>frontend/.env.local</code>, or that the local devnet is running.</p>
+        </Card>
+      ) : !chain ? (
+        <Card>
+          <p className="muted">Connecting to {networkName}…</p>
+        </Card>
+      ) : (
+        <>
+          <nav className="tabs" aria-label="Sections">
+            {TABS.map(([id, label, note]) => (
+              <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
+                <span>{label}</span>
+                <small>{note}</small>
+              </button>
+            ))}
+          </nav>
+
+          {error && (
+            <div className="banner error" role="alert">
+              <span>{error}</span>
+              <button type="button" className="link" onClick={clearError}>Dismiss</button>
+            </div>
+          )}
+          {busy && (
+            <div className="banner busy" role="status">
+              <span className="spinner" aria-hidden="true" />
+              <span>{busy.step || busy.title}…</span>
+            </div>
+          )}
+
+          <main>
+            {tab === "vault" && <VaultView />}
+            {tab === "business" && <BusinessView />}
+            {tab === "member" && <MemberView />}
+          </main>
+
+          {activity.length > 0 && (
+            <Card title="Done in this session">
+              <ul className="activity">
+                {activity.map((a) => (
+                  <li key={`${a.at}${a.txHash}`}>
+                    <time>{new Date(a.at).toLocaleTimeString()}</time>
+                    <span>{a.text}</span>
+                    {a.txHash && <TxLink hash={a.txHash} />}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </>
+      )}
+
+      <footer className="foot">
+        <p>
+          A prototype for test networks. It has not been audited: do not use it with anything of value.{" "}
+          <a href={`${REPO}/blob/master/spec/cashier.md`} target="_blank" rel="noreferrer">How it works</a>
+          {" · "}
+          <a href={`${REPO}/blob/master/docs/terms-of-service.md`} target="_blank" rel="noreferrer">Terms</a>
+          {" · "}
+          <a href={`${REPO}/blob/master/docs/privacy-policy.md`} target="_blank" rel="noreferrer">Privacy</a>
+        </p>
+      </footer>
+    </div>
+  );
+}

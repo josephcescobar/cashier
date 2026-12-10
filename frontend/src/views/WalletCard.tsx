@@ -1,0 +1,107 @@
+import { mintDemoToken } from "cashier-off-chain";
+
+import { useApp } from "../app";
+import { isDevnet, networkName } from "../env";
+import { ada, amount } from "../format";
+import { faucet, installedExtensions, type Role } from "../wallets";
+import { Action, Card, Ident } from "./parts";
+
+const TITLES: Record<Role, string> = {
+  business: "Business wallet",
+  member: "Member wallet",
+  protocol: "Protocol wallet",
+};
+
+/** Connect, fund and inspect the wallet that plays one role. */
+export function WalletCard({ role, tokenName }: { role: Role; tokenName: string }) {
+  const { chain, wallets, balances, connectTest, connectExtension, disconnectRole, run, send } = useApp();
+  const wallet = wallets[role];
+  const balance = balances[role];
+
+  if (!wallet) {
+    const extensions = installedExtensions();
+    return (
+      <Card title={TITLES[role]}>
+        <p className="muted">
+          Connect a wallet set to <strong>{networkName}</strong>, or make a test wallet in this browser.
+        </p>
+        <div className="row">
+          <Action onClick={() => void connectTest(role)} disabled={!chain}>
+            Use a test wallet
+          </Action>
+          {extensions.map((e) => (
+            <Action key={e.id} kind="plain" onClick={() => void connectExtension(role, e.id)} disabled={!chain}>
+              Connect {e.name}
+            </Action>
+          ))}
+        </div>
+        <p className="fine">
+          A test wallet's key is kept in this browser's storage. It is for test networks only.
+        </p>
+      </Card>
+    );
+  }
+
+  const lovelace = balance?.lovelace ?? 0n;
+  return (
+    <Card
+      title={TITLES[role]}
+      aside={
+        <button type="button" className="link" onClick={() => disconnectRole(role)}>
+          Disconnect
+        </button>
+      }
+    >
+      <div className="wallet-line">
+        <span className="chip">{wallet.label}</span>
+        <Ident value={wallet.address} keep={12} />
+      </div>
+      <div className="wallet-balances">
+        <span>
+          <strong>{balance ? ada(lovelace) : "…"}</strong> test ADA
+        </span>
+        <span>
+          <strong>{balance ? amount(balance.demo) : "…"}</strong> {tokenName}
+        </span>
+      </div>
+      <div className="row">
+        {isDevnet ? (
+          <Action
+            kind="plain"
+            onClick={() =>
+              void run("Get test ADA", async (report) => {
+                report("Asking the devnet's faucet");
+                await faucet(chain!, wallet.address, [1000, 10]);
+              })
+            }
+          >
+            Get test ADA
+          </Action>
+        ) : (
+          lovelace < 5_000_000n && (
+            <span className="muted">
+              This wallet needs test ADA. Copy its address into the{" "}
+              <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
+                Cardano testnet faucet
+              </a>
+              .
+            </span>
+          )
+        )}
+        {role === "business" && (
+          <Action
+            kind="plain"
+            why={lovelace < 2_000_000n ? "needs test ADA first" : null}
+            onClick={() =>
+              void run("Mint demo tokens", async (report) => {
+                await send("Mint 10,000 demo tokens", await mintDemoToken(chain!, wallet.wallet, 10_000n), [wallet], report);
+              })
+            }
+          >
+            Mint 10,000 {tokenName}
+          </Action>
+        )}
+      </div>
+    </Card>
+  );
+}

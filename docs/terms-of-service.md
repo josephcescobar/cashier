@@ -85,7 +85,7 @@ Transactions on Cardano are public and cannot be undone or deleted. Wallet addre
 
 ## 9. Services we do not control
 
-Cashier relies on things run by others: your wallet software, the Cardano network, and the data provider your browser uses to read the chain and submit transactions. Their terms apply to your use of them, and we are not responsible for their availability or behaviour.
+Cashier relies on things run by others: your wallet software, the Cardano network, and the data provider the interface uses to read the chain and submit transactions. Their terms apply to your use of them, and we are not responsible for their availability or behaviour.
 
 ## 10. No warranty
 
