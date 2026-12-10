@@ -89,16 +89,20 @@ It has three parts:
 - **Learn**: a demo rewards site, standing in for a business's own. A member
   redeems points for a claim, sees their place in line, and can cancel.
 
-Each part needs a wallet on preprod. Connect a browser wallet (CIP-30), or use
-a **test wallet** the interface makes in the browser, and fund it from the
+Each part needs a Cardano wallet installed in the browser as an extension
+(CIP-30), set to preprod and holding test ADA from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
-To see a claim through, connect a business wallet and a member wallet, mint
-demo tokens, create a vault and fund it, then redeem points on the Learn tab
-and pay the claim on the Create Vaults tab. The same browser plays both parts: the
-member signs a claim, then the business approves it.
+**Connect my wallet** lists the wallets the browser has and connects the one
+you choose. The page never holds a key: the wallet signs, and asks each time.
+To see a claim through, connect your wallet on the Create Vaults tab and on the
+Learn tab, mint demo tokens, create a vault and fund it, then redeem points on
+the Learn tab and pay the claim on the Create Vaults tab. One wallet can play
+both parts: it signs the claim as the member and approves it as the business.
 
-With a local devnet running (`just -f devnet/Justfile dev`) the interface uses
-it instead, needs no key, and gets test ADA from the devnet's faucet.
+With a local devnet running (`just -f devnet/Justfile dev`) the interface reads
+it instead and needs no key. It can show a devnet's vaults but not sign for
+them: a browser wallet reads its funds from a public network. On a devnet,
+transactions are sent with the command-line tool.
 
 ### A hosted copy
 

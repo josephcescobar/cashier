@@ -27,11 +27,10 @@ import {
   type Balance,
   balanceOf,
   type Connected,
+  connectWallet as openWallet,
   disconnect,
   restore,
   type Role,
-  useExtension,
-  useTestWallet,
 } from "./wallets";
 
 // The page's shared state: the chain, the connected wallets, the vault being
@@ -54,8 +53,8 @@ type App = {
   chainError: string | null;
   wallets: Partial<Record<Role, Connected>>;
   balances: Partial<Record<Role, Balance>>;
-  connectTest: (role: Role) => Promise<void>;
-  connectExtension: (role: Role, id: string) => Promise<void>;
+  /** Connect an installed wallet for a role. Rejects, with the reason, if the wallet says no. */
+  connectWallet: (role: Role, id: string) => Promise<void>;
   disconnectRole: (role: Role) => void;
   saved: SavedVault | null;
   vault: Vault | null;
@@ -123,7 +122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const ready = await getChain();
         if (cancelled) return;
         setChain(ready);
-        for (const role of ["business", "member", "protocol"] as Role[]) {
+        for (const role of ["business", "member"] as Role[]) {
           const wallet = await restore(ready, role).catch(() => null);
           if (wallet && !cancelled) setWallets((w) => ({ ...w, [role]: wallet }));
         }
@@ -252,30 +251,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", follow);
   }, []);
 
-  const connectTest = useCallback(
-    async (role: Role) => {
-      if (chain === null) return;
-      const wallet = await useTestWallet(chain, role);
+  const connectWallet = useCallback(
+    async (role: Role, id: string) => {
+      if (chain === null) throw new Error("The chain is not connected yet");
+      const wallet = await openWallet(chain, role, id);
       setWallets((w) => ({ ...w, [role]: wallet }));
     },
     [chain],
   );
 
-  const connectExtension = useCallback(
-    async (role: Role, id: string) => {
-      if (chain === null) return;
-      try {
-        const wallet = await useExtension(chain, role, id);
-        setWallets((w) => ({ ...w, [role]: wallet }));
-      } catch (e) {
-        setError(errorText(e));
-      }
-    },
-    [chain],
-  );
-
   const disconnectRole = useCallback((role: Role) => {
-    disconnect(role, false);
+    disconnect(role);
     setWallets((w) => {
       const { [role]: _gone, ...rest } = w;
       return rest;
@@ -326,7 +312,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (what, built, signers, report) => {
       if (chain === null) throw new Error("No chain");
       report?.(`${what}: waiting for a signature`);
-      await built.sign({ signers: signers.map((s) => s.wallet) });
+      // One wallet playing two parts signs once.
+      const each = signers.filter((s, i) => signers.findIndex((o) => o.address === s.address) === i);
+      await built.sign({ signers: each.map((s) => s.wallet) });
       report?.(`${what}: submitting`);
       await built.submit();
       report?.(`${what}: waiting for the chain to confirm`);
@@ -341,8 +329,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     chainError,
     wallets,
     balances,
-    connectTest,
-    connectExtension,
+    connectWallet,
     disconnectRole,
     saved,
     vault,

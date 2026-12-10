@@ -5,7 +5,7 @@ import { config, isDevnet } from "./env";
 // Everything this interface remembers lives in the browser's local storage,
 // and nowhere else. Clearing the site's data removes all of it.
 //
-// It is kept apart per chain: a vault or a test wallet from a local devnet
+// It is kept apart per chain: a vault from a local devnet
 // means nothing on preprod, and the other way round.
 const SPACE = `cashier.${isDevnet ? "devnet" : config.network}.`;
 
@@ -190,14 +190,9 @@ export function clearApprovals(vault: string, member: string): void {
   write(APPROVALS, all);
 }
 
-// ---------------------------------------------------------------- test wallets
-
-const TEST_WALLET = `${SPACE}testWallet.`;
-
-export const loadTestWords = (role: string): string[] | null =>
-  read<string[] | null>(TEST_WALLET + role, null);
-export const saveTestWords = (role: string, words: string[]) => write(TEST_WALLET + role, words);
-export const clearTestWords = (role: string) => localStorage.removeItem(TEST_WALLET + role);
+// ---------------------------------------------------------------- wallets
+// Which installed wallet each role connected last, by the wallet's id. No key
+// is ever kept: the wallet holds its own.
 
 const EXTENSION = `${SPACE}extension.`;
 export const loadExtension = (role: string): string | null => read<string | null>(EXTENSION + role, null);

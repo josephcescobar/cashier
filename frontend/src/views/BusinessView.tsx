@@ -154,7 +154,6 @@ function TermsFields({
 function CreateVault({ onDone }: { onDone: () => void }) {
   const { chain, wallets, balances, run, send, openVault } = useApp();
   const business = wallets.business;
-  const protocol = wallets.protocol;
   const [setup, setSetup] = useState<Setup | null>(() => loadSetup());
   const [name, setName] = useState("My rewards vault");
   const [terms, setTerms] = useState(DEFAULT_TERMS);
@@ -164,9 +163,11 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const [feeAddress, setFeeAddress] = useState(config.feeAddress);
   const token = demoToken();
 
+  // Without a fee address set for this copy of the page, fees go to the
+  // creator's own wallet, as they do in the command-line tool.
   useEffect(() => {
-    if (!feeAddress && protocol) setFeeAddress(protocol.address);
-  }, [feeAddress, protocol]);
+    if (!feeAddress && business) setFeeAddress(business.address);
+  }, [feeAddress, business]);
 
   // A new vault counts in the standard units. One whose setup began before
   // units existed finishes as it started.
@@ -301,7 +302,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           <Field label="Protocol fee on each paid claim (%)">
             <input inputMode="decimal" value={feePercent} onChange={(e) => setFeePercent(e.target.value)} />
           </Field>
-          <Field label="Fees are paid to" hint="By default, a separate test wallet made in this browser.">
+          <Field label="Fees are paid to" hint="The protocol's fee address. Where this page has none set, your own wallet's address.">
             <input value={feeAddress} onChange={(e) => setFeeAddress(e.target.value.trim())} />
           </Field>
         </div>

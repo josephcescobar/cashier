@@ -1,4 +1,5 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { useApp } from "../app";
 import { config, isDevnet } from "../env";
@@ -52,6 +53,50 @@ export function Tip({ text }: { text: string }) {
         {text}
       </span>
     </span>
+  );
+}
+
+/**
+ * A box over the page that asks for one thing. Escape, the Close button and a
+ * click outside the box all dismiss it.
+ */
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  // The page re-renders every second; the box is set up once, when it opens.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      before?.focus?.();
+    };
+  }, []);
+  // Drawn at the top of the page, so no section it was opened from can clip or hide it.
+  return createPortal(
+    <div
+      className="modal-back"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box}>
+        <header className="modal-head">
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" className="link" onClick={onClose}>
+            Close
+          </button>
+        </header>
+        {children}
+      </div>
+    </div>,
+    document.body,
   );
 }
 

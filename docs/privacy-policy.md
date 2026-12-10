@@ -36,13 +36,12 @@ That information is held by the business in its own systems. Cashier does not re
 
 The Cashier interface runs in your browser. It keeps a few things in your browser's local storage so that it works between visits:
 
-- which wallet you last connected for each role
+- which installed wallet you last connected for each role. The interface never holds a wallet's key or recovery phrase: your wallet keeps them and signs for you
 - the vaults you created or opened, including closed ones kept as a history until you remove them, and how far the creation of a vault has got
-- the key of any test wallet you made in the interface. Test wallets are for test networks only and must never hold anything of value
 - for the demo rewards site: each member's points, and when the demo business approved their claims
 - the wallet address of an API key you made, so the page can show where to send it funds. The API key itself is shown once and is not kept, in your browser or anywhere else
 
-These stay on your device. They are not sent to us. Clearing your browser's site data removes them, including the keys of test wallets.
+These stay on your device. They are not sent to us. Clearing your browser's site data removes them. An earlier version of the interface could make a test wallet and keep its key in this storage; the interface no longer makes or reads one, and clearing your browser's site data removes any that is left.
 
 ## 5. Services the interface talks to
 

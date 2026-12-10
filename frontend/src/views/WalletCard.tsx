@@ -1,20 +1,75 @@
 import { mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
+import { useState } from "react";
 
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
-import { ada, amount } from "../format";
-import { faucet, installedExtensions, type Role } from "../wallets";
-import { Action, Card, Ident } from "./parts";
+import { ada, amount, errorText } from "../format";
+import { installedWallets, type Role } from "../wallets";
+import { Action, Card, Ident, Modal } from "./parts";
 
 const TITLES: Record<Role, string> = {
   business: "My Wallet",
   member: "Member wallet",
-  protocol: "Protocol wallet",
 };
 
 const TIPS: Partial<Record<Role, string>> = {
   business: "This is the wallet used to create, fund and generally interact with the vault.",
 };
+
+/** Choose one of the Cardano wallets installed in this browser, and connect it. */
+function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
+  const { connectWallet } = useApp();
+  const [connecting, setConnecting] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const found = installedWallets();
+
+  const choose = async (id: string) => {
+    setConnecting(id);
+    setProblem(null);
+    try {
+      await connectWallet(role, id);
+      onClose();
+    } catch (e) {
+      setProblem(errorText(e));
+      setConnecting(null);
+    }
+  };
+
+  return (
+    <Modal title="Connect my wallet" onClose={onClose}>
+      {found.length === 0 ? (
+        <>
+          <p>No Cardano wallet was found in this browser.</p>
+          <p className="fine">
+            Install a Cardano wallet extension, set it to <strong>{networkName}</strong>, then reload this page.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="muted">
+            Choose a wallet. It must be set to <strong>{networkName}</strong>, and it will ask you to allow this page.
+          </p>
+          <ul className="wallet-list">
+            {found.map((w) => (
+              <li key={w.id}>
+                <button type="button" className="wallet-option" disabled={connecting !== null} onClick={() => void choose(w.id)}>
+                  {w.icon ? <img src={w.icon} alt="" /> : <span className="wallet-blank" aria-hidden="true" />}
+                  <span>{w.name}</span>
+                  {connecting === w.id && <span className="why">waiting for the wallet…</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {problem && (
+        <p className="warn" role="alert">
+          {problem}
+        </p>
+      )}
+    </Modal>
+  );
+}
 
 /** Connect, fund and inspect the wallet that plays one role. */
 export function WalletCard({
@@ -29,31 +84,30 @@ export function WalletCard({
   decimals?: number;
   collapsible?: boolean;
 }) {
-  const { chain, vault, wallets, balances, connectTest, connectExtension, disconnectRole, run, send } = useApp();
+  const { chain, vault, wallets, balances, disconnectRole, run, send } = useApp();
+  const [picking, setPicking] = useState(false);
   const places = decimals ?? (vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals;
   const wallet = wallets[role];
   const balance = balances[role];
 
   if (!wallet) {
-    const extensions = installedExtensions();
     return (
       <Card title={TITLES[role]} tip={TIPS[role]} collapsible={collapsible}>
         <p className="muted">
-          Connect a wallet set to <strong>{networkName}</strong>, or make a test wallet in this browser.
+          Connect your Cardano crypto wallet, set to <strong>{networkName}</strong>.
         </p>
         <div className="row">
-          <Action onClick={() => void connectTest(role)} disabled={!chain}>
-            Use a test wallet
+          <Action onClick={() => setPicking(true)} disabled={!chain}>
+            Connect my wallet
           </Action>
-          {extensions.map((e) => (
-            <Action key={e.id} kind="plain" onClick={() => void connectExtension(role, e.id)} disabled={!chain}>
-              Connect {e.name}
-            </Action>
-          ))}
         </div>
-        <p className="fine">
-          A test wallet's key is kept in this browser's storage. It is for test networks only.
-        </p>
+        {isDevnet && (
+          <p className="fine">
+            A browser wallet reads its funds from a public network, so it cannot sign on a local devnet. Use the
+            command-line tool there, or run this page on a public test network.
+          </p>
+        )}
+        {picking && <WalletPicker role={role} onClose={() => setPicking(false)} />}
       </Card>
     );
   }
@@ -83,28 +137,14 @@ export function WalletCard({
         </span>
       </div>
       <div className="row">
-        {isDevnet ? (
-          <Action
-            kind="plain"
-            onClick={() =>
-              void run("Get test ADA", async (report) => {
-                report("Asking the devnet's faucet");
-                await faucet(chain!, wallet.address, [1000, 10]);
-              })
-            }
-          >
-            Get test ADA
-          </Action>
-        ) : (
-          lovelace < 5_000_000n && (
-            <span className="muted">
-              This wallet needs test ADA. Copy its address into the{" "}
-              <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
-                Cardano testnet faucet
-              </a>
-              .
-            </span>
-          )
+        {lovelace < 5_000_000n && (
+          <span className="muted">
+            This wallet needs test ADA. Copy its address into the{" "}
+            <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
+              Cardano testnet faucet
+            </a>
+            .
+          </span>
         )}
         {role === "business" && (
           <Action
