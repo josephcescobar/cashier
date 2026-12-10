@@ -88,7 +88,14 @@ export default defineConfig(({ mode }) => {
     },
     server: { port: 5173, strictPort: true, proxy, fs: { allow: [".."] } },
     preview: { port: 5173, strictPort: true, proxy },
-    build: { target: "es2022", chunkSizeWarningLimit: 8000 },
+    build: {
+      target: "es2022",
+      chunkSizeWarningLimit: 8000,
+      // Some of Mesh's dependencies are CommonJS packages whose files require
+      // each other in a circle (@harmoniclabs/cbor), and only work when loaded
+      // in the order Node would load them. Keep that order in the bundle too.
+      commonjsOptions: { strictRequires: true },
+    },
     optimizeDeps: { esbuildOptions: { target: "es2022" } },
   };
 });
