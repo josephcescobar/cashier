@@ -464,7 +464,10 @@ function ManageVault() {
               </strong>
               <Tip text="This is where you start the process of closing the vault." />
             </div>
-            <p className="fine">Unused vault balance after all possible payouts will be returned to the vault funding wallet.</p>
+            <p className="fine">
+              Unused vault balance after all possible payouts will be returned to the vault funding wallet. It can be
+              withdrawn {duration(deployment.closingPeriod)} after closing is announced.
+            </p>
           </div>
           {closingEnds === null ? (
             <Action
