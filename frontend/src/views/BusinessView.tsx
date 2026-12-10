@@ -136,7 +136,7 @@ function TermsFields({
         </Field>
         <Field
           label={`Vault balance (${token})`}
-          tip="This is the Vault balance floor that goes along with the max claim size and determines the floor or increase of the size of claims allowed."
+          tip="The vault balance that goes with the max claim size. At this balance or less, the largest claim is the max claim size. Above it, the largest claim grows with the balance."
           hint="above it, the max claim size grows in step"
         >
           {input("lowBalanceLevel")}
