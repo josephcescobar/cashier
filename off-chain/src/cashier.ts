@@ -157,7 +157,54 @@ export type VaultDeployment = {
   placeFee: number;
   /** Where the vault's scripts are published, once `prepare` has run. */
   refs?: { cashier: OutRef; wallet: OutRef };
+  /** How the vault's numbers are written for people. Not on chain. */
+  units?: Units;
 };
+
+// On chain, amounts and points are whole numbers of each one's smallest unit,
+// and a claim's amount is rounded down to a whole one. `Units` says how many
+// decimal places those smallest units stand for when a person reads or types
+// a number. It changes no rule: it is how the rounding is kept small.
+
+export type Units = {
+  /** Decimal places of the stablecoin: 6 means amounts are in millionths. */
+  stableDecimals: number;
+  /** Decimal places of a point: 2 means points are in hundredths. */
+  pointDecimals: number;
+};
+
+/**
+ * The units of a new vault: the stablecoin in millionths, as stablecoins are,
+ * and points in hundredths. Rounding a claim down then costs a member less
+ * than a millionth of a coin.
+ */
+export const STANDARD_UNITS: Units = { stableDecimals: 6, pointDecimals: 2 };
+
+/** A vault's units. One recorded without any counts whole coins and whole points. */
+export function unitsOf(deployment: Pick<VaultDeployment, "units">): Units {
+  return deployment.units ?? { stableDecimals: 0, pointDecimals: 0 };
+}
+
+/**
+ * A number a person typed, in smallest units: "1.5" with 6 decimals is
+ * 1500000n. Null when it is not a plain number, or has more decimal places
+ * than the unit holds, so nothing is ever rounded without being said.
+ */
+export function toUnits(text: string, decimals: number): bigint | null {
+  const match = /^(\d+)(?:\.(\d*))?$/.exec(text.trim());
+  if (!match) return null;
+  const fraction = match[2] ?? "";
+  if (fraction.length > decimals) return null;
+  return BigInt(match[1]! + fraction.padEnd(decimals, "0"));
+}
+
+/** Smallest units as a plain number: 1500000n with 6 decimals is "1.5". */
+export function fromUnits(value: bigint, decimals: number): string {
+  if (decimals === 0) return value.toString();
+  const digits = value.toString().padStart(decimals + 1, "0");
+  const fraction = digits.slice(-decimals).replace(/0+$/, "");
+  return digits.slice(0, -decimals) + (fraction ? `.${fraction}` : "");
+}
 
 type PlutusScript = { code: string; version: typeof V3 };
 

@@ -1,4 +1,4 @@
-import { mintDemoToken } from "cashier-off-chain";
+import { mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
 
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
@@ -20,13 +20,17 @@ const TIPS: Partial<Record<Role, string>> = {
 export function WalletCard({
   role,
   tokenName,
+  decimals,
   collapsible = false,
 }: {
   role: Role;
   tokenName: string;
+  /** The demo token's decimal places. By default those of the open vault, else a new vault's. */
+  decimals?: number;
   collapsible?: boolean;
 }) {
-  const { chain, wallets, balances, connectTest, connectExtension, disconnectRole, run, send } = useApp();
+  const { chain, vault, wallets, balances, connectTest, connectExtension, disconnectRole, run, send } = useApp();
+  const places = decimals ?? (vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals;
   const wallet = wallets[role];
   const balance = balances[role];
 
@@ -75,7 +79,7 @@ export function WalletCard({
           <strong>{balance ? ada(lovelace) : "…"}</strong> test ADA
         </span>
         <span>
-          <strong>{balance ? amount(balance.demo) : "…"}</strong> {tokenName}
+          <strong>{balance ? amount(balance.demo, places) : "…"}</strong> {tokenName}
         </span>
       </div>
       <div className="row">
@@ -108,7 +112,7 @@ export function WalletCard({
             why={lovelace < 2_000_000n ? "needs test ADA first" : null}
             onClick={() =>
               void run("Mint demo tokens", async (report) => {
-                await send("Mint 10,000 demo tokens", await mintDemoToken(chain!, wallet.wallet, 10_000n), [wallet], report);
+                await send("Mint 10,000 demo tokens", await mintDemoToken(chain!, wallet.wallet, 10_000n * 10n ** BigInt(places)), [wallet], report);
               })
             }
           >

@@ -6,11 +6,16 @@ import { hasBundledBlueprint } from "./blueprint.js";
 import {
   claimLimit,
   demoToken,
+  fromUnits,
   launchKeys,
   launchTerms,
   mintDemoToken,
   paymentKeyHash,
+  STANDARD_UNITS,
   type Terms,
+  toUnits,
+  type Units,
+  unitsOf,
   Vault,
   type VaultDeployment,
   vaultScripts,
@@ -49,6 +54,10 @@ import {
 // instead: it can `place` a claim that pays out to a member's address, and
 // `pay` the line. The vault itself is read from vault.json.
 //
+// Amounts and points are typed and printed as people write them: "1.5", not
+// 1500000. A new vault counts the stablecoin to 6 decimal places and points to
+// 2; a vault made before that counts both in whole numbers.
+//
 // `create-vault` and `propose-terms` take terms as key=value pairs, e.g.
 // `rate=1/10 low=2500 max=25 claims=1 days=7`; anything left out keeps its
 // default or current value.
@@ -56,14 +65,25 @@ import {
 const SETUP_FILE = "vault.setup.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_TERMS: Terms = {
-  rateNum: 1n,
-  rateDen: 10n,
-  lowBalanceLevel: 2_500n,
-  maxClaimAtLow: 25n,
+/** A typed number in smallest units, or an error that says what was expected. */
+function read(text: string | undefined, decimals: number, what: string): bigint {
+  const value = toUnits(text ?? "", decimals);
+  if (value === null) {
+    const most = decimals === 0 ? "a whole number" : `a number with at most ${decimals} decimal places`;
+    throw new Error(`${what}: expected ${most}, got "${text ?? ""}"`);
+  }
+  return value;
+}
+
+/** 10 points are worth 1; the largest claim is 25 while 2,500 or less is available. */
+const defaultTerms = (units: Units): Terms => ({
+  rateNum: read("1", units.stableDecimals, "rate"),
+  rateDen: read("10", units.pointDecimals, "rate"),
+  lowBalanceLevel: read("2500", units.stableDecimals, "low"),
+  maxClaimAtLow: read("25", units.stableDecimals, "max"),
   claimsPerCycle: 1n,
   cycleDays: 7n,
-};
+});
 
 function parseOptions(args: string[]): Record<string, string> {
   const options: Record<string, string> = {};
@@ -75,23 +95,25 @@ function parseOptions(args: string[]): Record<string, string> {
   return options;
 }
 
-function termsFrom(options: Record<string, string>, base: Terms): Terms {
+/** `rate=1/10` reads "1 coin for 10 points". */
+function termsFrom(options: Record<string, string>, base: Terms, units: Units): Terms {
   const terms = { ...base };
   if (options.rate !== undefined) {
     const [num, den] = options.rate.split("/");
-    terms.rateNum = BigInt(num ?? "");
-    terms.rateDen = BigInt(den ?? "1");
+    terms.rateNum = read(num, units.stableDecimals, "rate");
+    terms.rateDen = read(den ?? "1", units.pointDecimals, "rate");
   }
-  if (options.low !== undefined) terms.lowBalanceLevel = BigInt(options.low);
-  if (options.max !== undefined) terms.maxClaimAtLow = BigInt(options.max);
-  if (options.claims !== undefined) terms.claimsPerCycle = BigInt(options.claims);
-  if (options.days !== undefined) terms.cycleDays = BigInt(options.days);
+  if (options.low !== undefined) terms.lowBalanceLevel = read(options.low, units.stableDecimals, "low");
+  if (options.max !== undefined) terms.maxClaimAtLow = read(options.max, units.stableDecimals, "max");
+  if (options.claims !== undefined) terms.claimsPerCycle = read(options.claims, 0, "claims");
+  if (options.days !== undefined) terms.cycleDays = read(options.days, 0, "days");
   return terms;
 }
 
-const showTerms = (terms: Terms) =>
-  `${terms.rateDen} points = ${terms.rateNum}; claim limit ${terms.maxClaimAtLow} at a balance of ` +
-  `${terms.lowBalanceLevel} or less, the same share above it; ` +
+const showTerms = (terms: Terms, units: Units) =>
+  `${fromUnits(terms.rateDen, units.pointDecimals)} points = ${fromUnits(terms.rateNum, units.stableDecimals)}; ` +
+  `claim limit ${fromUnits(terms.maxClaimAtLow, units.stableDecimals)} at a balance of ` +
+  `${fromUnits(terms.lowBalanceLevel, units.stableDecimals)} or less, the same share above it; ` +
   `${terms.claimsPerCycle} claim(s) per ${terms.cycleDays} day(s)`;
 
 type Session = {
@@ -190,12 +212,14 @@ async function printStatus(): Promise<void> {
     vault.tickets(),
     vault.approvalKeys(),
   ]);
+  const units = unitsOf(deployment);
+  const coin = (value: bigint) => fromUnits(value, units.stableDecimals);
   console.log("");
-  console.log(`Pool balance:   ${pool.balance}  (available ${pool.available}, fees owed ${pool.state.feesOwed})`);
-  console.log(`Claim limit:    ${claimLimit(pool.available, terms)} right now`);
-  console.log(`Terms:          ${showTerms(terms)}`);
+  console.log(`Pool balance:   ${coin(pool.balance)}  (available ${coin(pool.available)}, fees owed ${coin(pool.state.feesOwed)})`);
+  console.log(`Claim limit:    ${coin(claimLimit(pool.available, terms))} right now`);
+  console.log(`Terms:          ${showTerms(terms, units)}`);
   if (pending) {
-    console.log(`Announced:      ${showTerms(pending.terms)}`);
+    console.log(`Announced:      ${showTerms(pending.terms, units)}`);
     console.log(`                can take effect from ${new Date(pending.applyAfter).toISOString()}`);
   }
   console.log(`Approval keys:  ${keys.join(", ")}`);
@@ -205,13 +229,13 @@ async function printStatus(): Promise<void> {
         ? `, closing since ${new Date(Number(pool.state.closingSince)).toISOString()}`
         : ""),
   );
-  console.log(`Line:           ${tickets.length} claim(s), ${pool.state.waitingTotal} waiting in total`);
+  console.log(`Line:           ${tickets.length} claim(s), ${coin(pool.state.waitingTotal)} waiting in total`);
   for (const { ticket } of tickets) {
-    console.log(`  #${ticket.number}  ${ticket.amount}  ${ticket.status}  -> ${ticket.payout}`);
+    console.log(`  #${ticket.number}  ${coin(ticket.amount)}  ${ticket.status}  -> ${ticket.payout}`);
   }
 }
 
-type Setup = Partial<Pick<VaultDeployment, "keys" | "terms" | "seedUtxo">> & {
+type Setup = Partial<Pick<VaultDeployment, "keys" | "terms" | "seedUtxo" | "units">> & {
   stable?: VaultDeployment["stable"];
 };
 
@@ -243,7 +267,11 @@ async function createVault(session: Session, options: Record<string, string>): P
     : {};
   const save = () => writeFileSync(SETUP_FILE, `${JSON.stringify(setup, null, 2)}\n`);
 
-  const terms = termsFrom(options, DEFAULT_TERMS);
+  // A new vault counts in the standard units. A setup begun before units
+  // existed finishes as it started: in whole coins and whole points.
+  if (!setup.keys && !setup.terms && !setup.seedUtxo) setup.units = STANDARD_UNITS;
+  const units = unitsOf(setup);
+  const terms = termsFrom(options, defaultTerms(units), units);
   const noticePeriod = Number(options.notice ?? 7 * DAY_MS);
   const token = demoToken();
 
@@ -279,6 +307,7 @@ async function createVault(session: Session, options: Record<string, string>): P
     feeAddress: options.feeAddress || (process.env.FEE_ADDRESS ?? "").trim() || session.address,
     payFeeBps: Number(options.payFeeBps ?? 100),
     placeFee: Number(options.placeFee ?? 0),
+    ...(setup.units ? { units: setup.units } : {}),
   };
   if (deployment.feeAddress === session.address) {
     console.log("Note: no fee address given (FEE_ADDRESS), so fees go to this wallet.");
@@ -308,6 +337,9 @@ async function main(): Promise<void> {
     return;
   }
   const key = session.keyHash;
+  // The open vault's units, or a new vault's when there is none yet.
+  const units = unitsOf(loadDeployment() ?? { units: STANDARD_UNITS });
+  const coin = (value: bigint) => fromUnits(value, units.stableDecimals);
 
   switch (command) {
     case "wallet": {
@@ -315,22 +347,22 @@ async function main(): Promise<void> {
       console.log(`Network:    ${session.networkName}`);
       console.log(`Address:    ${session.address}`);
       console.log(`ADA:        ${Number(held.lovelace) / 1_000_000}`);
-      console.log(`Demo token: ${held.demo}`);
+      console.log(`Demo token: ${coin(held.demo)}`);
       return;
     }
     case "mint-demo": {
       if (session.networkId === 1) throw new Error("The demo token is for test networks only");
       await topupOnDevnet(session.provider, session.address, "100");
-      const amount = BigInt(args[0] ?? "10000");
-      return send(session, `Mint ${amount} demo tokens`, await mintDemoToken(session.chain, session.wallet, amount));
+      const amount = read(args[0] ?? "10000", units.stableDecimals, "amount");
+      return send(session, `Mint ${coin(amount)} demo tokens`, await mintDemoToken(session.chain, session.wallet, amount));
     }
     case "create-vault":
       return createVault(session, parseOptions(args));
     case "addresses":
       return printAddresses(requireVault(session).deployment, session.networkId);
     case "fund": {
-      const amount = BigInt(args[0] ?? "");
-      return send(session, `Fund ${amount}`, await requireVault(session).fund(session.wallet, amount));
+      const amount = read(args[0], units.stableDecimals, "amount");
+      return send(session, `Fund ${coin(amount)}`, await requireVault(session).fund(session.wallet, amount));
     }
     case "place": {
       // The payout goes to the member's address when one is given. This wallet
@@ -338,16 +370,16 @@ async function main(): Promise<void> {
       const payout = args[2] ?? session.address;
       paymentKeyHash(payout);
       const placed = await requireVault(session).place(session.wallet, {
-        points: BigInt(args[0] ?? ""),
+        points: read(args[0], units.pointDecimals, "points"),
         payout,
         memberRef: args[1] ?? "",
         approvalKeyHash: key,
       });
-      return send(session, `Place claim #${placed.ticket.number} for ${placed.ticket.amount}`, placed.built);
+      return send(session, `Place claim #${placed.ticket.number} for ${coin(placed.ticket.amount)}`, placed.built);
     }
     case "pay": {
       const paid = await requireVault(session).pay(session.wallet, key);
-      return send(session, `Pay claim #${paid.ticket.number}: ${paid.ticket.amount}`, paid.built);
+      return send(session, `Pay claim #${paid.ticket.number}: ${coin(paid.ticket.amount)}`, paid.built);
     }
     case "skip": {
       const skipped = await requireVault(session).skip(session.wallet, key);
@@ -368,10 +400,10 @@ async function main(): Promise<void> {
       );
     case "propose-terms": {
       const vault = requireVault(session);
-      const terms = termsFrom(parseOptions(args), (await vault.terms()).terms);
+      const terms = termsFrom(parseOptions(args), (await vault.terms()).terms, units);
       const proposal = await vault.proposeTerms(session.wallet, terms);
       await send(session, "Announce new terms", proposal.built);
-      console.log(`New terms: ${showTerms(terms)}`);
+      console.log(`New terms: ${showTerms(terms, units)}`);
       console.log(`They can take effect from ${new Date(proposal.applyAfter).toISOString()} (apply-terms).`);
       return;
     }

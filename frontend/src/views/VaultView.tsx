@@ -1,4 +1,4 @@
-import { claimLimit, type Terms, type VaultDeployment } from "cashier-off-chain";
+import { claimLimit, type Terms, type Units, unitsOf, type VaultDeployment } from "cashier-off-chain";
 
 import { useApp } from "../app";
 import demoVault from "../demo-vault.preprod.json";
@@ -7,10 +7,11 @@ import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from 
 import { vaultCode } from "../storage";
 import { Card, Copy, Ident, Stat } from "./parts";
 
-export function termsLines(terms: Terms, token: string): string[] {
+export function termsLines(terms: Terms, token: string, units: Units): string[] {
+  const coin = (value: bigint) => amount(value, units.stableDecimals);
   return [
-    `${amount(terms.rateDen)} points are worth ${amount(terms.rateNum)} ${token}.`,
-    `The largest claim is ${amount(terms.maxClaimAtLow)} ${token} while ${amount(terms.lowBalanceLevel)} ${token} or less is available, and the same share of what is available above that.`,
+    `${amount(terms.rateDen, units.pointDecimals)} points are worth ${coin(terms.rateNum)} ${token}.`,
+    `The largest claim is ${coin(terms.maxClaimAtLow)} ${token} while ${coin(terms.lowBalanceLevel)} ${token} or less is available, and the same share of what is available above that.`,
     `Each member may claim ${amount(terms.claimsPerCycle)} time${terms.claimsPerCycle === 1n ? "" : "s"} every ${amount(terms.cycleDays)} day${terms.cycleDays === 1n ? "" : "s"}. The business checks this when it approves a claim.`,
   ];
 }
@@ -60,6 +61,8 @@ export function VaultView() {
   const { pool, terms, pending, tickets, keys } = data;
   const { state } = pool;
   const limit = claimLimit(pool.available, terms);
+  const units = unitsOf(deployment);
+  const coin = (value: bigint) => amount(value, units.stableDecimals);
   const closingEnds = state.closingSince === null ? null : Number(state.closingSince) + deployment.closingPeriod;
   const waiting = tickets.filter((t) => t.ticket.status === "waiting").length;
 
@@ -74,10 +77,10 @@ export function VaultView() {
         }
       >
         <div className="stats">
-          <Stat label="In the vault" value={amount(pool.balance)} note={token} />
-          <Stat label="Available" value={amount(pool.available)} note="not owed to a waiting claim or as fees" />
-          <Stat label="Largest claim now" value={amount(limit)} note={token} />
-          <Stat label="Waiting in line" value={amount(waiting)} note={`${amount(state.waitingTotal)} ${token} in total`} />
+          <Stat label="In the vault" value={coin(pool.balance)} note={token} />
+          <Stat label="Available" value={coin(pool.available)} note="not owed to a waiting claim or as fees" />
+          <Stat label="Largest claim now" value={coin(limit)} note={token} />
+          <Stat label="Waiting in line" value={amount(waiting)} note={`${coin(state.waitingTotal)} ${token} in total`} />
         </div>
         {state.paused && <p className="warn">New claims are paused. Claims already in line are still paid.</p>}
         {closingEnds !== null && (
@@ -110,9 +113,9 @@ export function VaultView() {
                     #{String(ticket.number)} {i === 0 && <span className="chip">next</span>}
                   </td>
                   <td className="num">
-                    {amount(ticket.amount)} {token}
+                    {coin(ticket.amount)} {token}
                   </td>
-                  <td className="num">{amount(ticket.points)}</td>
+                  <td className="num">{amount(ticket.points, units.pointDecimals)}</td>
                   <td>{ticket.status === "waiting" ? "Waiting" : "Cancelled"}</td>
                   <td>
                     <Ident value={ticket.payout} />
@@ -126,7 +129,7 @@ export function VaultView() {
 
       <Card title="Terms">
         <ul className="plain">
-          {termsLines(terms, token).map((line) => (
+          {termsLines(terms, token, units).map((line) => (
             <li key={line}>{line}</li>
           ))}
           <li>
@@ -149,8 +152,8 @@ export function VaultView() {
               ? `, which can take effect from ${dateTime(pending.applyAfter)} (in ${untilText(pending.applyAfter, now)}):`
               : `, which can take effect now (since ${dateTime(pending.applyAfter)}):`}
             <ul className="plain">
-              {termsLines(pending.terms, token)
-                .filter((line) => !termsLines(terms, token).includes(line))
+              {termsLines(pending.terms, token, units)
+                .filter((line) => !termsLines(terms, token, units).includes(line))
                 .map((line) => (
                   <li key={line}>{line}</li>
                 ))}
@@ -184,7 +187,7 @@ export function VaultView() {
           <dt>Fees are paid to</dt>
           <dd><Ident value={deployment.feeAddress} keep={14} /></dd>
           <dt>Fees owed</dt>
-          <dd>{amount(state.feesOwed)} {token}</dd>
+          <dd>{coin(state.feesOwed)} {token}</dd>
         </dl>
         <p className="fine">
           Share this vault with its code: it holds only public chain data.{" "}

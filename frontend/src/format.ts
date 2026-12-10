@@ -1,9 +1,18 @@
+import { fromUnits } from "cashier-off-chain";
+
 // Small display helpers.
 
 const numberFormat = new Intl.NumberFormat("en-US");
 
-/** A whole-number amount with thousands separators. */
-export const amount = (value: bigint | number) => numberFormat.format(value);
+/**
+ * An amount with thousands separators. `decimals` says how many decimal
+ * places the value's smallest unit stands for: 1500000n with 6 reads "1.5".
+ */
+export function amount(value: bigint | number, decimals = 0): string {
+  if (typeof value === "number" || decimals === 0) return numberFormat.format(value);
+  const [whole, fraction] = fromUnits(value, decimals).split(".");
+  return numberFormat.format(BigInt(whole!)) + (fraction ? `.${fraction}` : "");
+}
 
 /** Lovelace as ADA, with up to two decimals. */
 export const ada = (lovelace: bigint) =>

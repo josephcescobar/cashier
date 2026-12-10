@@ -1,4 +1,4 @@
-import type { SettingsRecord, VaultDeployment } from "cashier-off-chain";
+import type { SettingsRecord, Units, VaultDeployment } from "cashier-off-chain";
 
 import { config, isDevnet } from "./env";
 
@@ -80,6 +80,8 @@ export function parseVaultCode(code: string): SavedVault {
 /** How far the creation of a vault has got, so a stopped run can continue. */
 export type Setup = {
   name: string;
+  /** How the new vault's numbers are written. Absent on a setup begun before units existed. */
+  units?: Units;
   keys?: SettingsRecord;
   terms?: SettingsRecord;
   /** The UTxO the vault is created from, once chosen. */

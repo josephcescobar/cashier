@@ -1,13 +1,18 @@
 import {
   demoToken,
+  fromUnits,
   launchKeys,
   launchTerms,
   newApiKey,
   openApiKey,
   payFee,
   paymentKeyHash,
+  STANDARD_UNITS,
   type Terms,
   TICKET_DEPOSIT,
+  toUnits,
+  type Units,
+  unitsOf,
   Vault,
   type VaultDeployment,
   vaultSeed,
@@ -45,39 +50,70 @@ const DEFAULT_TERMS: TermsText = {
   cycleDays: "7",
 };
 
-const toText = (terms: Terms): TermsText => ({
-  rateNum: String(terms.rateNum),
-  rateDen: String(terms.rateDen),
-  lowBalanceLevel: String(terms.lowBalanceLevel),
-  maxClaimAtLow: String(terms.maxClaimAtLow),
+// A terms form holds what a person types: coins and points with decimals. The
+// vault's terms hold the same in smallest units.
+
+const toText = (terms: Terms, units: Units): TermsText => ({
+  rateNum: fromUnits(terms.rateNum, units.stableDecimals),
+  rateDen: fromUnits(terms.rateDen, units.pointDecimals),
+  lowBalanceLevel: fromUnits(terms.lowBalanceLevel, units.stableDecimals),
+  maxClaimAtLow: fromUnits(terms.maxClaimAtLow, units.stableDecimals),
   claimsPerCycle: String(terms.claimsPerCycle),
   cycleDays: String(terms.cycleDays),
 });
 
-/** The terms a form holds, or null while any field is not a positive whole number. */
-function parseTerms(text: TermsText): Terms | null {
-  const values = Object.fromEntries(Object.entries(text).map(([k, v]) => [k, whole(v)]));
+/**
+ * The terms a form holds, or null while any field is not a number above zero
+ * that the vault's units can hold exactly.
+ */
+function parseTerms(text: TermsText, units: Units): Terms | null {
+  const values: Record<keyof Terms, bigint | null> = {
+    rateNum: toUnits(text.rateNum, units.stableDecimals),
+    rateDen: toUnits(text.rateDen, units.pointDecimals),
+    lowBalanceLevel: toUnits(text.lowBalanceLevel, units.stableDecimals),
+    maxClaimAtLow: toUnits(text.maxClaimAtLow, units.stableDecimals),
+    claimsPerCycle: whole(text.claimsPerCycle),
+    cycleDays: whole(text.cycleDays),
+  };
   if (Object.values(values).some((v) => v === null || v === 0n)) return null;
-  return values as unknown as Terms;
+  return values as Terms;
 }
 
+/** What to say while a terms form cannot be read. */
+const termsHelp = (units: Units) =>
+  units.stableDecimals === 0
+    ? "every term must be a whole number above zero"
+    : `every term must be a number above zero: amounts with up to ${units.stableDecimals} decimal places, points with up to ${units.pointDecimals}`;
+
 /** The terms a form holds, said in one go. */
-export function termsSentence(terms: Terms, token: string): string {
+export function termsSentence(terms: Terms, token: string, units: Units): string {
   const plural = (n: bigint, word: string) => `${amount(n)} ${word}${n === 1n ? "" : "s"}`;
+  const coin = (n: bigint) => amount(n, units.stableDecimals);
+  const points = `${amount(terms.rateDen, units.pointDecimals)} point${terms.rateDen === 10n ** BigInt(units.pointDecimals) ? "" : "s"}`;
   return (
-    `${plural(terms.rateDen, "point")} will grant ${amount(terms.rateNum)} ${token} worth of value, ` +
-    `in claims of up to ${amount(terms.maxClaimAtLow)} ${token} per claim when the vault balance is ` +
-    `${amount(terms.lowBalanceLevel)} ${token} or less. ` +
+    `${points} will grant ${coin(terms.rateNum)} ${token} worth of value, ` +
+    `in claims of up to ${coin(terms.maxClaimAtLow)} ${token} per claim when the vault balance is ` +
+    `${coin(terms.lowBalanceLevel)} ${token} or less. ` +
     `Members can make ${plural(terms.claimsPerCycle, "claim")} every ${plural(terms.cycleDays, "day")}. ` +
     `Note: The size of the max claim increases based on vault balance.`
   );
 }
 
-function TermsFields({ text, onChange, token }: { text: TermsText; onChange: (t: TermsText) => void; token: string }) {
+function TermsFields({
+  text,
+  onChange,
+  token,
+  units,
+}: {
+  text: TermsText;
+  onChange: (t: TermsText) => void;
+  token: string;
+  units: Units;
+}) {
   const input = (key: keyof Terms) => (
-    <input inputMode="numeric" value={text[key]} onChange={(e) => onChange({ ...text, [key]: e.target.value })} />
+    <input inputMode="decimal" value={text[key]} onChange={(e) => onChange({ ...text, [key]: e.target.value })} />
   );
-  const terms = parseTerms(text);
+  const terms = parseTerms(text, units);
   return (
     <>
       <div className="grid">
@@ -108,7 +144,7 @@ function TermsFields({ text, onChange, token }: { text: TermsText; onChange: (t:
         </Field>
       </div>
       <p className={terms ? "notice" : "fine"}>
-        {terms ? termsSentence(terms, token) : "Fill in every term with a whole number above zero to read the terms in words."}
+        {terms ? termsSentence(terms, token, units) : `To read the terms in words, ${termsHelp(units)}.`}
       </p>
     </>
   );
@@ -131,7 +167,10 @@ function CreateVault({ onDone }: { onDone: () => void }) {
     if (!feeAddress && protocol) setFeeAddress(protocol.address);
   }, [feeAddress, protocol]);
 
-  const parsed = parseTerms(terms);
+  // A new vault counts in the standard units. One whose setup began before
+  // units existed finishes as it started.
+  const units = setup ? (setup.units ?? unitsOf({})) : STANDARD_UNITS;
+  const parsed = parseTerms(terms, units);
   const feeBps = Math.round(Number(feePercent) * 100);
   const lovelace = balances.business?.lovelace ?? 0n;
   const why = !business
@@ -143,7 +182,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         : !name.trim()
           ? "give the vault a name"
           : !parsed
-            ? "every term must be a whole number above zero"
+            ? termsHelp(units)
             : !(feeBps >= 0 && feeBps <= 1000)
               ? "the fee must be between 0% and 10%"
               : !feeAddress.startsWith("addr_test")
@@ -153,7 +192,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const create = () =>
     void run("Create vault", async (report) => {
       const w = business!;
-      let progress: Setup = setup ?? { name: name.trim() };
+      let progress: Setup = setup ?? { name: name.trim(), units };
       const keep = (next: Setup) => {
         progress = next;
         saveSetup(next);
@@ -185,6 +224,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           feeAddress,
           payFeeBps: feeBps,
           placeFee: 0,
+          ...(progress.units ? { units: progress.units } : {}),
         };
         const prepared = await new Vault(chain!, draft).prepare(w.wallet);
         await send("3 of 4: the vault's rules published", prepared.built, [w], report);
@@ -235,7 +275,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <h3>Terms for members</h3>
-      <TermsFields text={terms} onChange={setTerms} token={tokenLabel(token.name)} />
+      <TermsFields text={terms} onChange={setTerms} token={tokenLabel(token.name)} units={units} />
       <h3>Promises to members</h3>
       <div className="grid">
         <Field label="Notice before new terms apply">
@@ -302,6 +342,8 @@ function ManageVault() {
   const { pool, terms, pending, tickets, keys } = data;
   const { state } = pool;
   const token = tokenLabel(deployment.stable.name);
+  const units = unitsOf(deployment);
+  const coin = (value: bigint) => amount(value, units.stableDecimals);
   const key = business?.keyHash ?? "";
   const noWallet = !business ? "connect your Cardano crypto wallet" : null;
   const notApprover = noWallet ?? (!keys.includes(key) ? "this wallet is not an approval key of the vault" : null);
@@ -335,9 +377,9 @@ function ManageVault() {
   const canAfford = head ? headCost <= pool.balance - state.feesOwed : true;
   const closingEnds = state.closingSince === null ? null : Number(state.closingSince) + deployment.closingPeriod;
 
-  const fundAmount = whole(fundText);
-  const editing = termsText ?? toText(terms);
-  const newTerms = parseTerms(editing);
+  const fundAmount = toUnits(fundText, units.stableDecimals);
+  const editing = termsText ?? toText(terms, units);
+  const newTerms = parseTerms(editing, units);
   const sameTerms = newTerms !== null && (Object.keys(terms) as (keyof Terms)[]).every((k) => newTerms[k] === terms[k]);
 
   const one = (title: string, done: string, build: () => Promise<Parameters<typeof send>[1]>) =>
@@ -353,13 +395,13 @@ function ManageVault() {
             <input inputMode="numeric" value={fundText} onChange={(e) => setFundText(e.target.value)} />
           </Field>
           <Action
-            onClick={() => one("Fund the vault", `Vault funded with ${amount(fundAmount!)} ${token}`, () => vault.fund(business!.wallet, fundAmount!))}
+            onClick={() => one("Fund the vault", `Vault funded with ${coin(fundAmount!)} ${token}`, () => vault.fund(business!.wallet, fundAmount!))}
             why={
               noWallet ??
               (fundAmount === null || fundAmount === 0n
                 ? "enter an amount"
                 : fundAmount > (balances.business?.demo ?? 0n)
-                  ? `the wallet holds ${amount(balances.business?.demo ?? 0n)} ${token}`
+                  ? `the wallet holds ${coin(balances.business?.demo ?? 0n)} ${token}`
                   : null)
             }
           >
@@ -382,14 +424,14 @@ function ManageVault() {
         ) : head.status === "waiting" ? (
           <>
             <p>
-              Next is claim <strong>#{String(head.number)}</strong>: {amount(head.amount)} {token}
-              {deployment.payFeeBps > 0 && `, plus a ${amount(payFee(head.amount, deployment.payFeeBps))} ${token} fee`}.
+              Next is claim <strong>#{String(head.number)}</strong>: {coin(head.amount)} {token}
+              {deployment.payFeeBps > 0 && `, plus a ${coin(payFee(head.amount, deployment.payFeeBps))} ${token} fee`}.
             </p>
             <Action
               onClick={() =>
                 void run("Pay claim", async (report) => {
                   const paid = await vault.pay(business!.wallet, key);
-                  await send(`Claim #${paid.ticket.number} paid: ${amount(paid.ticket.amount)} ${token}`, paid.built, [business!], report);
+                  await send(`Claim #${paid.ticket.number} paid: ${coin(paid.ticket.amount)} ${token}`, paid.built, [business!], report);
                 })
               }
               why={notApprover ?? (canAfford ? null : "the vault cannot pay this claim in full yet: fund it first")}
@@ -419,7 +461,7 @@ function ManageVault() {
       </Card>
 
       <Card collapsible title="Vault Terms" tip="This is where you set or update the vault's claim terms.">
-        <TermsFields text={editing} onChange={setTermsText} token={token} />
+        <TermsFields text={editing} onChange={setTermsText} token={token} units={units} />
         <div className="row">
           <Action
             onClick={() =>
@@ -429,7 +471,7 @@ function ManageVault() {
                 setTermsText(null);
               })
             }
-            why={notTermsOwner ?? (!newTerms ? "every term must be a whole number above zero" : sameTerms ? "change a term first" : null)}
+            why={notTermsOwner ?? (!newTerms ? termsHelp(units) : sameTerms ? "change a term first" : null)}
           >
             Announce new terms
           </Action>
@@ -473,12 +515,12 @@ function ManageVault() {
         </div>
         <div className="control">
           <div>
-            <strong>Fees owed: {amount(state.feesOwed)} {token}</strong>
+            <strong>Fees owed: {coin(state.feesOwed)} {token}</strong>
             <p className="fine">{percent(deployment.payFeeBps)} of each paid claim, sent to the protocol's address.</p>
           </div>
           <Action
             kind="plain"
-            onClick={() => one("Send fees", `Fees sent: ${amount(state.feesOwed)} ${token}`, () => vault.collectFees(business!.wallet, key))}
+            onClick={() => one("Send fees", `Fees sent: ${coin(state.feesOwed)} ${token}`, () => vault.collectFees(business!.wallet, key))}
             why={notApprover ?? (state.feesOwed === 0n ? "nothing is owed" : null)}
           >
             Send fees
@@ -634,11 +676,18 @@ export function BusinessView() {
   const [creating, setCreating] = useState(false);
   const token = vault ? tokenLabel(vault.deployment.stable.name) : tokenLabel(demoToken().name);
   const pendingSetup = loadSetup() !== null;
+  // Managing the open vault, as opposed to creating a new one.
+  const managing = saved !== null && !creating && !pendingSetup;
 
   return (
     <>
-      <WalletCard role="business" tokenName={token} collapsible />
-      {saved && !creating && !pendingSetup ? (
+      <WalletCard
+        role="business"
+        tokenName={token}
+        decimals={(managing && vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals}
+        collapsible
+      />
+      {managing ? (
         <>
           {data ? (
             <ManageVault />

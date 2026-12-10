@@ -48,6 +48,16 @@ Cashier is built on the
 
 - **Stablecoin**: the single asset a vault pays claims in, fixed when the vault
   is created. Amounts are in its smallest unit.
+- **Points** are the business's own and never on chain as an asset. A ticket
+  records how many were redeemed, in the smallest unit of a point.
+
+Every amount and every number of points on chain is a whole number of smallest
+units, and `amount = points * rate_num / rate_den` is rounded down to one. How
+many decimal places a smallest unit stands for is a convention kept off-chain
+with the vault's public details: 6 for the stablecoin and 2 for points in a
+new vault, so that rounding costs a member less than a millionth of a coin.
+Off-chain code refuses a typed number those units cannot hold exactly. No rule
+depends on the convention.
 - **Wallet NFT**: identifies the vault's pool UTxO. One-shot, minted by the
   Smart Wallet under its own policy. The policy id is the **vault id**.
 - **Ticket token**: one per claim, under the `cashier` policy of that vault. Its

@@ -1,10 +1,10 @@
-import { claimAmount, claimLimit, TICKET_DEPOSIT } from "cashier-off-chain";
+import { claimAmount, claimLimit, TICKET_DEPOSIT, toUnits, unitsOf } from "cashier-off-chain";
 import { useState } from "react";
 
 import { useApp } from "../app";
 import { ada, amount, dateTime, tokenLabel } from "../format";
 import { approvalsOf, clearApprovals, pointsOf, recordApproval, setPoints } from "../storage";
-import { Action, Card, Field, Stat, whole } from "./parts";
+import { Action, Card, Field, Stat } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,8 +56,14 @@ export function MemberView() {
 
   const vaultId = vault.scripts.cashier.hash;
   const { pool, terms, tickets, keys } = data;
+  // The demo keeps a member's points as a plain number. The vault counts
+  // points in its own smallest unit, so a claim is converted on the way in.
+  const units = unitsOf(vault.deployment);
+  const coin = (value: bigint) => amount(value, units.stableDecimals);
+  const pointUnit = 10 ** units.pointDecimals;
+  const round = (value: number) => Math.round(value * pointUnit) / pointUnit;
   const points = member ? pointsOf(member.keyHash) : 0;
-  const asked = whole(pointsText);
+  const asked = toUnits(pointsText, units.pointDecimals);
   const worth = asked === null ? 0n : claimAmount(asked, terms);
   const limit = claimLimit(pool.available, terms);
   const mine = member ? tickets.filter((t) => t.ticket.payout === member.address) : [];
@@ -77,12 +83,12 @@ export function MemberView() {
           ? "new claims are paused"
           : asked === null || asked === 0n
             ? "enter a number of points"
-            : asked > BigInt(points)
+            : asked > BigInt(Math.round(points * pointUnit))
               ? "more points than the member has"
               : worth === 0n
                 ? "too few points to be worth anything"
                 : worth > limit
-                  ? `over the largest claim right now (${amount(limit)} ${token})`
+                  ? `over the largest claim right now (${coin(limit)} ${token})`
                   : nextAllowed !== null
                     ? `this member can claim again on ${dateTime(nextAllowed)}`
                     : null;
@@ -96,15 +102,15 @@ export function MemberView() {
         approvalKeyHash: business!.keyHash,
       });
       // The member signs first, then the business approves.
-      await send(`Claim #${placed.ticket.number} placed for ${amount(placed.ticket.amount)} ${token}`, placed.built, [member!, business!], report);
-      setPoints(member!.keyHash, points - Number(asked));
+      await send(`Claim #${placed.ticket.number} placed for ${coin(placed.ticket.amount)} ${token}`, placed.built, [member!, business!], report);
+      setPoints(member!.keyHash, round(points - Number(asked) / pointUnit));
       recordApproval(vaultId, member!.keyHash, Date.now());
     });
 
   const cancel = (number: bigint, ticketPoints: bigint) =>
     void run("Cancel claim", async (report) => {
       await send(`Claim #${number} cancelled`, await vault.cancel(member!.wallet, number), [member!], report);
-      setPoints(member!.keyHash, pointsOf(member!.keyHash) + Number(ticketPoints));
+      setPoints(member!.keyHash, round(pointsOf(member!.keyHash) + Number(ticketPoints) / pointUnit));
     });
 
   return (
@@ -130,11 +136,11 @@ export function MemberView() {
           >
             <div className="stats">
               <Stat label="Points" value={amount(points)} note="kept by Demo Rewards" />
-              <Stat label="Rate" value={`${amount(terms.rateDen)} → ${amount(terms.rateNum)}`} note={`points to ${token}`} />
-              <Stat label="Largest claim now" value={amount(limit)} note={token} />
+              <Stat label="Rate" value={`${amount(terms.rateDen, units.pointDecimals)} → ${coin(terms.rateNum)}`} note={`points to ${token}`} />
+              <Stat label="Largest claim now" value={coin(limit)} note={token} />
             </div>
             <div className="form-row">
-              <Field label="Points to redeem" hint={asked !== null && worth > 0n ? `worth ${amount(worth)} ${token}` : undefined}>
+              <Field label="Points to redeem" hint={asked !== null && worth > 0n ? `worth ${coin(worth)} ${token}` : undefined}>
                 <input inputMode="numeric" value={pointsText} onChange={(e) => setPointsText(e.target.value)} />
               </Field>
               <Action onClick={redeem} why={why}>
@@ -182,7 +188,7 @@ export function MemberView() {
                       <tr key={String(ticket.number)}>
                         <td>#{String(ticket.number)}</td>
                         <td className="num">
-                          {amount(ticket.amount)} {token}
+                          {coin(ticket.amount)} {token}
                         </td>
                         <td>
                           {ticket.status === "cancelled"

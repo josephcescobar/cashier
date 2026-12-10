@@ -5,9 +5,13 @@ import {
   claimAmount,
   claimLimit,
   demoToken,
+  fromUnits,
   payFee,
+  STANDARD_UNITS,
   type Terms,
   ticketName,
+  toUnits,
+  unitsOf,
   type VaultDeployment,
   type VaultState,
   vaultScripts,
@@ -62,6 +66,48 @@ describe("claim arithmetic", () => {
     expect(payFee(25n, 100)).toBe(0n);
     expect(payFee(250n, 100)).toBe(2n);
     expect(payFee(10_000n, 100)).toBe(100n);
+  });
+});
+
+describe("units", () => {
+  it("read a typed number in smallest units, and write it back", () => {
+    expect(toUnits("1.5", 6)).toBe(1_500_000n);
+    expect(toUnits("10", 2)).toBe(1_000n);
+    expect(toUnits(" 0.000001 ", 6)).toBe(1n);
+    expect(toUnits("25.", 6)).toBe(25_000_000n);
+    expect(toUnits("7", 0)).toBe(7n);
+    expect(fromUnits(1_500_000n, 6)).toBe("1.5");
+    expect(fromUnits(1n, 6)).toBe("0.000001");
+    expect(fromUnits(2_500_000_000n, 6)).toBe("2500");
+    expect(fromUnits(1_050n, 2)).toBe("10.5");
+    expect(fromUnits(7n, 0)).toBe("7");
+  });
+
+  it("refuse what would have to be rounded, and what is not a number", () => {
+    expect(toUnits("0.0000001", 6)).toBeNull();
+    expect(toUnits("1.5", 0)).toBeNull();
+    expect(toUnits("1,000", 6)).toBeNull();
+    expect(toUnits("-1", 6)).toBeNull();
+    expect(toUnits("", 6)).toBeNull();
+  });
+
+  it("make rounding a claim down cost less than a millionth of a coin", () => {
+    const { stableDecimals, pointDecimals } = STANDARD_UNITS;
+    // 10 points are worth 1 coin.
+    const rate = { rateNum: toUnits("1", stableDecimals)!, rateDen: toUnits("10", pointDecimals)! };
+    const worth = (points: string) =>
+      fromUnits(claimAmount(toUnits(points, pointDecimals)!, { ...terms, ...rate }), stableDecimals);
+    expect(worth("15")).toBe("1.5");
+    expect(worth("9")).toBe("0.9");
+    expect(worth("0.01")).toBe("0.001");
+    // 3 points are worth 1 coin: a third of a coin is rounded down at the sixth place.
+    const thirds = { ...terms, rateNum: toUnits("1", stableDecimals)!, rateDen: toUnits("3", pointDecimals)! };
+    expect(fromUnits(claimAmount(toUnits("1", pointDecimals)!, thirds), stableDecimals)).toBe("0.333333");
+  });
+
+  it("count whole coins and whole points for a vault recorded without units", () => {
+    expect(unitsOf({})).toEqual({ stableDecimals: 0, pointDecimals: 0 });
+    expect(unitsOf({ units: STANDARD_UNITS })).toEqual({ stableDecimals: 6, pointDecimals: 2 });
   });
 });
 

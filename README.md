@@ -133,8 +133,9 @@ What the tests cover:
   validator files): a passing case for every action, and the attempts to break
   it listed in the specification's threat model.
 - **Off-chain tests** (`off-chain/src/cashier.test.ts`, `chain.test.ts`): the
-  arithmetic that mirrors the rules, that every vault gets its own scripts,
-  and that an API key always opens the same wallet.
+  arithmetic that mirrors the rules, reading and writing amounts in a vault's
+  units, that every vault gets its own scripts, and that an API key always
+  opens the same wallet.
 - **End-to-end test** (`off-chain/src/cashier.integration.test.ts`): one vault,
   from creation to closing, on a local devnet. Fund, place a claim with the
   member's and the business's signatures, pay, cancel, skip, collect fees,
@@ -163,6 +164,21 @@ member too. The other commands (`cancel`, `skip`, `collect-fees`, `pause`,
 
 The demo token is a stand-in for a stablecoin that anyone can mint. It has no
 value.
+
+### Units and rounding
+
+On chain, a vault counts in whole numbers of each side's smallest unit, and a
+claim's amount is `points × rate`, rounded down. A new vault counts the
+stablecoin to **6 decimal places**, as stablecoins do, and points to **2**. So
+15.5 points at "10 points are worth 1" pay exactly 1.55, and the most a member
+can lose to rounding is one millionth of a coin. Rounding down also means a
+vault never pays more than its rate allows.
+
+Amounts and points are typed and shown as people write them ("1.55"), in the
+interface and in the terminal. A number that the vault's units cannot hold
+exactly is refused, not rounded. The units are a convention recorded with the
+vault's public details; no rule on chain depends on them. A vault made before
+this counts both in whole numbers and keeps doing so.
 
 ### The API key: a business's own server
 
@@ -214,7 +230,8 @@ instead and no key is needed.
 
 A demo vault is running on preprod. Every vault has its own script addresses
 and policy ids, because its scripts are derived from the UTxO it was created
-from; these are the demo vault's.
+from; these are the demo vault's. It was made before vaults counted in
+decimals, so its amounts and points are whole numbers.
 
 | What | Address | Script hash / policy id |
 |---|---|---|
