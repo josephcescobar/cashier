@@ -98,6 +98,22 @@ member signs a claim, then the business approves it.
 With a local devnet running (`just -f devnet/Justfile dev`) the interface uses
 it instead, needs no key, and gets test ADA from the devnet's faucet.
 
+### A hosted copy
+
+The interface can also be served from a host, so it can be opened without
+installing anything. [`frontend/vercel.json`](frontend/vercel.json) describes
+that for Vercel, with `frontend/` as the project's root directory:
+
+- [`frontend/scripts/hosted-build.sh`](frontend/scripts/hosted-build.sh)
+  builds everything from a bare checkout: it fetches the Aiken compiler,
+  compiles the contracts, builds the off-chain library, then the interface.
+- [`frontend/api/chain.js`](frontend/api/chain.js) is a small function that
+  stands where the local server's `/chain` path does. It forwards the page's
+  requests to the provider with the key the host keeps (`DEMETER_API_KEY` or
+  `BLOCKFROST_PROJECT_ID`, set in the host's environment), so the key is never
+  sent to the page. It forwards to test networks only, and lets the page send
+  nothing but transactions.
+
 ## Build and test
 
 Everything here needs [just](https://just.systems),

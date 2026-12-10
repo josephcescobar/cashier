@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci --no-fund --no-audit",
+  "buildCommand": "bash scripts/hosted-build.sh",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/chain/(.*)", "destination": "/api/chain?path=$1" }]
+}
