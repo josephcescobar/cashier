@@ -1,0 +1,84 @@
+# Cashier: Privacy Policy
+
+Last updated: 10 December 2026
+
+> **Status of this document.** Cashier is a prototype built for a hackathon. It runs on the Cardano preprod test network. This policy is a draft that describes that prototype. It has not been reviewed by a lawyer and is not legal advice. It will be revised before any version of Cashier handles real funds or adds the features listed in section 9.
+
+## 1. In short
+
+- Cashier has **no accounts**. You do not give us a name, an email address or a password.
+- Cashier has **no database of its own**. We do not store information about businesses or members on a server.
+- Cashier uses **no analytics, no advertising and no tracking cookies**.
+- What you do through Cashier happens **on a public blockchain**. That information is visible to anyone and cannot be deleted.
+
+"Cashier", "we" and "us" mean the Cashier project and the people who maintain it.
+
+## 2. Information that is public on the blockchain
+
+When you use Cashier, you sign transactions with your wallet and they are recorded on Cardano. The following is public and permanent:
+
+- the wallet address of a business that creates, funds or manages a vault
+- a vault's terms, its balance, and every change to them
+- for each claim: the member's payout address, the amount, the ticket number, and when it was placed, paid or cancelled
+- a scrambled reference to the member on each claim, which lets anyone check a vault's claim frequency rule without showing who the member is
+
+We do not control the blockchain. We cannot change or remove anything recorded on it, and neither can anyone else. Anyone can read this information, link the activity of one address together, and keep copies of it.
+
+A wallet address is not a name. It can become linked to you if you make that link public yourself, or if someone who knows it, such as a business you are a member of, shares it.
+
+## 3. Information held by the business, not by us
+
+A business that uses Cashier runs its own website and its own points programme. It knows who its members are, how many points they hold, and which wallet address each member cashes out to.
+
+That information is held by the business in its own systems. Cashier does not receive it or store it. The business is responsible for it, and its own privacy policy applies. Requests about that information go to the business.
+
+## 4. Information that stays in your browser
+
+The Cashier interface runs in your browser. It may keep a few settings in your browser's local storage so that it works between visits, for example:
+
+- the data provider key you entered
+- which wallet you last connected
+- which network and vault you were viewing
+
+These stay on your device. They are not sent to us. Clearing your browser's site data removes them.
+
+## 5. Services your browser talks to
+
+To read the blockchain and submit transactions, the interface connects from your browser to services that we do not run:
+
+- **A blockchain data provider**, such as Blockfrost, Koios or Demeter. It receives your requests, which include the addresses being looked up and the transactions being submitted, together with technical details such as your IP address.
+- **Your wallet software.** It holds your keys and handles signing. Cashier never sees your recovery phrase or private keys.
+- **The web host**, if you use a hosted copy of the interface rather than running it yourself. Like any web host, it may record technical details of visits, such as IP address and time.
+
+Each of these has its own privacy policy, which applies to what it receives.
+
+## 6. What we do not collect
+
+- We do not ask for your name, email address, phone number or identity documents.
+- We do not use cookies for tracking, and we run no analytics or advertising.
+- We do not sell or share personal information, because we do not hold any.
+
+## 7. Your choices and their limits
+
+- You can stop using Cashier at any time. Nothing is left behind on our side, because we hold nothing.
+- You can clear the settings in section 4 from your browser.
+- **Information on the blockchain cannot be erased or corrected**, by us or by anyone. If that matters to you, consider it before you place a claim or create a vault.
+- For information a business holds about you, contact that business.
+
+## 8. Children
+
+Cashier is not intended for anyone under 18.
+
+## 9. Changes ahead
+
+Features on Cashier's roadmap would change what this policy says. Business accounts, an embedded wallet for members, sponsored transaction fees and anti-money-laundering checks would each involve handling information that this version does not handle. This policy will be updated before any of them is released.
+
+## 10. Changes to this policy
+
+The current version is the one in this repository, and its history is public.
+
+## 11. Contact
+
+Questions about this policy can be raised as an issue in the project's repository: https://github.com/josephcescobar/cashier/issues
+
+Please do not put personal information in a public issue.
