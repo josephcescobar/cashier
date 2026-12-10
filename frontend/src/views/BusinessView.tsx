@@ -456,15 +456,12 @@ function ManageVault() {
           <div>
             <strong>
               {closingEnds === null
-                ? "The vault is not closing"
+                ? "Close Vault"
                 : untilText(closingEnds, now)
                   ? `Closing: unused funds can be withdrawn in ${untilText(closingEnds, now)}`
                   : "Closing: unused funds can be withdrawn now"}
             </strong>
-            <p className="fine">
-              Unused funds can be taken back {duration(deployment.closingPeriod)} after closing is announced, and only
-              while no waiting claim could be paid with them.
-            </p>
+            <p className="fine">Unused vault balance after all possible payouts will be returned to the vault funding wallet.</p>
           </div>
           {closingEnds === null ? (
             <Action
