@@ -1,7 +1,13 @@
 import type { SettingsRecord, VaultDeployment } from "cashier-off-chain";
 
+import { config, isDevnet } from "./env";
+
 // Everything this interface remembers lives in the browser's local storage,
 // and nowhere else. Clearing the site's data removes all of it.
+//
+// It is kept apart per chain: a vault or a test wallet from a local devnet
+// means nothing on preprod, and the other way round.
+const SPACE = `cashier.${isDevnet ? "devnet" : config.network}.`;
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -20,8 +26,8 @@ function write(key: string, value: unknown): void {
 
 export type SavedVault = { name: string; deployment: VaultDeployment };
 
-const VAULTS = "cashier.vaults";
-const CURRENT = "cashier.currentVault";
+const VAULTS = `${SPACE}vaults`;
+const CURRENT = `${SPACE}currentVault`;
 
 export const savedVaults = (): SavedVault[] => read<SavedVault[]>(VAULTS, []);
 
@@ -80,7 +86,7 @@ export type Setup = {
   deployment?: VaultDeployment;
 };
 
-const SETUP = "cashier.setup";
+const SETUP = `${SPACE}setup`;
 
 export const loadSetup = (): Setup | null => read<Setup | null>(SETUP, null);
 export const saveSetup = (setup: Setup) => write(SETUP, setup);
@@ -90,8 +96,8 @@ export const clearSetup = () => localStorage.removeItem(SETUP);
 // The simulated merchant keeps its members' points and its record of approved
 // claims here. A real business keeps both on its own systems.
 
-const POINTS = "cashier.demo.points";
-const APPROVALS = "cashier.demo.approvals";
+const POINTS = `${SPACE}demo.points`;
+const APPROVALS = `${SPACE}demo.approvals`;
 const STARTING_POINTS = 5_000;
 
 export function pointsOf(member: string): number {
@@ -121,14 +127,14 @@ export function clearApprovals(vault: string, member: string): void {
 
 // ---------------------------------------------------------------- test wallets
 
-const TEST_WALLET = "cashier.testWallet.";
+const TEST_WALLET = `${SPACE}testWallet.`;
 
 export const loadTestWords = (role: string): string[] | null =>
   read<string[] | null>(TEST_WALLET + role, null);
 export const saveTestWords = (role: string, words: string[]) => write(TEST_WALLET + role, words);
 export const clearTestWords = (role: string) => localStorage.removeItem(TEST_WALLET + role);
 
-const EXTENSION = "cashier.extension.";
+const EXTENSION = `${SPACE}extension.`;
 export const loadExtension = (role: string): string | null => read<string | null>(EXTENSION + role, null);
 export const saveExtension = (role: string, name: string | null) =>
   name === null ? localStorage.removeItem(EXTENSION + role) : write(EXTENSION + role, name);
