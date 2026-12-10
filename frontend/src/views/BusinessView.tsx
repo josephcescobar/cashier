@@ -15,7 +15,7 @@ import { useApp } from "../app";
 import { config } from "../env";
 import { amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { clearSetup, loadSetup, saveSetup, type Setup } from "../storage";
-import { Action, Card, Field, whole } from "./parts";
+import { Action, Card, Field, Tip, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const MINUTE = 60_000;
@@ -418,10 +418,17 @@ function ManageVault() {
         </p>
       </Card>
 
-      <Card collapsible title="Controls">
+      <Card collapsible title="Vault Controls" tip="This is where you control an active vault.">
         <div className="control">
           <div>
-            <strong>{state.paused ? "New claims are paused" : "New claims are open"}</strong>
+            <div className="control-head">
+              <strong>Claims Status</strong>
+              <Tip text="Current claim status at claim point." />
+              <span className={state.paused ? "status status-paused" : "status status-on"} role="status">
+                <span className="status-dot" aria-hidden="true" />
+                {state.paused ? "Claim intake paused" : "Intaking claims"}
+              </span>
+            </div>
             <p className="fine">Pausing takes effect at once. Claims already in line are still paid.</p>
           </div>
           <Action
