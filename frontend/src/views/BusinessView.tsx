@@ -309,7 +309,10 @@ function ManageVault() {
             Fund
           </Action>
         </div>
-        <p className="fine">Funds in the vault are a promise: they can only leave as paid claims, fees, or after closing.</p>
+        <p className="fine">
+          Funds in the vault are a promise to the future claiming members: the funds can only leave as pay out claims,
+          fees, or after closing the vault.
+        </p>
       </Card>
 
       <Card collapsible title="Pay the line">
