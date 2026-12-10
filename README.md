@@ -84,7 +84,7 @@ It has three parts:
   the vault's addresses and policy ids. At the bottom, **Vault History** lists
   the vaults that have closed: a vault moves there once it has closed and
   nothing is left in it.
-- **Business**: create a vault, fund it, pay the line, announce new terms,
+- **Create Vaults**: create a vault, fund it, pay the line, announce new terms,
   pause, send fees, create or rotate the API key, close and withdraw.
 - **Member**: a demo rewards site, standing in for a business's own. A member
   redeems points for a claim, sees their place in line, and can cancel.
@@ -94,7 +94,7 @@ a **test wallet** the interface makes in the browser, and fund it from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 To see a claim through, connect a business wallet and a member wallet, mint
 demo tokens, create a vault and fund it, then redeem points on the Member tab
-and pay the claim on the Business tab. The same browser plays both parts: the
+and pay the claim on the Create Vaults tab. The same browser plays both parts: the
 member signs a claim, then the business approves it.
 
 With a local devnet running (`just -f devnet/Justfile dev`) the interface uses
@@ -185,7 +185,7 @@ this counts both in whole numbers and keeps doing so.
 ### The API key: a business's own server
 
 A business's platform approves its members' claims from its own server. For
-that it holds the vault's **API key**, made on the Business page under
+that it holds the vault's **API key**, made on the Create Vaults page under
 **Keys**. There is no service behind the key: it is a signing key, made in the
 browser, whose key hash is named among the vault's approval keys.
 
