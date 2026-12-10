@@ -361,7 +361,7 @@ function ManageVault() {
         )}
       </Card>
 
-      <Card collapsible title="Terms">
+      <Card collapsible title="Vault Terms" tip="This is where you set or update the vault's claim terms.">
         <TermsFields text={editing} onChange={setTermsText} token={token} />
         <div className="row">
           <Action
