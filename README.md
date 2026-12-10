@@ -100,7 +100,8 @@ it instead, needs no key, and gets test ADA from the devnet's faucet.
 
 ### A hosted copy
 
-The interface can also be served from a host, so it can be opened without
+A copy of the interface is running against preprod at
+**<https://cashier-zeta-six.vercel.app>**, so it can be opened without
 installing anything. [`frontend/vercel.json`](frontend/vercel.json) describes
 that for Vercel, with `frontend/` as the project's root directory:
 
@@ -205,8 +206,9 @@ Its life so far, on chain:
 | Protocol fee sent | [`33ea75d2…`](https://preprod.cardanoscan.io/transaction/33ea75d2c673b10649bbb2aa309fef078c2be8cd0a85b25f61f7284ae942008a) |
 | Claim #1 placed: 500 points for 50 tUSD, left waiting in line | [`f88e7184…`](https://preprod.cardanoscan.io/transaction/f88e71842d4dee260fbe2543b5cf0a4c7841d9059e61f7fa20c3c25b29d01a12) |
 
-To look at it, start the interface on preprod and choose **Open the demo vault
-on preprod** on the Vault tab. Its deployment, which is all public chain data,
+To look at it, open the interface on preprod (your own, or the
+[hosted copy](https://cashier-zeta-six.vercel.app)) and choose **Open the demo
+vault on preprod** on the Vault tab. Its deployment, which is all public chain data,
 is in [`frontend/src/demo-vault.preprod.json`](frontend/src/demo-vault.preprod.json).
 For a vault of your own, `just -f off-chain/Justfile cashier addresses` prints
 the same list.
