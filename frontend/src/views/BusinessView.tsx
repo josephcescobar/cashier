@@ -454,13 +454,16 @@ function ManageVault() {
         </div>
         <div className="control">
           <div>
-            <strong>
-              {closingEnds === null
-                ? "Close Vault"
-                : untilText(closingEnds, now)
-                  ? `Closing: unused funds can be withdrawn in ${untilText(closingEnds, now)}`
-                  : "Closing: unused funds can be withdrawn now"}
-            </strong>
+            <div className="control-head">
+              <strong>
+                {closingEnds === null
+                  ? "Close Vault"
+                  : untilText(closingEnds, now)
+                    ? `Closing: unused funds can be withdrawn in ${untilText(closingEnds, now)}`
+                    : "Closing: unused funds can be withdrawn now"}
+              </strong>
+              <Tip text="This is where you start the process of closing the vault." />
+            </div>
             <p className="fine">Unused vault balance after all possible payouts will be returned to the vault funding wallet.</p>
           </div>
           {closingEnds === null ? (
