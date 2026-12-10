@@ -28,8 +28,8 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • otherwise BLOCKFROST_PROJECT_ID → Blockfrost.
 //   • otherwise DEMETER_API_KEY → Demeter's Blockfrost-compatible API.
+//   • otherwise BLOCKFROST_PROJECT_ID → Blockfrost.
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
@@ -51,8 +51,8 @@ export type EnvResult = { ok: true; env: ChainEnv } | { ok: false; missing: stri
  * and the gitignored `.env.local` for secrets) without overriding anything
  * already set in `process.env`.
  *
- * Needs a way to reach the chain (INDEXER_URL, BLOCKFROST_PROJECT_ID or
- * DEMETER_API_KEY) and, unless `needsWallet` is false, MNEMONIC.
+ * Needs a way to reach the chain (INDEXER_URL, DEMETER_API_KEY or
+ * BLOCKFROST_PROJECT_ID) and, unless `needsWallet` is false, MNEMONIC.
  * CARDANO_NETWORK is optional (preview | preprod | mainnet; default preprod).
  */
 export function loadEnv(
@@ -76,15 +76,15 @@ export function loadEnv(
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
-  } else if (blockfrostId) {
-    provider = { kind: "blockfrost", projectId: blockfrostId };
   } else if (demeterKey) {
     provider = {
       kind: "demeter",
       url: demeterUrl(network in NETWORK_IDS ? network : "preprod", demeterKey),
     };
+  } else if (blockfrostId) {
+    provider = { kind: "blockfrost", projectId: blockfrostId };
   } else {
-    missing.push("BLOCKFROST_PROJECT_ID or DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
+    missing.push("DEMETER_API_KEY or BLOCKFROST_PROJECT_ID (or start a local devnet: INDEXER_URL)");
   }
 
   if (options.needsWallet !== false && !mnemonicRaw.trim()) missing.push("MNEMONIC");

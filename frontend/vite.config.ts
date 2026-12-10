@@ -9,8 +9,8 @@ import { nodePolyfills } from "vite-plugin-node-polyfills";
 // A provider key therefore stays on this machine and never reaches the page.
 //
 //   • INDEXER_URL set (a local devnet is running) → that devnet; no key needed.
-//   • BLOCKFROST_PROJECT_ID set → Blockfrost.
 //   • DEMETER_API_KEY set → Demeter's Blockfrost-compatible API.
+//   • BLOCKFROST_PROJECT_ID set → Blockfrost.
 //
 // CARDANO_NETWORK and INDEXER_URL come from the project's shared ../.env; keys
 // go in frontend/.env.local (see .env.example).
@@ -43,19 +43,19 @@ function chainProxy(env: Record<string, string>): { source: Source; proxy: Recor
       proxy: { "/chain": forward(indexer), "/devnet-admin": forward(admin) },
     };
   }
-  if (blockfrost) {
-    return {
-      source: "blockfrost",
-      proxy: {
-        "/chain": forward(`https://cardano-${network}.blockfrost.io/api/v0`, { project_id: blockfrost }),
-      },
-    };
-  }
   if (demeter) {
     return {
       source: "demeter",
       proxy: {
         "/chain": forward(`https://${demeter}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`),
+      },
+    };
+  }
+  if (blockfrost) {
+    return {
+      source: "blockfrost",
+      proxy: {
+        "/chain": forward(`https://cardano-${network}.blockfrost.io/api/v0`, { project_id: blockfrost }),
       },
     };
   }

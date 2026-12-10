@@ -68,13 +68,13 @@ cashier/
 ## Run the interface
 
 ```bash
-cp frontend/.env.example frontend/.env.local   # then set BLOCKFROST_PROJECT_ID (preprod)
+cp frontend/.env.example frontend/.env.local   # then set DEMETER_API_KEY (preprod)
 just frontend                                  # http://localhost:5173
 ```
 
 The interface runs against **preprod** with your own provider key: a
-[Blockfrost](https://blockfrost.io) project id or a
-[Demeter](https://demeter.run) API key, set in `frontend/.env.local`. The key
+[Demeter](https://demeter.run) API key or a
+[Blockfrost](https://blockfrost.io) project id, set in `frontend/.env.local`. The key
 is used by the local server only and is never sent to the page.
 
 It has three parts:
@@ -155,9 +155,9 @@ CARDANO_NETWORK=preprod
 ```
 
 On a public network the terminal commands need a provider key of their own,
-set in `off-chain/.env.local`: either `BLOCKFROST_PROJECT_ID`
-([Blockfrost](https://blockfrost.io)) or `DEMETER_API_KEY`
-([Demeter](https://demeter.run)). When a local devnet is running it is used
+set in `off-chain/.env.local`: either `DEMETER_API_KEY`
+([Demeter](https://demeter.run)) or `BLOCKFROST_PROJECT_ID`
+([Blockfrost](https://blockfrost.io)). When a local devnet is running it is used
 instead and no key is needed.
 
 Cashier is not deployed to preprod yet. Every vault has its own script
