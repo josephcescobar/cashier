@@ -315,7 +315,11 @@ function ManageVault() {
         </p>
       </Card>
 
-      <Card collapsible title="Pay the line">
+      <Card
+        collapsible
+        title="Claims Queue"
+        tip="This is where you see the first come first serve queue line of claims."
+      >
         {!head ? (
           <p className="muted">Nobody is waiting.</p>
         ) : head.status === "waiting" ? (
