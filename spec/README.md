@@ -9,7 +9,7 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Conventions
 
-- One document per protocol or feature (e.g. `giftcard.md`). Add new ones next
+- One document per protocol or feature (e.g. `cashier.md`). Add new ones next
   to it and list them below.
 - Each document describes **actors**, **assets**, **validators** (parameters,
   datum, redeemer, and the rules they enforce), **transactions** (inputs,
@@ -21,8 +21,5 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`cashier.md`](cashier.md): the Cashier protocol. Written before the code;
-  the validators it describes are not implemented yet.
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. It describes the code currently in `on-chain/` and is
-  removed together with that code.
+- [`cashier.md`](cashier.md): the Cashier protocol, as implemented in
+  `on-chain/` and `off-chain/`.

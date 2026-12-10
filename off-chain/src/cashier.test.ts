@@ -12,7 +12,7 @@ import {
   type VaultState,
   vaultScripts,
 } from "./cashier.js";
-import { hasBundledBlueprint } from "./contract.js";
+import { hasBundledBlueprint } from "./blueprint.js";
 
 // Unit tests of the off-chain arithmetic and script derivation. They need no
 // chain. The arithmetic mirrors on-chain/lib/cashier/rules.ak, and the cases

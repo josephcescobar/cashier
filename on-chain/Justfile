@@ -1,12 +1,11 @@
 # On-chain component (Aiken + contracts-library, beta)
 # Part of cashier
 #
-# The Settings validator the gift card reads is not built here: it ships
-# precompiled in @contracts-library/meshjs. Deploy and update it from the
-# off-chain component (from the project root):
-#   just -f off-chain/Justfile settings-init
-#   just -f off-chain/Justfile pause
-#   just -f off-chain/Justfile unpause
+# The Smart Wallet and Settings validators a vault is built on are not built
+# here: they ship precompiled in @contracts-library/meshjs. Vaults are created
+# and run from the off-chain component (from the project root):
+#   just -f off-chain/Justfile cashier create-vault
+#   just -f off-chain/Justfile cashier
 
 build:
     @aiken build

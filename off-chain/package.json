@@ -1,7 +1,7 @@
 {
   "name": "cashier-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for cashier — importable as a library",
+  "description": "Off-chain transactions for Cashier vaults, built on the contracts-library Smart Wallet and Settings — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

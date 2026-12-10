@@ -3,9 +3,8 @@
 > Status: the two validators are implemented and unit-tested, and every
 > transaction below is built off-chain and run end to end on a local devnet,
 > except replacing the approval keys, which is built but not yet run. Nothing is
-> deployed to a public network yet. The repository still contains the gift-card
-> example it was generated with, until Cashier's flows replace it. This document
-> is updated in the same change as the code it describes.
+> deployed to a public network yet. This document is updated in the same change
+> as the code it describes.
 
 ## Overview
 

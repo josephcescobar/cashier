@@ -53,7 +53,7 @@ import {
   walletSpendRedeemer,
 } from "@contracts-library/meshjs";
 
-import { bundledBlueprint, findValidator } from "./contract.js";
+import { bundledBlueprint, findValidator } from "./blueprint.js";
 
 // Cashier, off-chain: builds the transactions of a vault. See ../spec/cashier.md.
 //
@@ -64,7 +64,7 @@ import { bundledBlueprint, findValidator } from "./contract.js";
 // state from the chain and builds each transaction, UNSIGNED: sign it with
 // `await built.sign(...)` and send it with `await built.submit()`.
 //
-// Like ./contract.ts it has no Node-only dependencies, so a frontend can use it.
+// It has no Node-only dependencies, so a frontend can use it.
 
 const V3 = "V3" as const;
 const UNIT = mConStr0([]);
@@ -532,8 +532,12 @@ export function paymentKeyHash(address: string): string {
   return pubKeyHash;
 }
 
-/** The chain's "now": the latest block's time, in POSIX ms. */
-async function chainTime(fetcher: IFetcher): Promise<number> {
+/**
+ * The chain's "now": the latest block's time, in POSIX ms. Validity ranges built
+ * from it never start ahead of the slot the node checks them against, as the
+ * local clock can while the next block is pending.
+ */
+export async function chainTime(fetcher: IFetcher): Promise<number> {
   const block = await fetcher.get("blocks/latest");
   return Number(block.time) * 1000;
 }
@@ -1226,8 +1230,9 @@ export class Vault {
     const taken = pool.balance - state.feesOwed;
     if (taken <= 0n) throw new Error("There is nothing to withdraw");
     const now = await chainTime(this.chain.provider);
-    if (BigInt(now) < state.closingSince + BigInt(this.deployment.closingPeriod)) {
-      throw new Error("The closing period has not ended");
+    const from = Number(state.closingSince) + this.deployment.closingPeriod;
+    if (now < from) {
+      throw new Error(`The closing period has not ended: it ends at ${new Date(from).toISOString()}`);
     }
     // With claims still in the line, the rules ask to see the one at the head,
     // to check that the pool cannot pay it.
@@ -1283,11 +1288,19 @@ export class Vault {
   private async applySetting(payer: TxWallet, kind: "keys" | "terms"): Promise<BuiltTx> {
     const record = this.deployment[kind];
     const utxo = kind === "keys" ? await this.keysUtxo() : (await this.terms()).utxo;
+    const { pending } = decodeSettings(utxo.output.plutusData!);
+    const now = await chainTime(this.chain.provider);
+    if (pending === null) throw new Error("No change has been announced");
+    if (now < pending.applyAfter) {
+      throw new Error(
+        `The change cannot take effect yet: its notice ends at ${new Date(pending.applyAfter).toISOString()}`,
+      );
+    }
     const parts = applyParts({
       script: kind === "keys" ? keysScript(record) : termsScript(record),
       settingsUtxo: utxo,
       datum: this.settingsDatum(utxo),
-      validFrom: await chainTime(this.chain.provider),
+      validFrom: now,
       applyAuth: { kind: "key", hash: record.authKeyHash },
     });
     return this.builder.build(parts, { payer });

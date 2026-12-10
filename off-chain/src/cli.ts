@@ -1,9 +1,25 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+
+import { type BuiltTx, MeshWallet } from "@meshsdk/core";
+
+import { hasBundledBlueprint } from "./blueprint.js";
 import {
-  createGiftCardContractFromEnv,
+  chooseVaultSeed,
+  claimLimit,
+  demoToken,
+  launchKeys,
+  launchTerms,
+  mintDemoToken,
+  paymentKeyHash,
+  type Terms,
+  Vault,
+  type VaultDeployment,
+  vaultScripts,
+} from "./cashier.js";
+import {
+  type ChainProvider,
   createWalletFromEnv,
   DEPLOYMENT_FILE,
-  type GiftCardEnv,
   loadDeployment,
   loadEnv,
   resolveNetwork,
@@ -12,238 +28,354 @@ import {
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+// Command-line entry point for a Cashier vault, driven by one wallet (MNEMONIC)
+// that acts as the business: creator and approval key. The same wallet can act
+// as a member, to try the whole flow from a terminal. Run from off-chain/:
 //
-//   npm start                                 # status: blueprint + env + settings
-//   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   npx tsx src/cli.ts                    status: blueprint, environment, vault
+//   npx tsx src/cli.ts wallet             the wallet's address and balances
+//   npx tsx src/cli.ts mint-demo <amount> mint the demo token (test networks)
+//   npx tsx src/cli.ts create-vault       create a vault; safe to re-run if it stops
+//   npx tsx src/cli.ts addresses          the vault's script addresses and policy ids
+//   npx tsx src/cli.ts fund <amount>
+//   npx tsx src/cli.ts place <points> [memberRefHex]
+//   npx tsx src/cli.ts pay | skip | collect-fees | pause | unpause
+//   npx tsx src/cli.ts cancel <ticketNumber>
+//   npx tsx src/cli.ts propose-terms key=value ... | apply-terms
+//   npx tsx src/cli.ts start-closing | cancel-closing | withdraw
+//
+// `create-vault` and `propose-terms` take terms as key=value pairs, e.g.
+// `rate=1/10 low=2500 max=25 claims=1 days=7`; anything left out keeps its
+// default or current value.
 
-async function printStatus(): Promise<void> {
-  if (!hasBundledBlueprint()) {
-    console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
-    return;
+const SETUP_FILE = "vault.setup.json";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const DEFAULT_TERMS: Terms = {
+  rateNum: 1n,
+  rateDen: 10n,
+  lowBalanceLevel: 2_500n,
+  maxClaimAtLow: 25n,
+  claimsPerCycle: 1n,
+  cycleDays: 7n,
+};
+
+function parseOptions(args: string[]): Record<string, string> {
+  const options: Record<string, string> = {};
+  for (const arg of args) {
+    const at = arg.indexOf("=");
+    if (at <= 0) throw new Error(`Expected key=value, got "${arg}"`);
+    options[arg.slice(0, at)] = arg.slice(at + 1);
   }
+  return options;
+}
 
-  const { giftCard, redeem } = getBundledValidators();
-  console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
-  console.log("");
+function termsFrom(options: Record<string, string>, base: Terms): Terms {
+  const terms = { ...base };
+  if (options.rate !== undefined) {
+    const [num, den] = options.rate.split("/");
+    terms.rateNum = BigInt(num ?? "");
+    terms.rateDen = BigInt(den ?? "1");
+  }
+  if (options.low !== undefined) terms.lowBalanceLevel = BigInt(options.low);
+  if (options.max !== undefined) terms.maxClaimAtLow = BigInt(options.max);
+  if (options.claims !== undefined) terms.claimsPerCycle = BigInt(options.claims);
+  if (options.days !== undefined) terms.cycleDays = BigInt(options.days);
+  return terms;
+}
 
+const showTerms = (terms: Terms) =>
+  `${terms.rateDen} points = ${terms.rateNum}; claim limit ${terms.maxClaimAtLow} at a balance of ` +
+  `${terms.lowBalanceLevel} or less, the same share above it; ` +
+  `${terms.claimsPerCycle} claim(s) per ${terms.cycleDays} day(s)`;
+
+type Session = {
+  wallet: MeshWallet;
+  provider: ChainProvider;
+  chain: { provider: ChainProvider; network: Awaited<ReturnType<typeof resolveNetwork>> };
+  address: string;
+  keyHash: string;
+  networkId: 0 | 1;
+  networkName: string;
+};
+
+async function openSession(): Promise<Session | null> {
   const env = loadEnv();
   if (!env.ok) {
     console.log("To submit transactions, set the following (see .env.example):");
     for (const key of env.missing) console.log(`  - ${key}`);
-    return;
+    return null;
   }
-
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    console.log("Environment ready. No Settings instance yet; launch one with:");
-    console.log("  npx tsx src/cli.ts settings-init");
-    return;
-  }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
-  try {
-    const state = await settings.read();
-    console.log(`Settings: pause_protocol = ${state.paused}`);
-    if (state.pending) {
-      const at = new Date(state.pending.applyAfter).toISOString();
-      console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
-    }
-  } catch (err) {
-    console.log(err instanceof Error ? err.message : String(err));
-  }
-}
-
-function requireEnv(): GiftCardEnv {
-  if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
-  }
-  const env = loadEnv();
-  if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
-  }
-  return env.env;
-}
-
-async function connect() {
-  const env = requireEnv();
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    throw new Error(
-      `No Settings instance (${DEPLOYMENT_FILE} missing). Launch one first: ` +
-        "npx tsx src/cli.ts settings-init",
-    );
-  }
-  return createGiftCardContractFromEnv({ env, deployment });
-}
-
-async function settingsInit(applyDelay: number): Promise<void> {
-  const env = requireEnv();
-  const { wallet, provider } = await createWalletFromEnv(env);
-
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
+  const { wallet, provider } = await createWalletFromEnv(env.env);
+  const network = await resolveNetwork(env.env, provider);
   const address = await wallet.getChangeAddress();
-  if (await topupOnDevnet(provider, address, "10000")) {
-    console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-  }
-
-  const { built, deployment } = await launchSettings({
-    provider,
+  return {
     wallet,
-    network: await resolveNetwork(env, provider),
-    applyDelay,
-  });
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-  saveDeployment(deployment);
-
-  console.log("Settings launched with pause_protocol = false.");
-  console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
+    provider,
+    chain: { provider, network },
+    address,
+    keyHash: paymentKeyHash(address),
+    networkId: env.env.networkId,
+    networkName: env.env.provider.kind === "yaci" ? "local devnet" : env.env.network,
+  };
 }
 
-async function setPaused(paused: boolean): Promise<void> {
-  const { settings, provider, wallet } = await connect();
-  const address = await wallet.getChangeAddress();
+/** Sign with the wallet, submit, and wait until the chain and the wallet show it. */
+async function send(session: Session, what: string, built: BuiltTx): Promise<void> {
+  await built.sign();
+  await built.submit();
+  process.stdout.write(`${what}: ${built.txHash} ... `);
+  await waitForTx(session.provider, built.txHash, session.address);
+  console.log("confirmed");
+}
 
-  // The settings validator rejects a proposal that doesn't change the value.
-  const state = await settings.read();
-  if (state.paused === paused && state.pending === null) {
-    console.log(`Already pause_protocol = ${paused}; nothing to do.`);
+function requireVault(session: Session): Vault {
+  const deployment = loadDeployment();
+  if (deployment === null) {
+    throw new Error(`No vault yet (${DEPLOYMENT_FILE} not found). Create one with: create-vault`);
+  }
+  return new Vault(session.chain, deployment);
+}
+
+async function balances(session: Session): Promise<{ lovelace: bigint; demo: bigint }> {
+  const utxos = await session.provider.fetchAddressUTxOs(session.address);
+  const sum = (unit: string) =>
+    utxos
+      .flatMap((u) => u.output.amount)
+      .filter((a) => a.unit === unit)
+      .reduce((total, a) => total + BigInt(a.quantity), 0n);
+  return { lovelace: sum("lovelace"), demo: sum(demoToken().unit) };
+}
+
+function printAddresses(deployment: VaultDeployment, networkId: 0 | 1): void {
+  const scripts = vaultScripts(deployment, networkId);
+  console.log(`Pool (Smart Wallet) address:   ${scripts.wallet.address}`);
+  console.log(`Pool NFT policy id:            ${scripts.wallet.hash}`);
+  console.log(`Ticket address (cashier):      ${scripts.cashier.address}`);
+  console.log(`Ticket policy id (cashier):    ${scripts.cashier.hash}`);
+  console.log(`Published scripts (vault_admin): ${scripts.admin.address}`);
+  console.log(`vault_admin script hash:       ${scripts.admin.hash}`);
+  console.log(`Approval keys (Settings):      ${scripts.keys.address}`);
+  console.log(`Approval keys NFT policy id:   ${scripts.keys.policyId}`);
+  console.log(`Terms (Settings):              ${scripts.terms.address}`);
+  console.log(`Terms NFT policy id:           ${scripts.terms.policyId}`);
+  console.log(`Stablecoin:                    ${scripts.stableUnit}`);
+}
+
+async function printStatus(): Promise<void> {
+  if (!hasBundledBlueprint()) {
+    console.log("No blueprint bundled. Build the project first:  just build");
     return;
   }
+  console.log("On-chain blueprint: bundled.");
+  const session = await openSession();
+  if (session === null) return;
+  console.log(`Network: ${session.networkName}`);
+  console.log(`Wallet:  ${session.address}`);
 
-  let applyAfter: number;
-  if (state.pending?.paused === paused) {
-    applyAfter = state.pending.applyAfter;
-    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
-  } else {
-    const proposal = await settings.proposePaused(paused);
-    await proposal.built.sign();
-    await proposal.built.submit();
-    const proposeTx = proposal.built.txHash;
-    console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
-    await waitForTx(provider, proposeTx, address);
-    applyAfter = proposal.applyAfter;
+  const deployment = loadDeployment();
+  if (deployment === null) {
+    console.log("No vault yet. Create one with:  npx tsx src/cli.ts create-vault");
+    return;
   }
-
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
-  await waitUntil(provider, applyAfter);
-
-  const apply = await settings.apply();
-  await apply.sign();
-  await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
-  console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
+  const vault = new Vault(session.chain, deployment);
+  const [pool, { terms, pending }, tickets, keys] = await Promise.all([
+    vault.pool(),
+    vault.terms(),
+    vault.tickets(),
+    vault.approvalKeys(),
+  ]);
+  console.log("");
+  console.log(`Pool balance:   ${pool.balance}  (available ${pool.available}, fees owed ${pool.state.feesOwed})`);
+  console.log(`Claim limit:    ${claimLimit(pool.available, terms)} right now`);
+  console.log(`Terms:          ${showTerms(terms)}`);
+  if (pending) {
+    console.log(`Announced:      ${showTerms(pending.terms)}`);
+    console.log(`                can take effect from ${new Date(pending.applyAfter).toISOString()}`);
+  }
+  console.log(`Approval keys:  ${keys.join(", ")}`);
+  console.log(
+    `State:          ${pool.state.paused ? "paused" : "open"}` +
+      (pool.state.closingSince !== null
+        ? `, closing since ${new Date(Number(pool.state.closingSince)).toISOString()}`
+        : ""),
+  );
+  console.log(`Line:           ${tickets.length} claim(s), ${pool.state.waitingTotal} waiting in total`);
+  for (const { ticket } of tickets) {
+    console.log(`  #${ticket.number}  ${ticket.amount}  ${ticket.status}  -> ${ticket.payout}`);
+  }
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const { contract, wallet, provider } = await connect();
+type Setup = Partial<Pick<VaultDeployment, "keys" | "terms" | "seedUtxo">> & {
+  stable?: VaultDeployment["stable"];
+};
 
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
+async function createVault(session: Session, options: Record<string, string>): Promise<void> {
+  if (loadDeployment() !== null) {
+    throw new Error(`${DEPLOYMENT_FILE} already describes a vault. Move it away to create another.`);
+  }
+  if (await topupOnDevnet(session.provider, session.address, "10000")) {
+    // A small UTxO too, usable as collateral.
+    await topupOnDevnet(session.provider, session.address, "10");
+  }
+  // Each step is saved as it lands, so a run that stops can be started again.
+  const setup: Setup = existsSync(SETUP_FILE)
+    ? (JSON.parse(readFileSync(SETUP_FILE, "utf-8")) as Setup)
+    : {};
+  const save = () => writeFileSync(SETUP_FILE, `${JSON.stringify(setup, null, 2)}\n`);
 
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
+  const terms = termsFrom(options, DEFAULT_TERMS);
+  const noticePeriod = Number(options.notice ?? 7 * DAY_MS);
+  const token = demoToken();
 
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
-}
-
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
-    );
+  if (!setup.keys) {
+    const keys = await launchKeys(session.chain, session.wallet, [session.keyHash]);
+    await send(session, "Approval keys", keys.built);
+    setup.keys = keys.record;
+    save();
+  }
+  if (!setup.terms) {
+    const launched = await launchTerms(session.chain, session.wallet, terms, noticePeriod);
+    await send(session, "Terms", launched.built);
+    setup.terms = launched.record;
+    save();
+  }
+  if (!setup.seedUtxo) {
+    setup.seedUtxo = await chooseVaultSeed(session.chain, session.wallet);
+    save();
+  }
+  let deployment: VaultDeployment = {
+    seedUtxo: setup.seedUtxo,
+    keys: setup.keys,
+    terms: setup.terms,
+    stable: {
+      policyId: options.stablePolicy ?? token.policyId,
+      name: options.stableName ?? token.name,
+    },
+    creatorKeyHash: session.keyHash,
+    closingPeriod: Number(options.closing ?? 90 * DAY_MS),
+    feeAddress: options.feeAddress ?? process.env.FEE_ADDRESS ?? session.address,
+    payFeeBps: Number(options.payFeeBps ?? 100),
+    placeFee: Number(options.placeFee ?? 0),
+  };
+  if (deployment.feeAddress === session.address) {
+    console.log("Note: no fee address given (FEE_ADDRESS), so fees go to this wallet.");
   }
 
-  const built = await contract.redeemGiftCard(giftCardUtxo);
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
+  const prepared = await new Vault(session.chain, deployment).prepare(session.wallet);
+  await send(session, "Publish scripts", prepared.built);
+  deployment = prepared.deployment;
+  // From here the deployment is complete: save it before creating the vault, so
+  // the published scripts are never lost track of.
+  saveDeployment(deployment);
+  if (existsSync(SETUP_FILE)) unlinkSync(SETUP_FILE);
 
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+  await send(session, "Create vault", await new Vault(session.chain, deployment).create(session.wallet));
+  console.log("");
+  console.log(`Vault created. Its deployment is saved to ${DEPLOYMENT_FILE}.`);
+  printAddresses(deployment, session.networkId);
 }
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+  if (command === undefined || command === "status") return printStatus();
+
+  const session = await openSession();
+  if (session === null) {
+    process.exitCode = 1;
+    return;
+  }
+  const key = session.keyHash;
 
   switch (command) {
-    case undefined:
-    case "status":
-      await printStatus();
-      break;
-    case "settings-init": {
-      const delay = Number(args[0] ?? "0");
-      if (!Number.isSafeInteger(delay) || delay < 0) {
-        throw new Error("usage: settings-init [applyDelayMs]");
-      }
-      await settingsInit(delay);
-      break;
+    case "wallet": {
+      const held = await balances(session);
+      console.log(`Network:    ${session.networkName}`);
+      console.log(`Address:    ${session.address}`);
+      console.log(`ADA:        ${Number(held.lovelace) / 1_000_000}`);
+      console.log(`Demo token: ${held.demo}`);
+      return;
     }
+    case "mint-demo": {
+      if (session.networkId === 1) throw new Error("The demo token is for test networks only");
+      await topupOnDevnet(session.provider, session.address, "100");
+      const amount = BigInt(args[0] ?? "10000");
+      return send(session, `Mint ${amount} demo tokens`, await mintDemoToken(session.chain, session.wallet, amount));
+    }
+    case "create-vault":
+      return createVault(session, parseOptions(args));
+    case "addresses":
+      return printAddresses(requireVault(session).deployment, session.networkId);
+    case "fund": {
+      const amount = BigInt(args[0] ?? "");
+      return send(session, `Fund ${amount}`, await requireVault(session).fund(session.wallet, amount));
+    }
+    case "place": {
+      const placed = await requireVault(session).place(session.wallet, {
+        points: BigInt(args[0] ?? ""),
+        payout: session.address,
+        memberRef: args[1] ?? "",
+        approvalKeyHash: key,
+      });
+      return send(session, `Place claim #${placed.ticket.number} for ${placed.ticket.amount}`, placed.built);
+    }
+    case "pay": {
+      const paid = await requireVault(session).pay(session.wallet, key);
+      return send(session, `Pay claim #${paid.ticket.number}: ${paid.ticket.amount}`, paid.built);
+    }
+    case "skip": {
+      const skipped = await requireVault(session).skip(session.wallet, key);
+      return send(session, `Skip cancelled claim #${skipped.ticket.number}`, skipped.built);
+    }
+    case "cancel": {
+      const number = BigInt(args[0] ?? "");
+      return send(session, `Cancel claim #${number}`, await requireVault(session).cancel(session.wallet, number));
+    }
+    case "collect-fees":
+      return send(session, "Collect fees", await requireVault(session).collectFees(session.wallet, key));
     case "pause":
-      await setPaused(true);
-      break;
     case "unpause":
-      await setPaused(false);
-      break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
-      }
-      await create(args[0]!, args[1]!);
-      break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
-      }
-      await redeem(args[0]!);
-      break;
-    default:
-      throw new Error(
-        `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
+      return send(
+        session,
+        command === "pause" ? "Pause" : "Resume",
+        await requireVault(session).setPaused(session.wallet, key, command === "pause"),
       );
+    case "propose-terms": {
+      const vault = requireVault(session);
+      const terms = termsFrom(parseOptions(args), (await vault.terms()).terms);
+      const proposal = await vault.proposeTerms(session.wallet, terms);
+      await send(session, "Announce new terms", proposal.built);
+      console.log(`New terms: ${showTerms(terms)}`);
+      console.log(`They can take effect from ${new Date(proposal.applyAfter).toISOString()} (apply-terms).`);
+      return;
+    }
+    case "apply-terms":
+      return send(session, "Apply the announced terms", await requireVault(session).applyTerms(session.wallet));
+    case "start-closing": {
+      const closing = await requireVault(session).startClosing(session.wallet, key);
+      await send(session, "Start closing", closing.built);
+      console.log(`What is left can be withdrawn from ${new Date(closing.withdrawAfter).toISOString()}.`);
+      return;
+    }
+    case "cancel-closing":
+      return send(session, "Cancel closing", await requireVault(session).cancelClosing(session.wallet, key));
+    case "withdraw": {
+      const vault = requireVault(session);
+      const since = (await vault.pool()).state.closingSince;
+      if (since !== null) {
+        // On a devnet with a short closing period, wait out its last seconds.
+        const from = Number(since) + vault.deployment.closingPeriod;
+        if (from - Date.now() < 60_000) await waitUntil(session.provider, from);
+      }
+      return send(session, "Withdraw what is left", await vault.withdrawRemaining(session.wallet, key));
+    }
+    default:
+      throw new Error(`Unknown command "${command}". See the top of src/cli.ts for the list.`);
   }
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
 });

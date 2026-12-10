@@ -15,7 +15,7 @@ import {
   Vault,
   type VaultDeployment,
 } from "./cashier.js";
-import { hasBundledBlueprint } from "./contract.js";
+import { hasBundledBlueprint } from "./blueprint.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 
 // End-to-end test of a Cashier vault against a real local devnet (Yaci DevKit).
@@ -24,7 +24,7 @@ import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 // cancelling and skipping a claim, collecting fees, pausing, changing the terms
 // with notice, and closing the vault and withdrawing what is left.
 //
-// It is gated like ./contract.integration.test.ts: it runs only when a devnet
+// It is gated: it runs only when a devnet
 // is available (INDEXER_URL) and the on-chain blueprint has been built, and
 // skips otherwise so `just test` stays green without a devnet.
 
@@ -35,6 +35,20 @@ for (const path of ["../.env", ".env.local", ".env"]) {
 const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
 const canRun = indexerUrl !== "" && hasBundledBlueprint();
+
+// When set (by the end-to-end CI smoke test), a skip is a failure, but only
+// once a devnet is actually live (INDEXER_URL set).
+const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
+
+if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
+  describe("Cashier vault on a Yaci devnet", () => {
+    it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
+      throw new Error(
+        "Devnet is live but no bundled blueprint — build the on-chain component first.",
+      );
+    });
+  });
+}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -96,12 +110,7 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
     const fees = await freshWallet(provider, []);
 
     const network = await resolveNetwork(
-      {
-        network: "preprod",
-        networkId: 0,
-        provider: { kind: "yaci", url: indexerUrl, adminUrl },
-        mnemonic: business.words,
-      },
+      { network: "preprod", provider: { kind: "yaci", url: indexerUrl, adminUrl } },
       provider,
     );
     const chain = { provider, network };
