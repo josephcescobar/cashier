@@ -1,10 +1,10 @@
 # Cashier protocol
 
 > Status: the two validators are implemented and unit-tested, and every
-> transaction below is built off-chain and run end to end on a local devnet,
-> except replacing the approval keys, which is built but not yet run. Nothing is
-> deployed to a public network yet. This document is updated in the same change
-> as the code it describes.
+> transaction below is built off-chain and has been run on a local devnet. A
+> demo vault is deployed on preprod, where it was created, funded and has paid
+> a claim; its addresses are in the README. This document is updated in the
+> same change as the code it describes.
 
 ## Overview
 

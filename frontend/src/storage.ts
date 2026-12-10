@@ -82,6 +82,8 @@ export type Setup = {
   name: string;
   keys?: SettingsRecord;
   terms?: SettingsRecord;
+  /** The UTxO the vault is created from, once chosen. */
+  seedUtxo?: VaultDeployment["seedUtxo"];
   /** Complete once the scripts are published. */
   deployment?: VaultDeployment;
 };

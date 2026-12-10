@@ -4,7 +4,6 @@ import { type BuiltTx, MeshWallet } from "@meshsdk/core";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import {
-  chooseVaultSeed,
   claimLimit,
   demoToken,
   launchKeys,
@@ -15,6 +14,7 @@ import {
   Vault,
   type VaultDeployment,
   vaultScripts,
+  vaultSeed,
 } from "./cashier.js";
 import {
   type ChainProvider,
@@ -212,8 +212,22 @@ type Setup = Partial<Pick<VaultDeployment, "keys" | "terms" | "seedUtxo">> & {
 };
 
 async function createVault(session: Session, options: Record<string, string>): Promise<void> {
-  if (loadDeployment() !== null) {
-    throw new Error(`${DEPLOYMENT_FILE} already describes a vault. Move it away to create another.`);
+  const saved = loadDeployment();
+  if (saved !== null) {
+    // The scripts were published, so only the last step can be left to do.
+    const vault = new Vault(session.chain, saved);
+    const exists = await vault.pool().then(
+      () => true,
+      () => false,
+    );
+    if (exists) {
+      throw new Error(`${DEPLOYMENT_FILE} already describes a vault. Move it away to create another.`);
+    }
+    await send(session, "Create vault", await vault.create(session.wallet));
+    console.log("");
+    console.log(`Vault created. Its deployment is saved to ${DEPLOYMENT_FILE}.`);
+    printAddresses(saved, session.networkId);
+    return;
   }
   if (await topupOnDevnet(session.provider, session.address, "10000")) {
     // A small UTxO too, usable as collateral.
@@ -242,7 +256,9 @@ async function createVault(session: Session, options: Record<string, string>): P
     save();
   }
   if (!setup.seedUtxo) {
-    setup.seedUtxo = await chooseVaultSeed(session.chain, session.wallet);
+    const { seed, built } = await vaultSeed(session.chain, session.wallet);
+    if (built !== null) await send(session, "Set aside the vault's seed", built);
+    setup.seedUtxo = seed;
     save();
   }
   let deployment: VaultDeployment = {
@@ -255,7 +271,8 @@ async function createVault(session: Session, options: Record<string, string>): P
     },
     creatorKeyHash: session.keyHash,
     closingPeriod: Number(options.closing ?? 90 * DAY_MS),
-    feeAddress: options.feeAddress ?? process.env.FEE_ADDRESS ?? session.address,
+    // An empty FEE_ADDRESS line in the env file means "not set".
+    feeAddress: options.feeAddress || (process.env.FEE_ADDRESS ?? "").trim() || session.address,
     payFeeBps: Number(options.payFeeBps ?? 100),
     placeFee: Number(options.placeFee ?? 0),
   };

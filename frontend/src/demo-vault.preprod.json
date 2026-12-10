@@ -1,0 +1,41 @@
+{
+  "seedUtxo": {
+    "txHash": "e15409c9175a6fc5de769e794445874482e6a483d30df720b1640cabcd57dd75",
+    "outputIndex": 0
+  },
+  "keys": {
+    "seedUtxo": {
+      "txHash": "22fe3db43efefacd5db4e828323ba904acccca3b47ee6091b32fc279ba77db31",
+      "outputIndex": 0
+    },
+    "authKeyHash": "141dd599a0259dba6613efdee4ffca2f31bea8c7e64df9f9b81ab130",
+    "applyDelay": 0
+  },
+  "terms": {
+    "seedUtxo": {
+      "txHash": "870c4aeea560fcce5d256ab126370b366f3bd7ad17d4b788572c1a5915ab8475",
+      "outputIndex": 1
+    },
+    "authKeyHash": "141dd599a0259dba6613efdee4ffca2f31bea8c7e64df9f9b81ab130",
+    "applyDelay": 604800000
+  },
+  "stable": {
+    "policyId": "d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf",
+    "name": "74555344"
+  },
+  "creatorKeyHash": "141dd599a0259dba6613efdee4ffca2f31bea8c7e64df9f9b81ab130",
+  "closingPeriod": 7776000000,
+  "feeAddress": "addr_test1qq2pm4ve5qjemwnxz0haae8leghnr04gclnym70ehqdtzvyv7p2ftsju78qvjjswahxq6zpm3jtctet3r30eegge79dszhamss",
+  "payFeeBps": 100,
+  "placeFee": 0,
+  "refs": {
+    "cashier": {
+      "txHash": "8d8e9397e5f1663c72d40d2a2da8855d37e1a62b9b943e5527bce32848af35f6",
+      "outputIndex": 0
+    },
+    "wallet": {
+      "txHash": "8d8e9397e5f1663c72d40d2a2da8855d37e1a62b9b943e5527bce32848af35f6",
+      "outputIndex": 1
+    }
+  }
+}

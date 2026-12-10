@@ -54,12 +54,43 @@ export async function resolveNetwork(
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+type RetriedRequest = { retries?: number };
+type HttpClient = {
+  interceptors?: {
+    response: { use(onOk: undefined, onError: (error: unknown) => Promise<unknown>): void };
+  };
+  request(config: unknown): Promise<unknown>;
+};
+
+/**
+ * Make a provider patient. A public provider limits how fast it may be asked
+ * and answers "429 Too Many Requests" beyond that; such a request is sent
+ * again after a pause that doubles each time (1 s up to 32 s) before it is
+ * allowed to fail. Returns the same provider.
+ */
+export function patient<P extends ChainProvider>(provider: P): P {
+  const http = (provider as unknown as { _axiosInstance?: HttpClient })._axiosInstance;
+  if (!http?.interceptors) return provider;
+  http.interceptors.response.use(undefined, async (error) => {
+    const failed = error as { config?: RetriedRequest; response?: { status?: number } };
+    const request = failed.config;
+    if (!request || failed.response?.status !== 429) throw error;
+    request.retries = (request.retries ?? 0) + 1;
+    if (request.retries > 6) throw error;
+    await wait(500 * 2 ** request.retries);
+    return http.request(request);
+  });
+  return provider;
+}
+
 /**
  * Wait until a submitted tx is on chain (its outputs are queryable). Indexers
  * return 404 for a not-yet-included tx, so errors are retried. With `address`,
  * also wait until that address lists the tx's outputs: a public indexer can
  * serve a tx before its address index catches up, and the next command would
- * see a stale wallet.
+ * see a stale wallet. A public provider answers from several servers that do
+ * not catch up at the same moment, so there the address must show the tx a
+ * few times in a row before it counts.
  */
 export async function waitForTx(
   provider: ChainProvider,
@@ -68,18 +99,27 @@ export async function waitForTx(
   timeoutMs = 180_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
+  // Only a local devnet (Yaci) has a faucet; it is a single server.
+  const needed = address === undefined || "addressTopup" in provider ? 1 : 3;
+  let seen = 0;
   while (Date.now() < deadline) {
     try {
       if (
         (await provider.fetchUTxOs(txHash)).length > 0 &&
         (address === undefined ||
           (await provider.fetchAddressUTxOs(address)).some((u) => u.input.txHash === txHash))
-      )
-        return;
+      ) {
+        seen += 1;
+        if (seen >= needed) return;
+      } else {
+        seen = 0;
+      }
     } catch {
       // not indexed yet
+      seen = 0;
     }
-    await wait(2000);
+    // A public network makes a block every 20 s or so: ask it less often.
+    await wait("addressTopup" in provider ? 2000 : 5000);
   }
   throw new Error(`tx ${txHash} was not confirmed in time`);
 }

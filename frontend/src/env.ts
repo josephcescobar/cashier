@@ -1,5 +1,5 @@
 import { BlockfrostProvider, type NetworkInput, YaciProvider } from "@meshsdk/core";
-import { type ChainProvider, resolveNetwork } from "cashier-off-chain";
+import { type ChainProvider, patient, resolveNetwork } from "cashier-off-chain";
 
 // What the dev server tells the page about its surroundings (see
 // ../vite.config.ts). The page never sees a provider key: it reads and submits
@@ -37,7 +37,7 @@ export function getChain(): Promise<Chain> {
     const base = `${location.origin}/chain`;
     const provider: ChainProvider = isDevnet
       ? new YaciProvider(`${base}/`, `${location.origin}/devnet-admin`)
-      : new BlockfrostProvider(base);
+      : patient(new BlockfrostProvider(base));
     const network = await resolveNetwork(
       { network: config.network, provider: { kind: isDevnet ? "yaci" : config.source } },
       provider,

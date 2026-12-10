@@ -160,9 +160,40 @@ set in `off-chain/.env.local`: either `DEMETER_API_KEY`
 ([Blockfrost](https://blockfrost.io)). When a local devnet is running it is used
 instead and no key is needed.
 
-Cashier is not deployed to preprod yet. Every vault has its own script
-addresses and policy ids, derived from the UTxO it was created from;
-`just -f off-chain/Justfile cashier addresses` prints them for a vault.
+## Deployed on preprod
+
+A demo vault is running on preprod. Every vault has its own script addresses
+and policy ids, because its scripts are derived from the UTxO it was created
+from; these are the demo vault's.
+
+| What | Address | Script hash / policy id |
+|---|---|---|
+| `cashier`: the vault's rules, the ticket policy and the ticket address | `addr_test1wzqnlw5xgyxx26vu7tfhkq7xc8ary94wrczvs5ddep6rxtshuh5qj` | `813fba86410c65699cf2d37b03c6c1fa3216ae1e04c851adc874332e` |
+| `vault_admin`: approves the vault's creation; holds the two published scripts | `addr_test1wpzfsul7fz8p0y2zuvfmxw5r7jzw7fjg5w0g00ew4ps4cacuq6jt9` | `449873fe488e179142e313b33a83f484ef2648a39e87bf2ea8615c77` |
+| The pool (contracts-library Smart Wallet) | `addr_test1wrhsameytatjh6dk9mxtskydlv90c6tneeyp5q8kdlscessy97sph` | `ef0eef245f572be9b62eccb8588dfb0afc6973ce481a00f66fe18cc2` |
+| The terms (contracts-library Settings) | `addr_test1wpdjjn9watru9p3awd7q4veudpgu9j3z233ga29k44q9pzqjvht0u` | `5b294caeeac7c2863d737c0ab33c6851c2ca2254628ea8b6ad405088` |
+| The approval keys (contracts-library Settings) | `addr_test1wrucl5ua9rrtqdc3hqxm4scm9amr6xykjq3tkwyyc84hxrs45w3kh` | `f98fd39d28c6b03711b80dbac31b2f763d18969022bb3884c1eb730e` |
+| The demo stablecoin, tUSD (a native script anyone can mint) | | `d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf` |
+
+Its life so far, on chain:
+
+| Step | Transaction |
+|---|---|
+| Approval keys recorded | [`870c4aee…`](https://preprod.cardanoscan.io/transaction/870c4aeea560fcce5d256ab126370b366f3bd7ad17d4b788572c1a5915ab8475) |
+| Terms recorded (7 days' notice for changes) | [`995f37b0…`](https://preprod.cardanoscan.io/transaction/995f37b0e283f64897b0c13cc2708d8c57779ba7e6a746c37136351b5aff9a41) |
+| `cashier` and the Smart Wallet published as reference scripts; `vault_admin` registered | [`8d8e9397…`](https://preprod.cardanoscan.io/transaction/8d8e9397e5f1663c72d40d2a2da8855d37e1a62b9b943e5527bce32848af35f6) |
+| Vault created | [`fba3aad8…`](https://preprod.cardanoscan.io/transaction/fba3aad8c4543f6d55ca20617d9ded02bbe673bbdfad1fa931ea870f6861c3af) |
+| Funded with 10,000 tUSD | [`3a98b666…`](https://preprod.cardanoscan.io/transaction/3a98b66638b71a9d5a898bd9dd7e6f445a205167dc382c8a4f1567cc11218250) |
+| Claim #0 placed: 1,000 points for 100 tUSD | [`52dbb331…`](https://preprod.cardanoscan.io/transaction/52dbb3313d3dc9a3b0c4e46ce46099071fc9c681aaac2f0ea9a34dc459853dea) |
+| Claim #0 paid | [`9c1cf90d…`](https://preprod.cardanoscan.io/transaction/9c1cf90d736bcf32d5ce64052a706f392630a2b076fd45d1f0275b2528e351af) |
+| Protocol fee sent | [`33ea75d2…`](https://preprod.cardanoscan.io/transaction/33ea75d2c673b10649bbb2aa309fef078c2be8cd0a85b25f61f7284ae942008a) |
+| Claim #1 placed: 500 points for 50 tUSD, left waiting in line | [`f88e7184…`](https://preprod.cardanoscan.io/transaction/f88e71842d4dee260fbe2543b5cf0a4c7841d9059e61f7fa20c3c25b29d01a12) |
+
+To look at it, start the interface on preprod and choose **Open the demo vault
+on preprod** on the Vault tab. Its deployment, which is all public chain data,
+is in [`frontend/src/demo-vault.preprod.json`](frontend/src/demo-vault.preprod.json).
+For a vault of your own, `just -f off-chain/Justfile cashier addresses` prints
+the same list.
 
 ## Known limits
 
@@ -173,6 +204,8 @@ addresses and policy ids, derived from the UTxO it was created from;
   when it approves a claim. The contract does not track members.
 - Anyone can add unrelated tokens to a pool. No funds are at risk, but the
   pool's later transactions cost more.
+- A free provider key is rate limited. Requests that are refused for that
+  reason are sent again after a pause, so an action can take a little longer.
 - In the interface, the business and the member sign in the same browser. A
   business would approve claims from its own server instead.
 

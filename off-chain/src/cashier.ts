@@ -618,6 +618,42 @@ export async function chooseVaultSeed(chain: Chain, payer: TxWallet): Promise<Ou
   return { txHash: seed.txHash, outputIndex: seed.outputIndex };
 }
 
+/** What a seed made by `vaultSeed` holds. It comes back when the vault is created. */
+const SEED_LOVELACE = 5_000_000n;
+
+/**
+ * The UTxO to create a new vault from, for any wallet. When the payer already
+ * holds a UTxO with only lovelace and something else to pay with, that UTxO is
+ * the seed and `built` is null. Otherwise (a wallet funded once holds a single
+ * UTxO, which cannot both be kept aside and pay for publishing the scripts)
+ * `built` is a transaction that makes a seed: send it before `Vault.prepare`.
+ */
+export async function vaultSeed(
+  chain: Chain,
+  payer: TxWallet,
+): Promise<{ seed: OutRef; built: BuiltTx | null }> {
+  const builder = new TxBuilder(chain);
+  const { utxos, changeAddress } = await builder.readPayer(payer);
+  const lovelaceOnly = (value: Record<string, unknown>) =>
+    Object.keys(value).every((unit) => unit === "lovelace");
+  if (utxos.length > 1 && utxos.some((u) => lovelaceOnly(u.value))) {
+    return { seed: await chooseVaultSeed(chain, payer), built: null };
+  }
+  const built = await builder.build(
+    [output({ address: changeAddress, value: { lovelace: SEED_LOVELACE } })],
+    { payer },
+  );
+  const made = built.outputs.find(
+    (o) =>
+      o.address === changeAddress &&
+      !o.change &&
+      lovelaceOnly(o.value) &&
+      BigInt(o.value.lovelace ?? 0n) === SEED_LOVELACE,
+  );
+  if (made === undefined) throw new Error("The seed was not found in the transaction");
+  return { seed: { txHash: built.txHash, outputIndex: made.outputIndex }, built };
+}
+
 // ------------------------------------------------------------------ the vault
 
 /** The pool as it is on chain. */

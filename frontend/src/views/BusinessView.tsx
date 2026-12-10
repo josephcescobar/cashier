@@ -1,5 +1,4 @@
 import {
-  chooseVaultSeed,
   demoToken,
   launchKeys,
   launchTerms,
@@ -7,6 +6,7 @@ import {
   type Terms,
   Vault,
   type VaultDeployment,
+  vaultSeed,
   waitUntil,
 } from "cashier-off-chain";
 import { useEffect, useState } from "react";
@@ -133,9 +133,14 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         await send("2 of 4: terms recorded", launched.built, [w], report);
         keep({ ...progress, terms: launched.record });
       }
+      if (!progress.seedUtxo) {
+        const { seed, built } = await vaultSeed(chain!, w.wallet);
+        if (built !== null) await send("The vault's seed set aside", built, [w], report);
+        keep({ ...progress, seedUtxo: seed });
+      }
       if (!progress.deployment) {
         const draft: VaultDeployment = {
-          seedUtxo: await chooseVaultSeed(chain!, w.wallet),
+          seedUtxo: progress.seedUtxo!,
           keys: progress.keys!,
           terms: progress.terms!,
           stable: { policyId: token.policyId, name: token.name },
@@ -241,7 +246,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         </Action>
       </div>
       <p className="fine">
-        Creating a vault takes four transactions, each signed by the business wallet. About 60 test ADA stays locked
+        Creating a vault takes four or five transactions, each signed by the business wallet. About 60 test ADA stays locked
         with the vault's published rules.
       </p>
     </Card>

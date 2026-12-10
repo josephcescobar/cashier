@@ -4,7 +4,7 @@ import { config as loadDotenv } from "dotenv";
 import { BlockfrostProvider, MeshWallet, YaciProvider } from "@meshsdk/core";
 
 import type { VaultDeployment } from "./cashier.js";
-import type { ChainProvider } from "./chain.js";
+import { type ChainProvider, patient } from "./chain.js";
 
 export { type ChainProvider, resolveNetwork, waitForTx, waitUntil } from "./chain.js";
 
@@ -111,7 +111,9 @@ export function createProvider(config: ProviderConfig): ChainProvider {
   }
   // A project id selects Blockfrost itself; a URL selects Mesh's
   // custom-endpoint mode.
-  return new BlockfrostProvider(config.kind === "blockfrost" ? config.projectId : config.url);
+  return patient(
+    new BlockfrostProvider(config.kind === "blockfrost" ? config.projectId : config.url),
+  );
 }
 
 /**

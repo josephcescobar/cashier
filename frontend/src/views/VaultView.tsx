@@ -1,6 +1,8 @@
-import { claimLimit, type Terms } from "cashier-off-chain";
+import { claimLimit, type Terms, type VaultDeployment } from "cashier-off-chain";
 
 import { useApp } from "../app";
+import demoVault from "../demo-vault.preprod.json";
+import { config, isDevnet } from "../env";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { vaultCode } from "../storage";
 import { Card, Copy, Ident, Stat } from "./parts";
@@ -15,13 +17,25 @@ export function termsLines(terms: Terms, token: string): string[] {
 
 /** What anyone can see about a vault: its money, its terms and its line. */
 export function VaultView() {
-  const { saved, vault, data, dataError, now } = useApp();
+  const { saved, vault, data, dataError, now, openVault } = useApp();
   if (!saved || !vault) {
     return (
       <Card title="No vault open">
         <p className="muted">
           Create a vault on the <strong>Business</strong> tab, or open one with a vault code using the box at the top.
         </p>
+        {config.network === "preprod" && !isDevnet && (
+          <div className="row">
+            <button
+              type="button"
+              className="button plain"
+              onClick={() => openVault({ name: "Demo vault (preprod)", deployment: demoVault as VaultDeployment })}
+            >
+              Open the demo vault on preprod
+            </button>
+            <span className="why">a vault already running on preprod, to look at</span>
+          </div>
+        )}
       </Card>
     );
   }
