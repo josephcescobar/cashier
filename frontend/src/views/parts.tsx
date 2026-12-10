@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { useApp } from "../app";
 import { config, isDevnet } from "../env";
@@ -42,16 +42,82 @@ export function TxLink({ hash }: { hash: string }) {
   );
 }
 
-export function Card({ title, aside, children }: { title?: string; aside?: ReactNode; children: ReactNode }) {
+/** A small "i" beside a heading; its text shows on hover and on keyboard focus. */
+export function Tip({ text }: { text: string }) {
+  const id = useId();
   return (
-    <section className="card">
-      {(title || aside) && (
-        <header className="card-head">
-          {title && <h2>{title}</h2>}
-          {aside && <div className="card-aside">{aside}</div>}
-        </header>
-      )}
-      {children}
+    <span className="tip" tabIndex={0} aria-describedby={id}>
+      <span className="tip-mark" aria-hidden="true">i</span>
+      <span className="tip-text" role="tooltip" id={id}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A section of a page. A collapsible one shows only its heading until it is
+ * opened; what is inside stays as it was left when it is closed again.
+ */
+export function Card({
+  title,
+  tip,
+  aside,
+  collapsible = false,
+  defaultOpen = false,
+  children,
+}: {
+  title?: string;
+  /** A short explanation shown beside the title. */
+  tip?: string;
+  aside?: ReactNode;
+  collapsible?: boolean;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
+  if (!collapsible) {
+    return (
+      <section className="card">
+        {(title || aside) && (
+          <header className="card-head">
+            {title && (
+              <div className="card-title">
+                <h2>{title}</h2>
+                {tip && <Tip text={tip} />}
+              </div>
+            )}
+            {aside && <div className="card-aside">{aside}</div>}
+          </header>
+        )}
+        {children}
+      </section>
+    );
+  }
+  const toggle = () => setOpen((o) => !o);
+  return (
+    <section className={open ? "card" : "card closed"}>
+      <header className="card-head">
+        <div className="card-title">
+          <h2>
+            <button type="button" className="card-title-button" onClick={toggle}>
+              {title}
+            </button>
+          </h2>
+          {tip && <Tip text={tip} />}
+        </div>
+        <div className="card-aside">
+          {aside}
+          <button type="button" className="collapse" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
+            {open ? "Close" : "Open"}
+            <span className="collapse-mark" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+      <div className="card-body" id={bodyId} hidden={!open}>
+        {children}
+      </div>
     </section>
   );
 }

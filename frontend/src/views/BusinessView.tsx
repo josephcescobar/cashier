@@ -170,7 +170,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   if (setup) {
     const done = [setup.keys, setup.terms, setup.deployment].filter(Boolean).length;
     return (
-      <Card title={`Finish creating “${setup.name}”`}>
+      <Card collapsible title={`Finish creating “${setup.name}”`}>
         <p className="muted">
           {done} of 4 steps are done. The rest can be picked up where it stopped, with the same wallet.
         </p>
@@ -194,7 +194,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Card title="Create a vault">
+    <Card collapsible title="Create a vault">
       <Field label="Name" hint="Only shown in this interface.">
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
@@ -290,7 +290,7 @@ function ManageVault() {
 
   return (
     <>
-      <Card title="Fund the vault">
+      <Card collapsible title="Fund the vault">
         <div className="form-row">
           <Field label={`Amount (${token})`}>
             <input inputMode="numeric" value={fundText} onChange={(e) => setFundText(e.target.value)} />
@@ -312,7 +312,7 @@ function ManageVault() {
         <p className="fine">Funds in the vault are a promise: they can only leave as paid claims, fees, or after closing.</p>
       </Card>
 
-      <Card title="Pay the line">
+      <Card collapsible title="Pay the line">
         {!head ? (
           <p className="muted">Nobody is waiting.</p>
         ) : head.status === "waiting" ? (
@@ -354,7 +354,7 @@ function ManageVault() {
         )}
       </Card>
 
-      <Card title="Terms">
+      <Card collapsible title="Terms">
         <TermsFields text={editing} onChange={setTermsText} token={token} />
         <div className="row">
           <Action
@@ -386,7 +386,7 @@ function ManageVault() {
         </p>
       </Card>
 
-      <Card title="Controls">
+      <Card collapsible title="Controls">
         <div className="control">
           <div>
             <strong>{state.paused ? "New claims are paused" : "New claims are open"}</strong>
@@ -457,7 +457,7 @@ function ManageVault() {
         </div>
       </Card>
 
-      <Card title="Approval keys">
+      <Card collapsible title="Approval keys">
         <p className="muted">
           One of these keys must sign every claim and every payment. If a key leaks, replace it here: the change needs no
           notice period and is in force a minute or two later.
@@ -505,13 +505,13 @@ export function BusinessView() {
 
   return (
     <>
-      <WalletCard role="business" tokenName={token} />
+      <WalletCard role="business" tokenName={token} collapsible />
       {saved && !creating && !pendingSetup ? (
         <>
           {data ? (
             <ManageVault />
           ) : (
-            <Card title={saved.name}>
+            <Card collapsible title={saved.name}>
               <p className={dataError ? "warn" : "muted"}>
                 {dataError ? `This vault could not be read: ${dataError}` : "Reading the vault from the chain…"}
               </p>

@@ -53,6 +53,22 @@ main { display: flex; flex-direction: column; gap: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .card h2 { font-size: 16px; }
+.card-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card-aside { display: flex; align-items: center; gap: 14px; }
+.card-body { display: flex; flex-direction: column; gap: 12px; }
+.card-body[hidden] { display: none; }
+.card.closed { padding-top: 14px; padding-bottom: 14px; }
+.card-title-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.collapse { font: inherit; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.collapse:hover { border-color: var(--accent); }
+.collapse-mark { width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; }
+.collapse[aria-expanded="true"] .collapse-mark { transform: translateY(2px) rotate(-135deg); }
+.card-title-button:focus-visible, .collapse:focus-visible, .tip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tip { position: relative; display: inline-flex; flex: none; border-radius: 50%; cursor: help; }
+.tip-mark { width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--muted); color: var(--muted); font-size: 11px; font-weight: 700; font-style: italic; font-family: Georgia, "Times New Roman", serif; line-height: 15px; text-align: center; }
+.tip-text { position: absolute; z-index: 5; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: min(280px, 70vw); padding: 8px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 400; line-height: 1.4; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); visibility: hidden; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.tip:hover .tip-text, .tip:focus .tip-text { visibility: visible; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .collapse-mark, .tip-text { transition: none; } }
 .card h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 6px; }
 
 .muted { color: var(--muted); }

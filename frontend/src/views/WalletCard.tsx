@@ -7,13 +7,25 @@ import { faucet, installedExtensions, type Role } from "../wallets";
 import { Action, Card, Ident } from "./parts";
 
 const TITLES: Record<Role, string> = {
-  business: "Business wallet",
+  business: "My Funding Wallet",
   member: "Member wallet",
   protocol: "Protocol wallet",
 };
 
+const TIPS: Partial<Record<Role, string>> = {
+  business: "This is the wallet used to create, fund and generally interact with the vault.",
+};
+
 /** Connect, fund and inspect the wallet that plays one role. */
-export function WalletCard({ role, tokenName }: { role: Role; tokenName: string }) {
+export function WalletCard({
+  role,
+  tokenName,
+  collapsible = false,
+}: {
+  role: Role;
+  tokenName: string;
+  collapsible?: boolean;
+}) {
   const { chain, wallets, balances, connectTest, connectExtension, disconnectRole, run, send } = useApp();
   const wallet = wallets[role];
   const balance = balances[role];
@@ -21,7 +33,7 @@ export function WalletCard({ role, tokenName }: { role: Role; tokenName: string 
   if (!wallet) {
     const extensions = installedExtensions();
     return (
-      <Card title={TITLES[role]}>
+      <Card title={TITLES[role]} tip={TIPS[role]} collapsible={collapsible}>
         <p className="muted">
           Connect a wallet set to <strong>{networkName}</strong>, or make a test wallet in this browser.
         </p>
@@ -46,6 +58,8 @@ export function WalletCard({ role, tokenName }: { role: Role; tokenName: string 
   return (
     <Card
       title={TITLES[role]}
+      tip={TIPS[role]}
+      collapsible={collapsible}
       aside={
         <button type="button" className="link" onClick={() => disconnectRole(role)}>
           Disconnect
