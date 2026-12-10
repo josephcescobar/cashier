@@ -370,11 +370,11 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
 - End-to-end test: `off-chain/src/cashier.integration.test.ts`, run by
   `just test` against a local Yaci devnet. One vault goes from creation to
   closing: fund, place with both signatures, pay, cancel, skip, collect fees,
-  pause, change the terms with notice, start closing, withdraw. It also checks
-  that the chain rejects a claim the business did not sign and a cancellation
-  the ticket's owner did not sign. Replacing the approval keys is not in it;
-  creating an API key, using it to place and pay a claim, and rotating it were
-  checked by hand on a devnet.
+  name an API key, place and pay a claim with it alone, rotate it, pause,
+  change the terms with notice, start closing, withdraw. It also checks that
+  the chain rejects a claim the business did not sign, a cancellation the
+  ticket's owner did not sign, a pause signed by the API key alone, and a
+  claim approved by an API key that has been rotated out.
 - Compiled validators: `blueprint/plutus.json` (CIP-57 blueprint). The Smart
   Wallet and Settings validators ship precompiled in `@contracts-library/meshjs`.
 - Pinned versions: `contracts-library-aiken` v0.1.0 and

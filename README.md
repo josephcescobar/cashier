@@ -132,12 +132,14 @@ What the tests cover:
 - **Contract tests** (`on-chain/lib/cashier/rules.test.ak` and the two
   validator files): a passing case for every action, and the attempts to break
   it listed in the specification's threat model.
-- **Off-chain tests** (`off-chain/src/cashier.test.ts`): the arithmetic that
-  mirrors the rules, and that every vault gets its own scripts.
+- **Off-chain tests** (`off-chain/src/cashier.test.ts`, `chain.test.ts`): the
+  arithmetic that mirrors the rules, that every vault gets its own scripts,
+  and that an API key always opens the same wallet.
 - **End-to-end test** (`off-chain/src/cashier.integration.test.ts`): one vault,
   from creation to closing, on a local devnet. Fund, place a claim with the
   member's and the business's signatures, pay, cancel, skip, collect fees,
-  pause, change the terms with notice, close and withdraw.
+  give the business's server an API key and rotate it, pause, change the terms
+  with notice, close and withdraw.
 
 ## Try it from the terminal
 

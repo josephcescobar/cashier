@@ -16,13 +16,15 @@ import {
   type VaultDeployment,
 } from "./cashier.js";
 import { hasBundledBlueprint } from "./blueprint.js";
+import { newApiKey, openApiKey } from "./chain.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 
 // End-to-end test of a Cashier vault against a real local devnet (Yaci DevKit).
 // A business creates and funds a vault; a member places a claim that the
 // business co-signs, and is paid in full. Then the rest of a vault's life:
-// cancelling and skipping a claim, collecting fees, pausing, changing the terms
-// with notice, and closing the vault and withdrawing what is left.
+// cancelling and skipping a claim, collecting fees, giving the business's
+// server an API key and rotating it, pausing, changing the terms with notice,
+// and closing the vault and withdrawing what is left.
 //
 // It is gated: it runs only when a devnet
 // is available (INDEXER_URL) and the on-chain blueprint has been built, and
@@ -73,6 +75,12 @@ async function freshWallet(provider: YaciProvider, topups: string[]) {
   });
   await wallet.init();
   const address = await wallet.getChangeAddress();
+  await topUp(provider, address, topups);
+  return { wallet, address, words };
+}
+
+/** Fund an address from the devnet's faucet, one UTxO per amount (in ADA). */
+async function topUp(provider: YaciProvider, address: string, topups: string[]) {
   for (const ada of topups) {
     // The faucet can refuse a top-up while it is busy with another: try again.
     for (let attempt = 1; ; attempt++) {
@@ -89,7 +97,6 @@ async function freshWallet(provider: YaciProvider, topups: string[]) {
     () => provider.fetchAddressUTxOs(address),
     (utxos) => utxos.length >= topups.length,
   );
-  return { wallet, address, words };
 }
 
 const stableOf = async (provider: YaciProvider, address: string, unit: string) =>
@@ -265,6 +272,52 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
     expect(pool.balance).toBe(9_869n);
     expect(pool.state.feesOwed).toBe(0n);
 
+    // ---- The business's server. The vault gets an API key: a key made off
+    // chain and named as a second approval key, next to the creator's own.
+    const apiKey = newApiKey();
+    const server = await openApiKey({ apiKey, networkId: 0, provider });
+    const serverAddress = await server.getChangeAddress();
+    const serverKey = paymentKeyHash(serverAddress);
+    await topUp(provider, serverAddress, ["10", "100"]);
+    /** Name the approval keys: the creator's own, and one API key. */
+    const nameApiKey = async (keyHash: string) => {
+      const proposal = await vault.proposeApprovalKeys(business.wallet, [businessKey, keyHash], 15_000);
+      await send(proposal.built);
+      await waitUntil(provider, proposal.applyAfter);
+      await send(await vault.applyApprovalKeys(business.wallet));
+      expect(await vault.approvalKeys()).toEqual([businessKey, keyHash]);
+    };
+    await nameApiKey(serverKey);
+
+    // With the API key alone, the server places a claim for a guest who has no
+    // funds and signs nothing, then pays the line.
+    const guest = await freshWallet(provider, []);
+    const guestClaim = { points: 200n, payout: guest.address, memberRef: "c0ffee02", approvalKeyHash: serverKey };
+    const forGuest = await vault.place(server, guestClaim);
+    expect(forGuest.ticket).toMatchObject({ number: 3n, amount: 20n, payout: guest.address });
+    await send(forGuest.built);
+    expect((await vault.tickets()).map((t) => t.ticket.payout)).toEqual([guest.address]);
+    await send((await vault.pay(server, serverKey)).built);
+    // The guest is paid in full, and gets the ticket's deposit with it.
+    expect(await stableOf(provider, guest.address, token.unit)).toBe(20n);
+    expect(await stableOf(provider, guest.address, "lovelace")).toBe(2_000_000n);
+    pool = await vault.pool();
+    expect(pool.balance).toBe(9_849n);
+    // 1% of 20 rounds down to nothing.
+    expect(pool.state.feesOwed).toBe(0n);
+
+    // The API key cannot pause the vault: that needs the creator as well.
+    await expect(send(await vault.setPaused(server, serverKey, true))).rejects.toThrow();
+    expect((await vault.pool()).state.paused).toBe(false);
+
+    // ---- Rotating the API key. A new key is named in its place, and the
+    // chain stops accepting the old one. The creator's key still works: it
+    // signs everything that follows.
+    const nextServer = await openApiKey({ apiKey: newApiKey(), networkId: 0, provider });
+    await nameApiKey(paymentKeyHash(await nextServer.getChangeAddress()));
+    await expect(vault.place(server, { ...guestClaim, points: 100n })).rejects.toThrow();
+    expect((await vault.pool()).state.nextTicket).toBe(4n);
+
     // ---- While paused, no claim can be placed.
     await send(await vault.setPaused(business.wallet, businessKey, true));
     await expect(vault.place(member.wallet, { ...claim, points: 100n })).rejects.toThrow(/paused/);
@@ -294,6 +347,6 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
     await waitUntil(provider, closing.withdrawAfter);
     await send(await vault.withdrawRemaining(business.wallet, businessKey));
     expect((await vault.pool()).balance).toBe(0n);
-    expect(await stableOf(provider, business.address, token.unit)).toBe(9_869n);
+    expect(await stableOf(provider, business.address, token.unit)).toBe(9_849n);
   }, 600_000);
 });
