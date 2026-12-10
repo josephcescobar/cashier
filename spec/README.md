@@ -21,5 +21,8 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
+- [`cashier.md`](cashier.md): the Cashier protocol. Written before the code;
+  the validators it describes are not implemented yet.
 - [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+  generated project. It describes the code currently in `on-chain/` and is
+  removed together with that code.
