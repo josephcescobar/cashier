@@ -89,7 +89,7 @@ function VaultDetails() {
     return (
       <Card title="No vault open">
         <p className="muted">
-          Create a vault on the <strong>Create Vaults</strong> tab, or open one that was shared with you: choose <strong>Open a shared vault</strong> at the top and paste its code.
+          Create a vault on the <strong>Create Vaults</strong> tab, or view one that was shared with you: choose <strong>Share / View a vault</strong> at the top and paste its code.
         </p>
       </Card>
     );

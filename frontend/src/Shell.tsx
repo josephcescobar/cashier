@@ -3,10 +3,10 @@ import { useState } from "react";
 import { useApp } from "./app";
 import { config, hasChain, isDevnet, networkName } from "./env";
 import { errorText } from "./format";
-import { parseVaultCode, savedVaults } from "./storage";
+import { parseVaultCode, savedVaults, vaultCode } from "./storage";
 import { BusinessView } from "./views/BusinessView";
 import { MemberView } from "./views/MemberView";
-import { Card, TxLink } from "./views/parts";
+import { Card, Copy, TxLink } from "./views/parts";
 import { VaultView } from "./views/VaultView";
 
 const REPO = "https://github.com/josephcescobar/cashier";
@@ -18,7 +18,7 @@ const TABS: [Tab, string, string][] = [
   ["member", "Learn", "all information about our services"],
 ];
 
-/** Choose among the vaults this browser knows, or open one from its code. */
+/** Choose among the vaults this browser knows, share the open one, or view one from its code. */
 function VaultPicker() {
   const { saved, openVault, closeVault } = useApp();
   const [code, setCode] = useState("");
@@ -45,7 +45,7 @@ function VaultPicker() {
         </select>
       )}
       <button type="button" className="link" onClick={() => setOpen(!open)}>
-        {open ? "Close" : "Open a shared vault"}
+        {open ? "Close" : "Share / View a vault"}
       </button>
       {saved && (
         <button
@@ -57,6 +57,16 @@ function VaultPicker() {
         >
           Forget
         </button>
+      )}
+      {open && (
+        <div className="picker-form">
+          <span className="muted">Share:</span>
+          {saved ? (
+            <Copy text={vaultCode(saved)} label={`Copy the code of “${saved.name}”`} />
+          ) : (
+            <span className="why">open a vault first, then copy its code here</span>
+          )}
+        </div>
       )}
       {open && (
         <form
@@ -73,8 +83,9 @@ function VaultPicker() {
             }
           }}
         >
-          <input placeholder="Paste the vault's code" aria-label="The shared vault's code" value={code} onChange={(e) => setCode(e.target.value)} />
-          <button type="submit" className="button plain">Open</button>
+          <span className="muted">View:</span>
+          <input placeholder="Paste a vault's code" aria-label="The code of the vault to view" value={code} onChange={(e) => setCode(e.target.value)} />
+          <button type="submit" className="button plain">View</button>
           {problem && <span className="why">{problem}</span>}
         </form>
       )}
