@@ -177,3 +177,24 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .wallet-option img, .wallet-blank { width: 28px; height: 28px; border-radius: 6px; flex: none; }
 .wallet-blank { background: var(--paper); border: 1px solid var(--line); }
 .wallet-option .why { margin-left: auto; font-weight: 400; }
+
+/* The steps of creating a vault. */
+.creation { margin: 14px 0 16px; }
+.progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.progress > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.6s ease; }
+.steps { list-style: none; margin: 16px 0 0; padding: 0; }
+.step { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding-bottom: 16px; }
+.step:last-child { padding-bottom: 0; }
+.step:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; background: var(--line); transition: background 0.4s ease; }
+.step.done:not(:last-child)::before { background: var(--accent); }
+.step-mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; border: 2px solid var(--line); background: var(--card); color: var(--muted); transition: background 0.4s ease, border-color 0.4s ease, color 0.4s ease; }
+.step.done .step-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.step.next .step-mark { border-color: var(--accent); color: var(--accent); }
+.step.active .step-mark { border-color: var(--accent); color: var(--accent); animation: step-pulse 1.4s ease-out infinite; }
+@keyframes step-pulse { 0% { box-shadow: 0 0 0 0 rgba(20, 96, 63, 0.45); } 100% { box-shadow: 0 0 0 9px rgba(20, 96, 63, 0); } }
+.step-title { font-weight: 600; line-height: 28px; }
+.step.later .step-title { color: var(--muted); }
+.step-tag { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--accent); }
+.step-what { font-size: 13px; color: var(--muted); }
+.step-now { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft); }
+@media (prefers-reduced-motion: reduce) { .progress > span, .step-mark, .step:not(:last-child)::before { transition: none; } .step.active .step-mark { animation: none; } }

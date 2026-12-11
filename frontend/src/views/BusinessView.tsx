@@ -21,7 +21,8 @@ import {
 } from "cashier-off-chain";
 import { useState } from "react";
 
-import { useApp } from "../app";
+import { type Report, useApp } from "../app";
+import { CREATION_STEPS, creationProgress, PHASE_TEXT, type Stage, stepsDone } from "../creation";
 import { networkId } from "../env";
 import { serviceFee } from "../fees";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
@@ -156,6 +157,55 @@ function TermsFields({
   );
 }
 
+/** The steps of creating a vault: which are done, which one is running and what it waits on. */
+function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
+  const { states, fraction } = creationProgress(done, stage);
+  const percentDone = Math.round(fraction * 100);
+  return (
+    <div className="creation">
+      <div
+        className="progress"
+        role="progressbar"
+        aria-label="Creating the vault"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percentDone}
+      >
+        <span style={{ width: `${percentDone}%` }} />
+      </div>
+      <ol className="steps">
+        {CREATION_STEPS.map((step, i) => {
+          const state = states[i];
+          return (
+            <li key={step.title} className={`step ${state}`} aria-current={state === "active" ? "step" : undefined}>
+              <span className="step-mark" aria-hidden="true">
+                {state === "done" ? "✓" : i + 1}
+              </span>
+              <div>
+                <div className="step-title">
+                  {step.title}
+                  {state === "done" && <span className="step-tag">done</span>}
+                  {state === "next" && <span className="step-tag">next</span>}
+                </div>
+                <div className="step-what">{step.what}</div>
+                {state === "active" && stage && (
+                  <div className="step-now" role="status">
+                    <span className="spinner" aria-hidden="true" />
+                    <span>
+                      {stage.note ? `${stage.note}: ` : ""}
+                      {PHASE_TEXT[stage.phase]}…
+                    </span>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function CreateVault({ onDone }: { onDone: () => void }) {
   const { chain, wallets, balances, run, send, openVault } = useApp();
   const business = wallets.business;
@@ -164,6 +214,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const [terms, setTerms] = useState(DEFAULT_TERMS);
   const [notice, setNotice] = useState(MINUTE);
   const [closing, setClosing] = useState(MINUTE);
+  const [stage, setStage] = useState<Stage | null>(null);
   const token = demoToken();
 
   // A new vault counts in the standard units. One whose setup began before
@@ -192,59 +243,81 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         saveSetup(next);
         setSetup(next);
       };
-      if (!progress.keys) {
-        const keys = await launchKeys(chain!, w.wallet, [w.keyHash]);
-        await send("1 of 4: approval key recorded", keys.built, [w], report);
-        keep({ ...progress, keys: keys.record });
-      }
-      if (!progress.terms) {
-        const launched = await launchTerms(chain!, w.wallet, parsed!, notice);
-        await send("2 of 4: terms recorded", launched.built, [w], report);
-        keep({ ...progress, terms: launched.record });
-      }
-      if (!progress.seedUtxo) {
-        const { seed, built } = await vaultSeed(chain!, w.wallet);
-        if (built !== null) await send("The vault's seed set aside", built, [w], report);
-        keep({ ...progress, seedUtxo: seed });
-      }
-      if (!progress.deployment) {
-        const draft: VaultDeployment = {
-          seedUtxo: progress.seedUtxo!,
-          keys: progress.keys!,
-          terms: progress.terms!,
-          stable: { policyId: token.policyId, name: token.name },
-          creatorKeyHash: w.keyHash,
-          closingPeriod: closing,
-          // Cashier's service fee: not the creator's to choose.
-          feeAddress: serviceFee.address,
-          payFeeBps: serviceFee.payFeeBps,
-          placeFee: 0,
-          ...(progress.units ? { units: progress.units } : {}),
+      // A step says where it is, for the steps shown on the page.
+      const begin = (step: number, note?: string): Report => {
+        setStage({ step, phase: "prepare", note });
+        return (text, phase) => {
+          if (phase) setStage({ step, phase, note });
+          report(text, phase);
         };
-        const prepared = await new Vault(chain!, draft).prepare(w.wallet);
-        await send("3 of 4: the vault's rules published", prepared.built, [w], report);
-        keep({ ...progress, deployment: prepared.deployment });
+      };
+      try {
+        if (!progress.keys) {
+          const tell = begin(0);
+          const keys = await launchKeys(chain!, w.wallet, [w.keyHash]);
+          await send("1 of 4: approval key recorded", keys.built, [w], tell);
+          keep({ ...progress, keys: keys.record });
+        }
+        if (!progress.terms) {
+          const tell = begin(1);
+          const launched = await launchTerms(chain!, w.wallet, parsed!, notice);
+          await send("2 of 4: terms recorded", launched.built, [w], tell);
+          keep({ ...progress, terms: launched.record });
+        }
+        if (!progress.seedUtxo) {
+          const tell = begin(2, "Setting aside the ADA the vault is created from");
+          const { seed, built } = await vaultSeed(chain!, w.wallet);
+          if (built !== null) await send("The vault's seed set aside", built, [w], tell);
+          keep({ ...progress, seedUtxo: seed });
+        }
+        if (!progress.deployment) {
+          const tell = begin(2);
+          const draft: VaultDeployment = {
+            seedUtxo: progress.seedUtxo!,
+            keys: progress.keys!,
+            terms: progress.terms!,
+            stable: { policyId: token.policyId, name: token.name },
+            creatorKeyHash: w.keyHash,
+            closingPeriod: closing,
+            // Cashier's service fee: not the creator's to choose.
+            feeAddress: serviceFee.address,
+            payFeeBps: serviceFee.payFeeBps,
+            placeFee: 0,
+            ...(progress.units ? { units: progress.units } : {}),
+          };
+          const prepared = await new Vault(chain!, draft).prepare(w.wallet);
+          await send("3 of 4: the vault's rules published", prepared.built, [w], tell);
+          keep({ ...progress, deployment: prepared.deployment });
+        }
+        const tell = begin(3);
+        const vault = new Vault(chain!, progress.deployment!);
+        // A run that stopped right after the last step has nothing left to send.
+        const exists = await vault.pool().then(
+          () => true,
+          () => false,
+        );
+        if (!exists) await send("4 of 4: vault created", await vault.create(w.wallet), [w], tell);
+        openVault({ name: progress.name, deployment: progress.deployment! });
+        clearSetup();
+        setSetup(null);
+        onDone();
+      } finally {
+        setStage(null);
       }
-      const vault = new Vault(chain!, progress.deployment!);
-      // A run that stopped right after the last step has nothing left to send.
-      const exists = await vault.pool().then(
-        () => true,
-        () => false,
-      );
-      if (!exists) await send("4 of 4: vault created", await vault.create(w.wallet), [w], report);
-      openVault({ name: progress.name, deployment: progress.deployment! });
-      clearSetup();
-      setSetup(null);
-      onDone();
     });
 
+  const steps = <CreationSteps done={stepsDone(setup)} stage={stage} />;
+
   if (setup) {
-    const done = [setup.keys, setup.terms, setup.deployment].filter(Boolean).length;
+    const done = stepsDone(setup);
     return (
       <Card collapsible title={`Finish creating “${setup.name}”`}>
         <p className="muted">
-          {done} of 4 steps are done. The rest can be picked up where it stopped, with the same wallet.
+          {stage
+            ? "Each step is signed in your wallet. Keep this page open until the last one is done."
+            : `${done} of ${CREATION_STEPS.length} steps done. The rest can be picked up where it stopped, with the same wallet.`}
         </p>
+        {steps}
         <div className="row">
           <Action onClick={create} why={why}>
             Continue
@@ -311,10 +384,14 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           Create vault
         </Action>
       </div>
-      <p className="fine">
-        Creating a vault takes four or five transactions, each signed by your wallet. About 60 test ADA stays locked
-        with the vault's published rules.
-      </p>
+      {stage ? (
+        steps
+      ) : (
+        <p className="fine">
+          Creating a vault takes four steps, each signed in your wallet (one of them may ask twice). About 60 test ADA
+          stays locked with the vault's published rules.
+        </p>
+      )}
     </Card>
   );
 }

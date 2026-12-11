@@ -23,6 +23,7 @@ import {
   saveVault,
   selectVault,
 } from "./storage";
+import type { Phase } from "./creation";
 import {
   type Balance,
   balanceOf,
@@ -46,7 +47,8 @@ export type VaultData = {
 
 export type Activity = { at: number; text: string; txHash?: string };
 
-type Report = (step: string) => void;
+/** Says where an action has got to; for a transaction, also what it is waiting on. */
+export type Report = (step: string, phase?: Phase) => void;
 
 type App = {
   chain: Chain | null;
@@ -311,13 +313,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const send = useCallback<App["send"]>(
     async (what, built, signers, report) => {
       if (chain === null) throw new Error("No chain");
-      report?.(`${what}: waiting for a signature`);
+      report?.(`${what}: waiting for a signature`, "sign");
       // One wallet playing two parts signs once.
       const each = signers.filter((s, i) => signers.findIndex((o) => o.address === s.address) === i);
       await built.sign({ signers: each.map((s) => s.wallet) });
-      report?.(`${what}: submitting`);
+      report?.(`${what}: submitting`, "submit");
       await built.submit();
-      report?.(`${what}: waiting for the chain to confirm`);
+      report?.(`${what}: waiting for the chain to confirm`, "confirm");
       await waitForTx(chain.provider, built.txHash, signers[0]?.address);
       setActivity((a) => [{ at: Date.now(), text: what, txHash: built.txHash }, ...a].slice(0, 30));
     },
