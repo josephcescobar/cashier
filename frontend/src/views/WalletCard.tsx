@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
 import { ada, amount, errorText } from "../format";
-import { installedWallets, type Role } from "../wallets";
+import { installedWallets, type Role, WALLET_PARTNERS } from "../wallets";
 import { Action, Card, Ident, Modal } from "./parts";
 
 const TITLES: Record<Role, string> = {
@@ -40,8 +40,26 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
       {found.length === 0 ? (
         <>
           <p>No Cardano wallet was found in this browser.</p>
+          <h3 className="modal-part">Wallet Partners</h3>
+          <p className="muted">
+            New to Cardano? Install a wallet from one of our wallet partners to get started.
+          </p>
+          <ul className="wallet-list">
+            {WALLET_PARTNERS.map((w) => (
+              <li key={w.name}>
+                <a className="wallet-option" href={w.url} target="_blank" rel="noreferrer">
+                  <span className="wallet-initial" aria-hidden="true">{w.name[0]}</span>
+                  <span className="wallet-about">
+                    <span>{w.name}</span>
+                    <small>{w.about}</small>
+                  </span>
+                  <span className="why">Get {w.name} ↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
           <p className="fine">
-            Install a Cardano wallet extension, set it to <strong>{networkName}</strong>, then reload this page.
+            After you install it, create a wallet, set it to <strong>{networkName}</strong>, then reload this page.
           </p>
         </>
       ) : (

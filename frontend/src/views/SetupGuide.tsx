@@ -71,7 +71,9 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
         </p>
         <ol className="howto">
           <li>
-            Install a Cardano wallet extension in your browser, such as Lace or Eternl, and create a new wallet in it.
+            Install a Cardano wallet extension in your browser and create a new wallet in it. We suggest{" "}
+            <a href="https://eternl.io" target="_blank" rel="noreferrer">Eternl</a>, one of our wallet partners. If you
+            have no wallet installed, <strong>Connect my wallet</strong> in step 3 also links to it.
           </li>
           <li>Write down the recovery phrase the wallet gives you and store it somewhere safe.</li>
           <li>

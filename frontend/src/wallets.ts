@@ -32,6 +32,14 @@ type Cip30Entry = { name?: string; icon?: string; enable: () => Promise<unknown>
 const injected = (): Record<string, Cip30Entry> =>
   (window as unknown as { cardano?: Record<string, Cip30Entry> }).cardano ?? {};
 
+/**
+ * Wallets suggested to someone who has none installed. Each links to the
+ * wallet's own site, never to a store listing, which is easier to imitate.
+ */
+export const WALLET_PARTNERS: { name: string; url: string; about: string }[] = [
+  { name: "Eternl", url: "https://eternl.io", about: "A Cardano wallet for your browser" },
+];
+
 export type InstalledWallet = { id: string; name: string; icon: string | null };
 
 /** The Cardano wallets (CIP-30) installed in this browser, by name. */
