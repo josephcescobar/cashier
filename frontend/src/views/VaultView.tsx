@@ -230,7 +230,7 @@ function VaultDetails() {
         )}
       </Card>
 
-      <Card title="On chain">
+      <Card collapsible title="On chain">
         <dl className="pairs">
           <dt>Pool address</dt>
           <dd><Ident value={scripts.wallet.address} keep={14} /></dd>
