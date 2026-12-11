@@ -104,7 +104,7 @@ export function Shell() {
           <span className="brand-mark" aria-hidden="true" />
           <div>
             <h1>Cashier</h1>
-            <p>Points backed by a vault that pays in order</p>
+            <p>Your Dollar backed Cash out solution</p>
           </div>
         </div>
         <div className="top-right">
