@@ -207,7 +207,7 @@ function VaultDetails() {
             effect.
           </li>
           <li>
-            To take back unused funds the business must first announce it is closing, then wait{" "}
+            To take back unused funds the business must first announce it is closing the vault, then wait{" "}
             {duration(deployment.closingPeriod)}.
           </li>
           <li>
