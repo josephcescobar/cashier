@@ -38,7 +38,7 @@ const injected = (): Record<string, Cip30Entry> =>
  */
 export const WALLET_PARTNERS: { name: string; url: string; about: string; logo?: string }[] = [
   // `logo` is the partner's own logo file, served from public/partners/. Without one, its initial is shown.
-  { name: "Eternl", url: "https://eternl.io", about: "A Cardano wallet for your browser" },
+  { name: "Eternl", url: "https://eternl.io", about: "A Cardano wallet for your browser", logo: "/partners/eternl.png" },
 ];
 
 export type InstalledWallet = { id: string; name: string; icon: string | null };
