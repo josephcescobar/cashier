@@ -1,7 +1,6 @@
-import type { ReactNode } from "react";
-
 import { REPO } from "../links";
-import { Card, Copy } from "./parts";
+import { c, Code, Reference } from "./guide";
+import { Card } from "./parts";
 
 // The platform integration guide on the Learn tab: how a business connects its
 // own platform to its vault with the vault's API key.
@@ -106,50 +105,8 @@ const CLI = `cd cashier/off-chain
 # Put CASHIER_API_KEY and DEMETER_API_KEY in a file named .env.local, then:
 npx tsx src/cli.ts info`;
 
-/** A block of code or configuration, with a way to copy it. */
-function Code({ children, label }: { children: string; label?: string }) {
-  return (
-    <div className="code">
-      <div className="code-head">
-        <span>{label}</span>
-        <Copy text={children} />
-      </div>
-      <pre>
-        <code>{children}</code>
-      </pre>
-    </div>
-  );
-}
-
-/** A reference table: a name in code, its type where it has one, and what it means. */
-function Reference({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
-  return (
-    <div className="doc-table">
-      <table>
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j}>{cell}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-const c = (text: string) => <code>{text}</code>;
-
-export function IntegrationGuide() {
+/** `onOpenSetup` opens the guide to setting up and funding a vault, which this one builds on. */
+export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
   return (
     <>
       <Card title="Platform integration guide">
@@ -167,8 +124,11 @@ export function IntegrationGuide() {
         <h3>Before you begin</h3>
         <ul className="plain">
           <li>
-            <strong>A funded vault.</strong> Create one on the Create Vaults tab and fund it under Manage Vault on the
-            My Vaults tab.
+            <strong>A funded vault.</strong> If you do not have one yet, follow the{" "}
+            <button type="button" className="link inline" onClick={onOpenSetup}>
+              vault setup guide
+            </button>{" "}
+            first.
           </li>
           <li>
             <strong>A server that runs Node.js 22 or later.</strong> The SDK runs on your back end. Do not use it, or

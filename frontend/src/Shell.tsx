@@ -5,8 +5,7 @@ import { config, hasChain, isDevnet, networkName } from "./env";
 import { Landing, type Desk } from "./Landing";
 import { REPO } from "./links";
 import { BusinessView } from "./views/BusinessView";
-import { IntegrationGuide } from "./views/IntegrationGuide";
-import { MemberView } from "./views/MemberView";
+import { LearnView } from "./views/LearnView";
 import { Card, TxLink } from "./views/parts";
 import { VaultView } from "./views/VaultView";
 
@@ -107,12 +106,7 @@ export function Shell() {
           <main>
             {tab === "vault" && <VaultView />}
             {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
-            {tab === "member" && (
-              <>
-                <IntegrationGuide />
-                <MemberView />
-              </>
-            )}
+            {tab === "member" && <LearnView />}
           </main>
 
           {activity.length > 0 && (

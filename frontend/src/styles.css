@@ -251,3 +251,11 @@ ol.howto { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .doc-table td { vertical-align: top; font-size: 14px; }
 .doc-table td:first-child { white-space: nowrap; }
 .doc-table td:first-child:not(:has(code)) { white-space: normal; }
+.subtabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.subtab { text-align: left; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; cursor: pointer; font: inherit; color: var(--muted); display: flex; align-items: baseline; gap: 8px; }
+.subtab span { font-weight: 600; color: var(--ink); font-size: 14px; }
+.subtab small { font-size: 12px; }
+.subtab.on { background: var(--accent-soft); border-color: var(--accent); }
+.subtab.on span { color: var(--accent); }
+.subtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.link.inline { font-size: inherit; }
