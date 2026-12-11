@@ -104,7 +104,9 @@ It has three parts:
   another rate or address (both are in `frontend/src/fees.ts`), and the Vault
   page says so when an opened vault has others. Once created, the vault opens
   on My Vaults.
-- **Learn**: a demo rewards site, standing in for a business's own. A member
+- **Learn**: the platform integration guide, which takes a business from its
+  API key to showing its vault, submitting claims and paying them from its own
+  server; and below it a demo rewards site, standing in for a business's own. A member
   redeems points for a claim, sees their place in line, and can cancel.
 
 Each part needs a Cardano wallet installed in the browser as an extension

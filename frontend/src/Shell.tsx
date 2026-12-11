@@ -3,12 +3,12 @@ import { useEffect, useState } from "react";
 import { useApp } from "./app";
 import { config, hasChain, isDevnet, networkName } from "./env";
 import { Landing, type Desk } from "./Landing";
+import { REPO } from "./links";
 import { BusinessView } from "./views/BusinessView";
+import { IntegrationGuide } from "./views/IntegrationGuide";
 import { MemberView } from "./views/MemberView";
 import { Card, TxLink } from "./views/parts";
 import { VaultView } from "./views/VaultView";
-
-const REPO = "https://github.com/josephcescobar/cashier";
 
 type Tab = "vault" | "business" | "member";
 const TABS: [Tab, string, string][] = [
@@ -108,7 +108,12 @@ export function Shell() {
           <main>
             {tab === "vault" && <VaultView />}
             {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
-            {tab === "member" && <MemberView />}
+            {tab === "member" && (
+              <>
+                <IntegrationGuide />
+                <MemberView />
+              </>
+            )}
           </main>
 
           {activity.length > 0 && (
