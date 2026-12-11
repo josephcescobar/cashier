@@ -288,3 +288,5 @@ a.wallet-option { text-decoration: none; box-sizing: border-box; }
 .demo-plus { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .demo-minus { color: var(--muted); font-weight: 600; white-space: nowrap; }
 @media (max-width: 640px) { .demo-activity li { grid-template-columns: 1fr auto; } .demo-activity time { grid-column: 1 / -1; } .demo-body { padding: 14px; } }
+.demo-input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; min-height: 38px; overflow-wrap: anywhere; }
+.demo-button { cursor: default; user-select: none; }

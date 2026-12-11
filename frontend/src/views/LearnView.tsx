@@ -8,7 +8,7 @@ type Section = "setup" | "integration" | "demo";
 const SECTIONS: [Section, string, string][] = [
   ["setup", "1. Vault setup", "Create and fund a vault"],
   ["integration", "2. Platform integration", "Connect your platform with the API key"],
-  ["demo", "Demo rewards site", "See a claim from a member's side"],
+  ["demo", "Demo rewards site", "An example of what members see"],
 ];
 
 /** The Learn tab: the two guides, in the order a business follows them, and the demo rewards site. */
@@ -30,7 +30,7 @@ export function LearnView() {
       </nav>
       {section === "setup" && <SetupGuide onOpenIntegration={() => open("integration")} />}
       {section === "integration" && <IntegrationGuide onOpenSetup={() => open("setup")} />}
-      {section === "demo" && <DemoRewards onOpenSetup={() => open("setup")} />}
+      {section === "demo" && <DemoRewards onOpenIntegration={() => open("integration")} />}
     </>
   );
 }

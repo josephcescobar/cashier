@@ -17,7 +17,7 @@ const TIPS: Partial<Record<Role, string>> = {
 };
 
 /** Choose one of the Cardano wallets installed in this browser, and connect it. */
-export function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
+function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
   const { connectWallet } = useApp();
   const [connecting, setConnecting] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

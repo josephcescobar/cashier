@@ -211,7 +211,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const ready = await getChain();
         if (cancelled) return;
         setChain(ready);
-        for (const role of ["business", "member"] as Role[]) {
+        // Only the business's wallet is used: the demo rewards site is an illustration and connects none.
+        for (const role of ["business"] as Role[]) {
           const wallet = await restore(ready, role).catch(() => null);
           if (wallet && !cancelled) setWallets((w) => ({ ...w, [role]: wallet }));
         }
