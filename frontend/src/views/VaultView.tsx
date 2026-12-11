@@ -203,7 +203,7 @@ function VaultDetails() {
             <li key={line}>{line}</li>
           ))}
           <li>
-            A change to these terms is announced here {duration(deployment.terms.applyDelay)} before it can take
+            A change to these terms is announced here {duration(deployment.terms.applyDelay)} before the change takes
             effect.
           </li>
           <li>
