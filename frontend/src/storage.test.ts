@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { CASHIER_FEE_ADDRESS, paysServiceFee, SERVICE_FEE_BPS, serviceFee } from "./fees";
 import { amount, duration, percent, short, tokenLabel, untilText } from "./format";
-import { parseVaultCode, vaultCode } from "./storage";
+import { createdBy, parseVaultCode, vaultCode } from "./storage";
 
 const record = { seedUtxo: { txHash: "aa".repeat(32), outputIndex: 1 }, authKeyHash: "bb".repeat(28), applyDelay: 60_000 };
 const deployment: VaultDeployment = {
@@ -48,6 +48,15 @@ describe("vault codes", () => {
   it("refuse a vault whose scripts were never published", () => {
     const { refs: _refs, ...unfinished } = deployment;
     expect(() => parseVaultCode(JSON.stringify({ name: "A", deployment: unfinished }))).toThrow("incomplete");
+  });
+});
+
+describe("whose vault", () => {
+  it("is the wallet's that created it, and nobody's while no wallet is connected", () => {
+    const vault = { name: "A", deployment };
+    expect(createdBy(vault, "bb".repeat(28))).toBe(true);
+    expect(createdBy(vault, "ff".repeat(28))).toBe(false);
+    expect(createdBy(vault, null)).toBe(false);
   });
 });
 

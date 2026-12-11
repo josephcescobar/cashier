@@ -40,13 +40,22 @@ const CURRENT = `${SPACE}currentVault`;
 
 const allVaults = (): SavedVault[] => read<SavedVault[]>(VAULTS, []);
 
-/** The vaults in use: every one this browser knows that has not closed. */
-export const savedVaults = (): SavedVault[] => allVaults().filter((v) => !v.closed);
+/**
+ * Whether a vault was created by the wallet with this payment key hash. A
+ * vault belongs to the wallet that created it: lists show only that wallet's
+ * vaults, and none while no wallet is connected (`null`).
+ */
+export const createdBy = (vault: SavedVault, creator: string | null): boolean =>
+  creator !== null && vault.deployment.creatorKeyHash === creator;
 
-/** The vaults that have closed, the latest to close first. */
-export const closedVaults = (): SavedVault[] =>
+/** The vaults in use that this wallet created and this browser knows. */
+export const savedVaults = (creator: string | null): SavedVault[] =>
+  allVaults().filter((v) => !v.closed && createdBy(v, creator));
+
+/** The vaults this wallet created that have closed, the latest to close first. */
+export const closedVaults = (creator: string | null): SavedVault[] =>
   allVaults()
-    .filter((v) => v.closed)
+    .filter((v) => v.closed && createdBy(v, creator))
     .sort((a, b) => b.closed!.at - a.closed!.at);
 
 const sameVault = (a: VaultDeployment, b: VaultDeployment) =>
@@ -58,9 +67,9 @@ export function saveVault(vault: SavedVault): void {
   write(CURRENT, vault.deployment.seedUtxo);
 }
 
-/** Whether this browser still has the vault in its list. */
+/** Whether this browser still has the vault, not closed, in its list. */
 export const knowsVault = (deployment: VaultDeployment): boolean =>
-  savedVaults().some((v) => sameVault(v.deployment, deployment));
+  allVaults().some((v) => !v.closed && sameVault(v.deployment, deployment));
 
 export function forgetVault(deployment: VaultDeployment): void {
   write(VAULTS, allVaults().filter((v) => !sameVault(v.deployment, deployment)));
@@ -86,8 +95,9 @@ export function retireOldVaults(): void {
   write(RETIRED, [...done, ...due]);
 }
 
-export function currentVault(): SavedVault | null {
-  const vaults = savedVaults();
+/** The vault to open for this wallet: the one last opened, or its newest. */
+export function currentVault(creator: string | null): SavedVault | null {
+  const vaults = savedVaults(creator);
   const seed = read<VaultDeployment["seedUtxo"] | null>(CURRENT, null);
   const found = seed && vaults.find((v) => sameVault(v.deployment, { seedUtxo: seed } as VaultDeployment));
   return found || vaults[vaults.length - 1] || null;

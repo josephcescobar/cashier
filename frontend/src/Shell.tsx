@@ -21,13 +21,16 @@ const TABS: [Tab, string, string][] = [
 
 /** Choose among the vaults this browser knows, share the open one, or view one from its code. */
 function VaultPicker() {
-  const { saved, openVault, closeVault } = useApp();
+  const { saved, openVault, closeVault, wallets } = useApp();
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const vaults = savedVaults();
   const idOf = (v: { deployment: { seedUtxo: { txHash: string; outputIndex: number } } }) =>
     `${v.deployment.seedUtxo.txHash}#${v.deployment.seedUtxo.outputIndex}`;
+  // The business wallet's own vaults, and a vault shared with it while it is open.
+  const mine = savedVaults(wallets.business?.keyHash ?? null);
+  const shared = saved && !mine.some((v) => idOf(v) === idOf(saved)) ? saved : null;
+  const vaults = shared ? [...mine, shared] : mine;
 
   return (
     <div className="picker">
@@ -41,7 +44,7 @@ function VaultPicker() {
           }}
         >
           {vaults.map((v) => (
-            <option key={idOf(v)} value={idOf(v)}>{v.name}</option>
+            <option key={idOf(v)} value={idOf(v)}>{v === shared ? `${v.name} (shared)` : v.name}</option>
           ))}
         </select>
       )}

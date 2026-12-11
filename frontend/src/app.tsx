@@ -28,6 +28,7 @@ import { autoSendFloor } from "./fees";
 import { errorText } from "./format";
 import {
   closeSavedVault,
+  createdBy,
   currentVault,
   forgetVault,
   knowsVault,
@@ -131,10 +132,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [chainError, setChainError] = useState<string | null>(null);
   const [wallets, setWallets] = useState<Partial<Record<Role, Connected>>>({});
   const [balances, setBalances] = useState<Partial<Record<Role, Balance>>>({});
+  // The vault open on the page. Until the wallets this browser used last are
+  // restored, none is: which vaults are listed depends on the business wallet.
   const [saved, setSaved] = useState<SavedVault | null>(() => {
     retireOldVaults();
-    return currentVault();
+    return null;
   });
+  const [walletsReady, setWalletsReady] = useState(false);
   // What was last read from the chain, and for which vault: a reading is
   // shown only for the vault it was taken from.
   const [reading, setReading] = useState<{ of: Vault; data: VaultData | null; error: string | null } | null>(null);
@@ -172,6 +176,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const wallet = await restore(ready, role).catch(() => null);
           if (wallet && !cancelled) setWallets((w) => ({ ...w, [role]: wallet }));
         }
+        if (!cancelled) setWalletsReady(true);
       } catch (e) {
         if (!cancelled) setChainError(errorText(e));
       }
@@ -180,6 +185,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // A vault belongs to the business wallet that created it. When that wallet
+  // changes (or is first known), the page opens its vault, or none.
+  const creator = wallets.business?.keyHash ?? null;
+  const creatorRef = useRef(creator);
+  creatorRef.current = creator;
+  useEffect(() => {
+    if (!walletsReady) return;
+    setSaved((open) => (open !== null && createdBy(open, creator) ? open : currentVault(creator)));
+  }, [walletsReady, creator]);
 
   const vault = useMemo(
     () => (chain && saved ? new Vault(chain, saved.deployment) : null),
@@ -269,7 +284,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       claims: Number(pool.state.nextTicket),
       poolAddress: vault.scripts.wallet.address,
     });
-    setSaved(currentVault());
+    setSaved(currentVault(creatorRef.current));
   }, [saved, vault, data, now]);
 
   // Coming back to the page reads again at once, instead of waiting for the timer.
@@ -292,7 +307,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const follow = (e: StorageEvent) => {
       if (e.key !== null && !e.key.endsWith(".vaults")) return;
       // Keep the vault this tab has open for as long as it is still known.
-      setSaved((mine) => (mine !== null && knowsVault(mine.deployment) ? mine : currentVault()));
+      setSaved((mine) => (mine !== null && knowsVault(mine.deployment) ? mine : currentVault(creatorRef.current)));
     };
     window.addEventListener("storage", follow);
     return () => window.removeEventListener("storage", follow);
@@ -328,7 +343,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const closeVault = useCallback(
     (forget: boolean) => {
       if (forget && saved) forgetVault(saved.deployment);
-      setSaved(forget ? currentVault() : null);
+      setSaved(forget ? currentVault(creatorRef.current) : null);
     },
     [saved],
   );

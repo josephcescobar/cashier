@@ -32,12 +32,15 @@ export function VaultView() {
  */
 function VaultHistory() {
   // The list is read from the browser on every render; the app's clock keeps this current.
-  useApp();
+  const { wallets } = useApp();
   const [, bump] = useState(0);
-  const closed = closedVaults();
+  const creator = wallets.business?.keyHash ?? null;
+  const closed = closedVaults(creator);
   return (
     <Card collapsible title="Vault History" aside={closed.length > 0 ? <span className="chip">{closed.length}</span> : undefined}>
-      {closed.length === 0 ? (
+      {creator === null ? (
+        <p className="muted">Connect the wallet that created your vaults, on the <strong>Create Vaults</strong> tab, to see their history.</p>
+      ) : closed.length === 0 ? (
         <p className="muted">No closed vaults yet. A vault moves here once it has closed and nothing is left in it.</p>
       ) : (
         <table>
@@ -85,10 +88,21 @@ function VaultHistory() {
 
 /** What anyone can see about a vault: its money, its terms and its line. */
 function VaultDetails() {
-  const { saved, vault, data, dataError, now } = useApp();
+  const { saved, vault, data, dataError, now, wallets } = useApp();
   // The queue, the terms and the on-chain data are one section, out of the way until asked for.
   const [more, setMore] = useState(false);
   if (!saved || !vault) {
+    if (!wallets.business) {
+      return (
+        <Card title="No wallet connected">
+          <p className="muted">
+            Your vaults are the ones your wallet created. Connect it on the <strong>Create Vaults</strong> tab to see
+            them, or view a vault that was shared with you: choose <strong>Share / View a vault</strong> at the top and
+            paste its code.
+          </p>
+        </Card>
+      );
+    }
     return (
       <Card title="No vault open">
         <p className="muted">
