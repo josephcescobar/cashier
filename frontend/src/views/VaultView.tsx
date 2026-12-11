@@ -155,7 +155,7 @@ function VaultDetails() {
         )}
         <div className="card-foot">
           <p className="fine">
-            Share this vault with its code: it holds only public chain data.{" "}
+            Share this vault{" "}
             <Copy text={vaultCode(saved)} label="Copy vault code" />
           </p>
           <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>
