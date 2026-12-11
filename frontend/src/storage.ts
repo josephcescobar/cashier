@@ -97,7 +97,7 @@ export function closeSavedVault(deployment: VaultDeployment, closed: ClosedRecor
 
 // The first demo vault on preprod was offered by this page and saved by the
 // browsers that opened it. The page no longer offers it. Once per browser it
-// is taken out of the list; it can still be opened with its code.
+// is taken out of the list.
 const RETIRED = `${SPACE}retired`;
 const RETIRED_SEEDS = ["e15409c9175a6fc5de769e794445874482e6a483d30df720b1640cabcd57dd75#0"];
 

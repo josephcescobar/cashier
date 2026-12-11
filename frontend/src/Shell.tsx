@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "./app";
 import { config, hasChain, isDevnet, networkName } from "./env";
-import { errorText } from "./format";
-import { parseVaultCode, savedVaults, vaultCode } from "./storage";
+import { savedVaults } from "./storage";
 import { Landing, type Desk } from "./Landing";
 import { BusinessView } from "./views/BusinessView";
 import { MemberView } from "./views/MemberView";
-import { Card, Copy, TxLink } from "./views/parts";
+import { Card, TxLink } from "./views/parts";
 import { VaultView } from "./views/VaultView";
 
 const REPO = "https://github.com/josephcescobar/cashier";
@@ -19,18 +18,12 @@ const TABS: [Tab, string, string][] = [
   ["member", "Learn", "all information about our services"],
 ];
 
-/** Choose among the vaults this browser knows, share the open one, or view one from its code. */
+/** Choose among the connected wallet's vaults, or take the open one out of this browser's list. */
 function VaultPicker() {
   const { saved, openVault, closeVault, wallets } = useApp();
-  const [code, setCode] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
   const idOf = (v: { deployment: { seedUtxo: { txHash: string; outputIndex: number } } }) =>
     `${v.deployment.seedUtxo.txHash}#${v.deployment.seedUtxo.outputIndex}`;
-  // The business wallet's own vaults, and a vault shared with it while it is open.
-  const mine = savedVaults(wallets.business?.keyHash ?? null);
-  const shared = saved && !mine.some((v) => idOf(v) === idOf(saved)) ? saved : null;
-  const vaults = shared ? [...mine, shared] : mine;
+  const vaults = savedVaults(wallets.business?.keyHash ?? null);
 
   return (
     <div className="picker">
@@ -44,13 +37,10 @@ function VaultPicker() {
           }}
         >
           {vaults.map((v) => (
-            <option key={idOf(v)} value={idOf(v)}>{v === shared ? `${v.name} (shared)` : v.name}</option>
+            <option key={idOf(v)} value={idOf(v)}>{v.name}</option>
           ))}
         </select>
       )}
-      <button type="button" className="link" onClick={() => setOpen(!open)}>
-        {open ? "Close" : "Share / View a vault"}
-      </button>
       {saved && (
         <button
           type="button"
@@ -61,37 +51,6 @@ function VaultPicker() {
         >
           Forget
         </button>
-      )}
-      {open && (
-        <div className="picker-form">
-          <span className="muted">Share:</span>
-          {saved ? (
-            <Copy text={vaultCode(saved)} label={`Copy the code of “${saved.name}”`} />
-          ) : (
-            <span className="why">open a vault first, then copy its code here</span>
-          )}
-        </div>
-      )}
-      {open && (
-        <form
-          className="picker-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            try {
-              openVault(parseVaultCode(code));
-              setCode("");
-              setProblem(null);
-              setOpen(false);
-            } catch (err) {
-              setProblem(errorText(err));
-            }
-          }}
-        >
-          <span className="muted">View:</span>
-          <input placeholder="Paste a vault's code" aria-label="The code of the vault to view" value={code} onChange={(e) => setCode(e.target.value)} />
-          <button type="submit" className="button plain">View</button>
-          {problem && <span className="why">{problem}</span>}
-        </form>
       )}
     </div>
   );

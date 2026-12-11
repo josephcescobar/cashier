@@ -282,11 +282,9 @@ Its life so far, on chain:
 | Protocol fee sent | [`33ea75d2…`](https://preprod.cardanoscan.io/transaction/33ea75d2c673b10649bbb2aa309fef078c2be8cd0a85b25f61f7284ae942008a) |
 | Claim #1 placed: 500 points for 50 tUSD, left waiting in line | [`f88e7184…`](https://preprod.cardanoscan.io/transaction/f88e71842d4dee260fbe2543b5cf0a4c7841d9059e61f7fa20c3c25b29d01a12) |
 
-To look at it, open the interface on preprod (your own, or the
-[hosted copy](https://cashier-zeta-six.vercel.app)), choose **Share / View
-a vault** at the top, and paste the contents of
-[`frontend/src/demo-vault.preprod.json`](frontend/src/demo-vault.preprod.json):
-its deployment, which is all public chain data.
+Each link opens the transaction on a preprod explorer. The vault's deployment,
+which is all public chain data, is in
+[`frontend/src/demo-vault.preprod.json`](frontend/src/demo-vault.preprod.json).
 For a vault of your own, `just -f off-chain/Justfile cashier addresses` prints
 the same list.
 

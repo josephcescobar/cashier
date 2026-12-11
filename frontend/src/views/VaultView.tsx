@@ -145,8 +145,7 @@ function VaultDetails() {
         <Card title="No wallet connected">
           <p className="muted">
             Your vaults are the ones your wallet created. Connect it under <strong>My Wallet</strong> above to see and
-            manage them, or view a vault that was shared with you: choose <strong>Share / View a vault</strong> at the
-            top and paste its code.
+            manage them.
           </p>
         </Card>
       );
@@ -154,7 +153,7 @@ function VaultDetails() {
     return (
       <Card title="No vault open">
         <p className="muted">
-          Create a vault on the <strong>Create Vaults</strong> tab, or view one that was shared with you: choose <strong>Share / View a vault</strong> at the top and paste its code.
+          This wallet has no vault yet. Create one on the <strong>Create Vaults</strong> tab.
         </p>
       </Card>
     );

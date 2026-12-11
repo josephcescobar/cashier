@@ -40,8 +40,6 @@ main { display: flex; flex-direction: column; gap: 16px; }
 
 .picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; font-size: 13px; }
 .picker select { max-width: 220px; }
-.picker-form { display: flex; gap: 8px; align-items: center; width: 100%; justify-content: flex-end; }
-.picker-form input { width: 260px; }
 
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tab { text-align: left; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; cursor: pointer; font: inherit; color: var(--muted); display: flex; flex-direction: column; }
