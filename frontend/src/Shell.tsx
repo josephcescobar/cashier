@@ -128,7 +128,17 @@ export function Shell() {
       <footer className="foot">
         <p>
           A prototype for test networks. It has not been audited: do not use it with anything of value.{" "}
-          <a href={`${REPO}/blob/master/spec/cashier.md`} target="_blank" rel="noreferrer">How it works</a>
+          <button
+            type="button"
+            className="link inline"
+            onClick={() => {
+              // The guides are on the Learn tab of the Cash Out Desk.
+              setTab("member");
+              setDesk("cash-out");
+            }}
+          >
+            How it works
+          </button>
           {" · "}
           <a href={`${REPO}/blob/master/docs/terms-of-service.md`} target="_blank" rel="noreferrer">Terms</a>
           {" · "}
