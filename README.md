@@ -83,7 +83,7 @@ It has three parts:
 - **My Vaults**: the vaults the connected wallet created, found on chain
   wherever that wallet connects, and everything to run them. The vault's card
   shows what anyone can see: the balance, what is available and the largest
-  claim right now. **More Vault Details** opens the rest. For the wallet that
+  claim right now. **Manage Vault** opens the rest. For the wallet that
   runs the vault that is its settings: **Vault Funding**, **Claims Queue**,
   **Vault Terms**, **Vault Controls** and **Keys** (fund it, pay the line,
   announce new terms, pause, send fees, create or rotate the API key, close and
