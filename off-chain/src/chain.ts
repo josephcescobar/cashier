@@ -1,5 +1,5 @@
 import {
-  type BlockfrostProvider,
+  BlockfrostProvider,
   customNetwork,
   MeshWallet,
   type NetworkInput,
@@ -115,6 +115,22 @@ type HttpClient = {
   };
   request(config: unknown): Promise<unknown>;
 };
+
+/**
+ * Where Demeter (https://demeter.run) serves a network: its Blockfrost-compatible
+ * API, with the key of a Blockfrost port on that network in the hostname.
+ */
+export const demeterUrl = (apiKey: string, network = "preprod"): string =>
+  `https://${apiKey.trim()}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
+
+/**
+ * A connection to Cardano through Demeter, patient with its rate limits. The
+ * key is that of a Blockfrost port on `network` in a Demeter project.
+ */
+export function demeterProvider(apiKey: string, network: "preprod" | "preview" | "mainnet" = "preprod"): BlockfrostProvider {
+  if (!/^[A-Za-z0-9_-]+$/.test(apiKey.trim())) throw new Error("That is not a Demeter API key");
+  return patient(new BlockfrostProvider(demeterUrl(apiKey, network)));
+}
 
 /**
  * Make a provider patient. A public provider limits how fast it may be asked

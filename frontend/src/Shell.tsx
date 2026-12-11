@@ -66,8 +66,7 @@ export function Shell() {
           <p>
             This interface needs a way to read {config.network} and submit transactions. Copy{" "}
             <code>frontend/.env.example</code> to <code>frontend/.env.local</code>, set{" "}
-            <code>DEMETER_API_KEY</code> (a {config.network} key from demeter.run) or{" "}
-            <code>BLOCKFROST_PROJECT_ID</code>, and start the interface again.
+            <code>DEMETER_API_KEY</code> (a {config.network} key from demeter.run), and start the interface again.
           </p>
           <p className="fine">The key stays on this machine: the page reaches the provider through the local server.</p>
         </Card>

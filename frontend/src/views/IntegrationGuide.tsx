@@ -11,8 +11,8 @@ import { Card, Copy } from "./parts";
 // the fields of `vaultInfo` or an error's wording change, change them here too.
 // The Aiken version in the install commands is the compiler in on-chain/aiken.toml.
 
-const ENV = `CASHIER_API_KEY=xprv1...            # your vault's API key
-BLOCKFROST_PROJECT_ID=preprod...    # your Blockfrost project ID for preprod`;
+const ENV = `CASHIER_API_KEY=xprv1...     # your vault's API key
+DEMETER_API_KEY=dmtr_...     # the API key of your Demeter port for preprod`;
 
 const INSTALL_BUILD = `git clone ${REPO}.git
 cd cashier/on-chain
@@ -25,18 +25,12 @@ npm run build`;
 const INSTALL_ADD = `npm install /path/to/cashier/off-chain`;
 
 const INIT = `// cashier.ts
-import {
-  BlockfrostProvider,
-  openApiKey,
-  patient,
-  paymentKeyHash,
-  vaultOfApiKey,
-} from "cashier-off-chain";
+import { demeterProvider, openApiKey, paymentKeyHash, vaultOfApiKey } from "cashier-off-chain";
 
 const apiKey = process.env.CASHIER_API_KEY!;
 
-// The connection to Cardano. \`patient\` retries requests the provider rate-limits.
-export const provider = patient(new BlockfrostProvider(process.env.BLOCKFROST_PROJECT_ID!));
+// The connection to Cardano, through Demeter. It retries requests that are rate-limited.
+export const provider = demeterProvider(process.env.DEMETER_API_KEY!, "preprod");
 const chain = { provider, network: "preprod" as const };
 
 // The API key identifies its own vault. No other configuration is required.
@@ -109,7 +103,7 @@ export async function payNextClaim() {
 }`;
 
 const CLI = `cd cashier/off-chain
-# Put CASHIER_API_KEY and BLOCKFROST_PROJECT_ID in a file named .env.local, then:
+# Put CASHIER_API_KEY and DEMETER_API_KEY in a file named .env.local, then:
 npx tsx src/cli.ts info`;
 
 /** A block of code or configuration, with a way to copy it. */
@@ -181,9 +175,10 @@ export function IntegrationGuide() {
             your API key, in code that runs in your members' browsers.
           </li>
           <li>
-            <strong>A Blockfrost account.</strong> Blockfrost is the service your server uses to read from and write to
-            Cardano. Create a project for the <strong>preprod</strong> network at{" "}
-            <a href="https://blockfrost.io" target="_blank" rel="noreferrer">blockfrost.io</a> and copy its project ID.
+            <strong>A Demeter account.</strong> Demeter is the service your server uses to read from and write to
+            Cardano. Sign in at <a href="https://demeter.run" target="_blank" rel="noreferrer">demeter.run</a>, create
+            a project, add a <strong>Blockfrost</strong> port on the <strong>Cardano preprod</strong> network, and
+            copy the port's API key.
           </li>
           <li>
             <strong>Test ADA.</strong> Request it from the{" "}
@@ -264,7 +259,7 @@ export function IntegrationGuide() {
           head={["Variable", "Required", "Description"]}
           rows={[
             [c("CASHIER_API_KEY"), "Yes", "The API key from step 1. Treat it like a password."],
-            [c("BLOCKFROST_PROJECT_ID"), "Yes", "Your Blockfrost project ID for the preprod network."],
+            [c("DEMETER_API_KEY"), "Yes", "The API key of your Demeter Blockfrost port on the Cardano preprod network."],
           ]}
         />
       </Card>

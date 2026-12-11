@@ -12,4 +12,3 @@ export * from "./cashier.js";
 export * from "./chain.js";
 export * from "./registry.js";
 export * from "./info.js";
-export { BlockfrostProvider } from "@meshsdk/core";

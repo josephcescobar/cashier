@@ -89,7 +89,7 @@ export function loadEnv(
   } else if (blockfrostId) {
     provider = { kind: "blockfrost", projectId: blockfrostId };
   } else {
-    missing.push("DEMETER_API_KEY or BLOCKFROST_PROJECT_ID (or start a local devnet: INDEXER_URL)");
+    missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
   }
 
   if (options.needsWallet !== false && !mnemonicRaw.trim() && !apiKey) {

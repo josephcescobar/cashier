@@ -74,8 +74,8 @@ just frontend                                  # http://localhost:5173
 ```
 
 The interface runs against **preprod** with your own provider key: a
-[Demeter](https://demeter.run) API key or a
-[Blockfrost](https://blockfrost.io) project id, set in `frontend/.env.local`. The key
+[Demeter](https://demeter.run) API key (that of a Blockfrost port on Cardano
+preprod in a Demeter project), set in `frontend/.env.local`. The key
 is used by the local server only and is never sent to the page.
 
 It has three parts:
@@ -138,8 +138,8 @@ that for Vercel, with `frontend/` as the project's root directory:
   compiles the contracts, builds the off-chain library, then the interface.
 - [`frontend/api/chain.js`](frontend/api/chain.js) is a small function that
   stands where the local server's `/chain` path does. It forwards the page's
-  requests to the provider with the key the host keeps (`DEMETER_API_KEY` or
-  `BLOCKFROST_PROJECT_ID`, set in the host's environment), so the key is never
+  requests to the provider with the key the host keeps (`DEMETER_API_KEY`, set
+  in the host's environment), so the key is never
   sent to the page. It forwards to test networks only, and lets the page send
   nothing but transactions.
 
@@ -276,10 +276,13 @@ CARDANO_NETWORK=preprod
 ```
 
 On a public network the terminal commands need a provider key of their own,
-set in `off-chain/.env.local`: either `DEMETER_API_KEY`
-([Demeter](https://demeter.run)) or `BLOCKFROST_PROJECT_ID`
-([Blockfrost](https://blockfrost.io)). When a local devnet is running it is used
+set in `off-chain/.env.local`: `DEMETER_API_KEY`
+([Demeter](https://demeter.run)). When a local devnet is running it is used
 instead and no key is needed.
+
+Blockfrost's own service is closing (preprod on 30 December 2026), so this
+project uses Demeter, which serves the same API. A `BLOCKFROST_PROJECT_ID` is
+still read when no Demeter key is set, for as long as that service answers.
 
 ## Deployed on preprod
 
