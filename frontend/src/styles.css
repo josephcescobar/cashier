@@ -211,6 +211,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .switch[aria-checked="true"] .switch-track { background: var(--accent); }
 .switch[aria-checked="true"] .switch-track::after { transform: translateX(18px); }
 .switch[aria-checked="false"] > span:first-child, .switch[aria-checked="true"] > span:last-child { color: var(--ink); }
+.switch:disabled { cursor: not-allowed; opacity: 0.55; }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 .key-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .key-form input { flex: 1 1 240px; }

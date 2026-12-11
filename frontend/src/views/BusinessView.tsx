@@ -28,7 +28,7 @@ import { networkId } from "../env";
 import { serviceFee } from "../fees";
 import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
 import { apiKeyAddress, clearSetup, loadSetup, saveApiKeyAddress, saveSetup, type Setup } from "../storage";
-import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Tip, whole } from "./parts";
+import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Switch, Tip, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const MINUTE = 60_000;
@@ -509,11 +509,7 @@ function ClaimFills({ hasApiKey }: { hasApiKey: boolean }) {
           </form>
         )}
       </div>
-      <button type="button" className="switch" role="switch" aria-checked={on} aria-label="Claim Auto fill" onClick={flip}>
-        <span>Manual</span>
-        <span className="switch-track" aria-hidden="true" />
-        <span>Auto</span>
-      </button>
+      <Switch checked={on} off="Manual" on="Auto" label="Claim Auto fill" onClick={flip} />
     </div>
   );
 }
@@ -711,13 +707,15 @@ function ManageVault() {
             </div>
             <p className="fine">Pausing takes effect at once. Claims already in line are still paid.</p>
           </div>
-          <Action
-            kind="plain"
-            onClick={() => one(state.paused ? "Resume new claims" : "Pause new claims", state.paused ? "New claims resumed" : "New claims paused", () => vault.setPaused(business!.wallet, key, !state.paused))}
+          <Switch
+            checked={!state.paused}
+            off="Paused"
+            on="Active"
+            label="Take new claims"
+            waits
             why={notCreator}
-          >
-            {state.paused ? "Resume" : "Pause"}
-          </Action>
+            onClick={() => one(state.paused ? "Resume new claims" : "Pause new claims", state.paused ? "New claims resumed" : "New claims paused", () => vault.setPaused(business!.wallet, key, !state.paused))}
+          />
         </div>
         <ClaimFills hasApiKey={apiKeys.length > 0} />
         <div className="control">

@@ -233,6 +233,50 @@ export function Action({
   );
 }
 
+/**
+ * A two-way switch with a word on each side: `off` on the left, `on` on the
+ * right. With `why` it cannot be flipped and says what is missing; with
+ * `waits` it also holds still while another action is running.
+ */
+export function Switch({
+  checked,
+  onClick,
+  off,
+  on,
+  label,
+  why,
+  waits,
+}: {
+  checked: boolean;
+  onClick: () => void;
+  off: string;
+  on: string;
+  /** What the switch turns on, for screen readers. */
+  label: string;
+  why?: string | null;
+  waits?: boolean;
+}) {
+  const { busy } = useApp();
+  return (
+    <span className="action">
+      <button
+        type="button"
+        className="switch"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={Boolean(why) || (waits === true && busy !== null)}
+        onClick={onClick}
+      >
+        <span>{off}</span>
+        <span className="switch-track" aria-hidden="true" />
+        <span>{on}</span>
+      </button>
+      {why && <span className="why">{why}</span>}
+    </span>
+  );
+}
+
 export function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
   return (
     <div className="stat">
