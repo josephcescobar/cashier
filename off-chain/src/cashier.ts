@@ -56,6 +56,7 @@ import {
 } from "@contracts-library/meshjs";
 
 import { bundledBlueprint, findValidator } from "./blueprint.js";
+import { vaultRecordPart } from "./registry.js";
 
 // Cashier, off-chain: builds the transactions of a vault. See ../spec/cashier.md.
 //
@@ -974,9 +975,11 @@ export class Vault {
   /**
    * Build the transaction that creates the vault: it spends the seed, mints the
    * wallet NFT and locks it in the pool with Cashier's rules and their initial
-   * state. `vault_admin` approves it, which it can do only here.
+   * state. `vault_admin` approves it, which it can do only here. With `name`,
+   * it also records the vault on chain under its creator (see registry.ts),
+   * so the creator's wallet finds it wherever it connects.
    */
-  async create(payer: TxWallet): Promise<BuiltTx> {
+  async create(payer: TxWallet, name?: string): Promise<BuiltTx> {
     const { admin, cashier, wallet } = this.scripts;
     const initial: VaultState = {
       nextTicket: 0n,
@@ -1004,6 +1007,7 @@ export class Vault {
         value: { lovelace: POOL_LOVELACE, [wallet.unit]: 1n },
         datum: { type: "inline", data: this.walletDatum(initial) },
       }),
+      ...(name === undefined ? [] : [vaultRecordPart({ name, deployment: this.deployment })]),
     ];
     return this.builder.build(parts, { payer });
   }

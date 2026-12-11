@@ -252,6 +252,15 @@ one such transaction per block. Off-chain code retries when two collide.
    datum lists `cashier` with the initial state, and `cashier` is published in
    this transaction, as the Smart Wallet requires.
 
+Step 3 also carries a **vault record**: transaction metadata under label
+`61211` with the vault's name, its creator's payment key hash and its
+deployment (`{ v: 1, creator, vault }`, the vault as base64 JSON in 64-byte
+pieces). No validator reads it. It lets an interface list the vaults a wallet
+created wherever that wallet connects. A record is believed only when an input
+of its transaction belongs to the named creator, so only the creator can put a
+vault in its own list. A vault created before records existed is recorded later
+by a transaction that carries only the record, paid for by the creator.
+
 ### Top up
 
 | | |

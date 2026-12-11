@@ -1,10 +1,10 @@
-import { claimLimit, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
+import { claimLimit, recordVault, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
 import { useState } from "react";
 
 import { useApp } from "../app";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { serviceFee } from "../fees";
-import { closedVaults, forgetVault, vaultCode } from "../storage";
+import { closedVaults, createdBy, forgetVault, vaultCode } from "../storage";
 import { Card, Copy, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
 
 export function termsLines(terms: Terms, token: string, units: Units): string[] {
@@ -18,8 +18,15 @@ export function termsLines(terms: Terms, token: string, units: Units): string[] 
 
 /** The vault in use, and below it the vaults that have closed. */
 export function VaultView() {
+  const { lookupError, findMyVaults } = useApp();
   return (
     <>
+      {lookupError && (
+        <div className="banner error" role="alert">
+          <span>Your vaults could not be looked up on chain: {lookupError}</span>
+          <button type="button" className="link" onClick={() => void findMyVaults()}>Try again</button>
+        </div>
+      )}
       <VaultDetails />
       <VaultHistory />
     </>
@@ -83,6 +90,36 @@ function VaultHistory() {
         </table>
       )}
     </Card>
+  );
+}
+
+/**
+ * For a vault of the connected wallet's created before vaults were recorded on
+ * chain: one signature records it, so it is listed wherever the wallet connects.
+ */
+function RecordOnChain() {
+  const { saved, chain, wallets, recorded, run, send, noteRecorded } = useApp();
+  const business = wallets.business;
+  if (!saved || !chain || !business || recorded === null || !createdBy(saved, business.keyHash)) return null;
+  const { txHash, outputIndex } = saved.deployment.seedUtxo;
+  if (recorded.has(`${txHash}#${outputIndex}`)) return null;
+  return (
+    <p className="fine">
+      This vault is not recorded on chain yet, so it is listed only in this browser.{" "}
+      <button
+        type="button"
+        className="link"
+        onClick={() =>
+          void run("Record the vault on chain", async (report) => {
+            await send(`“${saved.name}” recorded on chain`, await recordVault(chain, business.wallet, saved), [business], report);
+            noteRecorded(saved.deployment);
+          })
+        }
+      >
+        Record on chain
+      </button>{" "}
+      so it is listed wherever your wallet connects.
+    </p>
   );
 }
 
@@ -176,6 +213,7 @@ function VaultDetails() {
             {more ? "Fewer Vault Details" : "More Vault Details"}
           </button>
         </div>
+        <RecordOnChain />
       </Card>
 
       {more && (

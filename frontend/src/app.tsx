@@ -1,5 +1,6 @@
 import type { BuiltTx } from "@meshsdk/core";
 import {
+  findVaults,
   openApiKey,
   payFee,
   paymentKeyHash,
@@ -31,7 +32,9 @@ import {
   createdBy,
   currentVault,
   forgetVault,
+  hasVault,
   knowsVault,
+  rememberVaults,
   retireOldVaults,
   type SavedVault,
   saveVault,
@@ -100,6 +103,17 @@ type App = {
   /** Sign with each wallet in turn, submit, and wait until the chain shows it. */
   send: (what: string, built: BuiltTx, signers: Connected[], report?: Report) => Promise<void>;
   activity: Activity[];
+  /**
+   * The vaults the business wallet has recorded on chain, by seed
+   * (`txHash#index`), or null until they have been looked up.
+   */
+  recorded: Set<string> | null;
+  /** Why the business wallet's vaults could not be looked up on chain, if they could not. */
+  lookupError: string | null;
+  /** Look the business wallet's vaults up on chain again. */
+  findMyVaults: () => Promise<void>;
+  /** Count a vault as recorded on chain, for one just created or recorded, ahead of the indexer. */
+  noteRecorded: (deployment: SavedVault["deployment"]) => void;
   /** Auto fill for the open vault, or null while claims are filled by hand. */
   autoFill: AutoFill | null;
   /** Turn auto fill on for the open vault. Rejects, with the reason, if the key is not one of its approval keys. */
@@ -126,6 +140,30 @@ const WAKE_MS = 3_000;
 const SETTLE_MS = 8_000;
 /** How many tries in a row Auto fill makes at the head of the queue before it stops. */
 const AUTO_TRIES = 3;
+
+/**
+ * A vault found on chain, as this browser keeps it: one that has closed with
+ * nothing left in it goes straight to the history. One that cannot be read is
+ * kept as it is, to be read again when it is opened.
+ */
+async function withHistory(vault: Vault, found: SavedVault): Promise<SavedVault> {
+  try {
+    const pool = await vault.pool();
+    const { state } = pool;
+    if (vaultStatus(pool, found.deployment.closingPeriod, Date.now()) !== "closed") return found;
+    if (pool.balance > 0n || state.feesOwed > 0n || state.waitingTotal > 0n) return found;
+    return {
+      ...found,
+      closed: {
+        at: Number(state.closingSince) + found.deployment.closingPeriod,
+        claims: Number(state.nextTicket),
+        poolAddress: vault.scripts.wallet.address,
+      },
+    };
+  } catch {
+    return found;
+  }
+}
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [chain, setChain] = useState<Chain | null>(null);
@@ -195,6 +233,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!walletsReady) return;
     setSaved((open) => (open !== null && createdBy(open, creator) ? open : currentVault(creator)));
   }, [walletsReady, creator]);
+
+  // The business wallet's vaults are recorded on chain: look them up whenever
+  // it connects, add any this browser lacks (a closed one straight to the
+  // history), and open one if none is open.
+  const [recorded, setRecorded] = useState<Set<string> | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const findMyVaults = useCallback(async () => {
+    const who = creatorRef.current;
+    if (chain === null || who === null) return;
+    try {
+      const found = await findVaults(chain, who);
+      const fresh: SavedVault[] = [];
+      for (const f of found) {
+        if (hasVault(f.deployment)) continue;
+        fresh.push(await withHistory(new Vault(chain, f.deployment), { name: f.name, deployment: f.deployment }));
+      }
+      if (creatorRef.current !== who) return;
+      rememberVaults(fresh);
+      setRecorded(new Set(found.map((f) => `${f.deployment.seedUtxo.txHash}#${f.deployment.seedUtxo.outputIndex}`)));
+      setLookupError(null);
+      setSaved((open) => (open !== null && createdBy(open, who) ? open : currentVault(who)));
+    } catch (e) {
+      if (creatorRef.current === who) setLookupError(errorText(e));
+    }
+  }, [chain]);
+  const noteRecorded = useCallback((d: SavedVault["deployment"]) => {
+    setRecorded((r) => new Set([...(r ?? []), `${d.seedUtxo.txHash}#${d.seedUtxo.outputIndex}`]));
+  }, []);
+  useEffect(() => {
+    setRecorded(null);
+    setLookupError(null);
+    if (walletsReady && creator !== null) void findMyVaults();
+  }, [walletsReady, creator, findMyVaults]);
 
   const vault = useMemo(
     () => (chain && saved ? new Vault(chain, saved.deployment) : null),
@@ -510,6 +581,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     run,
     send,
     activity,
+    recorded,
+    lookupError,
+    findMyVaults,
+    noteRecorded,
     autoFill,
     startAutoFill,
     resumeAutoFill: () => {

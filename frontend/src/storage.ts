@@ -67,6 +67,21 @@ export function saveVault(vault: SavedVault): void {
   write(CURRENT, vault.deployment.seedUtxo);
 }
 
+/**
+ * Add vaults found on chain that this browser does not have yet, without
+ * changing the one that is open. A vault already here keeps what is known of it.
+ */
+export function rememberVaults(found: SavedVault[]): number {
+  const known = allVaults();
+  const fresh = found.filter((f) => !known.some((v) => sameVault(v.deployment, f.deployment)));
+  if (fresh.length > 0) write(VAULTS, [...known, ...fresh]);
+  return fresh.length;
+}
+
+/** Whether this browser has the vault in its list, closed or not. */
+export const hasVault = (deployment: VaultDeployment): boolean =>
+  allVaults().some((v) => sameVault(v.deployment, deployment));
+
 /** Whether this browser still has the vault, not closed, in its list. */
 export const knowsVault = (deployment: VaultDeployment): boolean =>
   allVaults().some((v) => !v.closed && sameVault(v.deployment, deployment));

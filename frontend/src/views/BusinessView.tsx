@@ -208,7 +208,7 @@ function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
 }
 
 function CreateVault({ onDone }: { onDone: () => void }) {
-  const { chain, wallets, balances, run, send, openVault } = useApp();
+  const { chain, wallets, balances, run, send, openVault, noteRecorded } = useApp();
   const business = wallets.business;
   const [setup, setSetup] = useState<Setup | null>(() => loadSetup());
   const [name, setName] = useState("My rewards vault");
@@ -309,7 +309,10 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           () => true,
           () => false,
         );
-        if (!exists) await send("3 of 3: vault created", await vault.create(w.wallet), [w], tell);
+        if (!exists) {
+          await send("3 of 3: vault created", await vault.create(w.wallet, progress.name), [w], tell);
+          noteRecorded(progress.deployment!);
+        }
         openVault({ name: progress.name, deployment: progress.deployment! });
         clearSetup();
         setSetup(null);

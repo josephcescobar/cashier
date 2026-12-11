@@ -19,6 +19,7 @@ When you use Cashier, you sign transactions with your wallet and they are record
 
 - the wallet address of a business that creates, funds or manages a vault
 - a vault's terms, its balance, and every change to them
+- a record of each vault in the transaction that creates it: the vault's name, its creator's wallet key and the details needed to find it. This is how the interface lists a wallet's vaults wherever that wallet connects, so do not put anything private in a vault's name
 - for each claim: the member's payout address, the amount, the ticket number, and when it was placed, paid or cancelled
 - a reference to the member on each claim, chosen by the business. It is meant to be a scrambled value that says nothing about the member by itself; the demo site in the prototype uses a hash of the vault and the member's wallet key
 
@@ -37,7 +38,7 @@ That information is held by the business in its own systems. Cashier does not re
 The Cashier interface runs in your browser. It keeps a few things in your browser's local storage so that it works between visits:
 
 - which installed wallet you last connected for each role. The interface never holds a wallet's key or recovery phrase: your wallet keeps them and signs for you
-- the vaults you created or opened, including closed ones kept as a history until you remove them, and how far the creation of a vault has got
+- the vaults you created or opened, including closed ones kept as a history until you remove them, and how far the creation of a vault has got. When you connect a wallet, the vaults it created are also looked up on chain and added here
 - for the demo rewards site: each member's points, and when the demo business approved their claims
 - the wallet address of an API key you made, so the page can show where to send it funds. The API key itself is shown once and is not kept, in your browser or anywhere else. If you turn on Auto fill and paste an API key, the page holds it in memory to sign payments until you turn Auto fill off or reload the page. It is not written to your browser's storage and is not sent to us
 
