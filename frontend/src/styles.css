@@ -219,3 +219,23 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .key-form input { flex: 1 1 240px; }
 .key-form p { flex-basis: 100%; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .switch-track, .switch-track::after { transition: none; } }
+
+/* The front page: one card per desk. */
+.brand-home { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; letter-spacing: inherit; word-spacing: inherit; }
+.brand-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.link.back { align-self: flex-start; background: none; border: 0; padding: 0; font: inherit; font-size: 13px; cursor: pointer; }
+.landing { gap: 20px; }
+.landing-hero { display: flex; flex-direction: column; gap: 6px; padding-top: 24px; }
+.landing-hero h2 { font-size: 26px; letter-spacing: -0.01em; }
+.desks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.desk { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+.desk h3 { font-size: 19px; }
+.desk p { flex: 1; }
+.desk .button { align-self: flex-start; margin-top: 6px; }
+.desk-live { border-color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+.desk-head { display: flex; justify-content: space-between; align-items: center; }
+.desk-mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); position: relative; }
+.desk-mark::before { content: ""; position: absolute; left: 7px; right: 7px; top: 13px; height: 3px; border-radius: 2px; background: var(--accent-ink); }
+.desk-mark-otc { background: var(--line); }
+.desk-mark-otc::before { background: var(--muted); }
+@media (max-width: 640px) { .desks { grid-template-columns: 1fr; } }

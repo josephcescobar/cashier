@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useApp } from "./app";
 import { config, hasChain, isDevnet, networkName } from "./env";
 import { errorText } from "./format";
 import { parseVaultCode, savedVaults, vaultCode } from "./storage";
+import { Landing, type Desk } from "./Landing";
 import { BusinessView } from "./views/BusinessView";
 import { MemberView } from "./views/MemberView";
 import { Card, Copy, TxLink } from "./views/parts";
@@ -93,9 +94,28 @@ function VaultPicker() {
   );
 }
 
+/** The desk the address names (#cash-out), or none for the front page. */
+function deskFromHash(): Desk | null {
+  return window.location.hash === "#cash-out" ? "cash-out" : null;
+}
+
 export function Shell() {
   const { chain, chainError, busy, error, clearError, activity } = useApp();
   const [tab, setTab] = useState<Tab>("vault");
+  const [desk, setDeskState] = useState<Desk | null>(deskFromHash);
+
+  useEffect(() => {
+    const onHash = () => setDeskState(deskFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const setDesk = (next: Desk | null) => {
+    window.location.hash = next ?? "";
+    if (!next) history.replaceState(null, "", window.location.pathname + window.location.search);
+    setDeskState(next);
+    window.scrollTo(0, 0);
+  };
 
   return (
     <div className="page">
@@ -103,17 +123,23 @@ export function Shell() {
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
           <div>
-            <h1>Over the Counter</h1>
-            <p>Your dollar backed points cash out solution</p>
+            <h1>
+              <button type="button" className="brand-home" onClick={() => setDesk(null)} title="Back to all desks">
+                Over the Counter
+              </button>
+            </h1>
+            <p>{desk === "cash-out" ? "Cash Out Desk · your dollar backed points cash out solution" : "Trade and cash out, over the counter"}</p>
           </div>
         </div>
         <div className="top-right">
           <span className={`chip ${isDevnet ? "" : "chip-ok"}`}>{networkName}</span>
-          {hasChain && <VaultPicker />}
+          {desk === "cash-out" && hasChain && <VaultPicker />}
         </div>
       </header>
 
-      {!hasChain ? (
+      {desk === null ? (
+        <Landing onOpen={setDesk} />
+      ) : !hasChain ? (
         <Card title="Connect to a chain">
           <p>
             This interface needs a way to read {config.network} and submit transactions. Copy{" "}
@@ -134,6 +160,7 @@ export function Shell() {
         </Card>
       ) : (
         <>
+          <button type="button" className="link back" onClick={() => setDesk(null)}>← All desks</button>
           <nav className="tabs" aria-label="Sections">
             {TABS.map(([id, label, note]) => (
               <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>

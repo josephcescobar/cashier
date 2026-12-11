@@ -1,0 +1,45 @@
+/** The Over the Counter front page: the platform's desks, one card each. */
+
+export type Desk = "cash-out";
+
+type Props = { onOpen: (desk: Desk) => void };
+
+export function Landing({ onOpen }: Props) {
+  return (
+    <main className="landing">
+      <section className="landing-hero">
+        <h2>Choose a desk</h2>
+        <p className="muted">Over the Counter brings its services together in one place. Pick the desk you need.</p>
+      </section>
+
+      <div className="desks">
+        <article className="desk">
+          <div className="desk-head">
+            <span className="desk-mark desk-mark-otc" aria-hidden="true" />
+            <span className="chip">Coming soon</span>
+          </div>
+          <h3>OTC Desk</h3>
+          <p className="muted">Over-the-counter trades, settled directly between two parties.</p>
+          <button type="button" className="button plain" disabled>
+            Coming soon
+          </button>
+        </article>
+
+        <article className="desk desk-live">
+          <div className="desk-head">
+            <span className="desk-mark" aria-hidden="true" />
+            <span className="chip chip-ok">Live on testnet</span>
+          </div>
+          <h3>Cash Out Desk</h3>
+          <p className="muted">
+            Back your rewards points with dollars. A business funds a vault, and members cash their points out from it,
+            paid in order and in full.
+          </p>
+          <button type="button" className="button primary" onClick={() => onOpen("cash-out")}>
+            Open Cash Out Desk
+          </button>
+        </article>
+      </div>
+    </main>
+  );
+}
