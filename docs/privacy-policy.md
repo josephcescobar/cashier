@@ -21,7 +21,7 @@ When you use Cashier, you sign transactions with your wallet and they are record
 - a vault's terms, its balance, and every change to them
 - a record of each vault in the transaction that creates it: the vault's name, its creator's wallet key and the details needed to find it. This is how the interface lists a wallet's vaults wherever that wallet connects, so do not put anything private in a vault's name
 - for each claim: the member's payout address, the amount, the ticket number, and when it was placed, paid or cancelled
-- a reference to the member on each claim, chosen by the business. It is meant to be a scrambled value that says nothing about the member by itself; the demo site in the prototype uses a hash of the vault and the member's wallet key
+- a reference to the member on each claim, chosen by the business. It is meant to be a scrambled value that says nothing about the member by itself, such as a hash
 
 We do not control the blockchain. We cannot change or remove anything recorded on it, and neither can anyone else. Anyone can read this information, link the activity of one address together, and keep copies of it.
 
