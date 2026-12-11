@@ -12,7 +12,7 @@ export function termsLines(terms: Terms, token: string, units: Units): string[] 
   return [
     `${amount(terms.rateDen, units.pointDecimals)} points are worth ${coin(terms.rateNum)} ${token}.`,
     `Max USD per claim is ${coin(terms.maxClaimAtLow)} ${token} while ${coin(terms.lowBalanceLevel)} ${token} or less is available in the vault, and it increases proportionally to vault balance.`,
-    `Each member may claim ${amount(terms.claimsPerCycle)} time${terms.claimsPerCycle === 1n ? "" : "s"} every ${amount(terms.cycleDays)} day${terms.cycleDays === 1n ? "" : "s"}. The business checks this when it approves a claim.`,
+    `Each member may submit ${amount(terms.claimsPerCycle)} claim${terms.claimsPerCycle === 1n ? "" : "s"} every ${amount(terms.cycleDays)} day${terms.cycleDays === 1n ? "" : "s"}.`,
   ];
 }
 
