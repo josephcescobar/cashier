@@ -30,7 +30,7 @@ main { display: flex; flex-direction: column; gap: 16px; }
 
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 12px; }
-.brand h1 { font-size: 22px; letter-spacing: -0.01em; }
+.brand h1 { font-size: 22px; letter-spacing: -0.01em; word-spacing: -0.12em; }
 .brand p { color: var(--muted); font-size: 13px; }
 .brand-mark { width: 34px; height: 34px; border-radius: 8px; background: var(--accent); position: relative; flex: none; }
 .brand-mark::before, .brand-mark::after { content: ""; position: absolute; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent-ink); }
