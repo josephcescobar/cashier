@@ -1,6 +1,6 @@
-# Cashier: Privacy Policy
+# Over the Counter: Privacy Policy for Cashier
 
-Last updated: 10 December 2026
+Last updated: 11 December 2026
 
 > **Status of this document.** Cashier is a prototype built for a hackathon. It runs on the Cardano preprod test network. This policy is a draft that describes that prototype. It has not been reviewed by a lawyer and is not legal advice. It will be revised before any version of Cashier handles real funds or adds the features listed in section 9.
 
@@ -11,7 +11,7 @@ Last updated: 10 December 2026
 - Cashier uses **no analytics, no advertising and no tracking cookies**.
 - What you do through Cashier happens **on a public blockchain**. That information is visible to anyone and cannot be deleted.
 
-"Cashier", "we" and "us" mean the Cashier project and the people who maintain it.
+Cashier is a service of Over the Counter. "Over the Counter", "we" and "us" mean the Over the Counter project and the people who maintain it.
 
 ## 2. Information that is public on the blockchain
 

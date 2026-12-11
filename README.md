@@ -1,9 +1,10 @@
-# Cashier
+# Over the Counter
 
-Cashier lets a business that rewards its users with points back those points
-with real money. The business funds a **vault** with a stablecoin. Its members
-redeem points for **claims** on the vault, and claims are paid strictly in the
-order they were placed, each in full or not yet.
+**Cashier**, a service of Over the Counter, lets a business that rewards its
+users with points back those points with real money. The business funds a
+**vault** with a stablecoin. Its members redeem points for **claims** on the
+vault, and claims are paid strictly in the order they were placed, each in
+full or not yet.
 
 The vault's rules are enforced on Cardano, not by the business:
 

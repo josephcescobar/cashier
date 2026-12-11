@@ -1,18 +1,19 @@
-# Cashier: Terms of Service
+# Over the Counter: Terms of Service for Cashier
 
-Last updated: 10 December 2026
+Last updated: 11 December 2026
 
 > **Status of this document.** Cashier is a prototype built for a hackathon. It runs on the Cardano preprod test network with test tokens that have no value. These terms are a draft written for that prototype. They have not been reviewed by a lawyer and are not legal advice. They will be replaced before any version of Cashier handles real funds.
 
 ## 1. What Cashier is
 
-Cashier is open-source software: a set of smart contracts on Cardano and a web interface for using them.
+Cashier is a service of Over the Counter. It is open-source software: a set of smart contracts on Cardano and a web interface for using them.
 
 A business that rewards its users with points can create a Cashier vault and fund it. Its members can then redeem points for claims on that vault. Claims are paid from the vault in the order they were placed.
 
 In these terms:
 
-- **"Cashier", "we" and "us"** mean the Cashier project and the people who maintain it.
+- **"Over the Counter", "we" and "us"** mean the Over the Counter project and the people who maintain it.
+- **"Cashier"** means the service described above.
 - **"Business"** means anyone who creates or manages a vault.
 - **"Member"** means anyone who places a claim on a vault.
 - **"You"** means anyone using Cashier, as a business or as a member.
@@ -93,7 +94,7 @@ Cashier is provided "as is" and "as available", without warranties of any kind, 
 
 ## 11. Limit of liability
 
-To the fullest extent the law allows, the Cashier project and its maintainers are not liable for any loss arising from your use of Cashier, including loss of tokens, lost profits, unpaid claims, or losses caused by errors in the contracts, by a business's actions, by your wallet, or by the network.
+To the fullest extent the law allows, Over the Counter and its maintainers are not liable for any loss arising from your use of Cashier, including loss of tokens, lost profits, unpaid claims, or losses caused by errors in the contracts, by a business's actions, by your wallet, or by the network.
 
 Nothing in these terms limits liability that cannot be limited by law.
 

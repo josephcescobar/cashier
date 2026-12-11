@@ -87,6 +87,8 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 ## The protocol: Cashier
 
+The platform's name is **Over the Counter**: the page header, the browser tab and the README title say so. **Cashier** is the name of the service in this repository, and of its validator, packages and commands.
+
 The gift-card example the project was generated with has been replaced by **Cashier**: a vault a business funds with a stablecoin, from which members are paid for claims strictly in ticket order. Its specification is [`spec/cashier.md`](spec/cashier.md); read it first.
 
 - **On-chain** (`on-chain/`): two validators. `cashier` holds a vault's rules (its hash is the rule script the pool lists, the ticket policy and the ticket address); the rules themselves are in `lib/cashier/rules.ak`, with their tests beside them in `rules.test.ak`. `vault_admin` approves a vault's creation and nothing after it.
