@@ -15,7 +15,7 @@ const REPO = "https://github.com/josephcescobar/cashier";
 type Tab = "vault" | "business" | "member";
 const TABS: [Tab, string, string][] = [
   ["vault", "My Vaults", "Active and vault history"],
-  ["business", "Create Vaults", "Create and edit your vaults"],
+  ["business", "Create Vaults", "Create a new vault"],
   ["member", "Learn", "all information about our services"],
 ];
 
@@ -188,7 +188,7 @@ export function Shell() {
 
           <main>
             {tab === "vault" && <VaultView />}
-            {tab === "business" && <BusinessView />}
+            {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
             {tab === "member" && <MemberView />}
           </main>
 

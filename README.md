@@ -80,24 +80,30 @@ is used by the local server only and is never sent to the page.
 
 It has three parts:
 
-- **My Vaults**: what anyone can see. The balance, what is available, the
-  largest claim right now, the terms and any announced change, the line, and
-  the vault's addresses and policy ids. At the bottom, **Vault History** lists
-  the vaults that have closed: a vault moves there once it has closed and
-  nothing is left in it.
-- **Create Vaults**: create a vault, fund it, pay the line, announce new terms,
-  pause, send fees, create or rotate the API key, close and withdraw. Under
+- **My Vaults**: the vaults the connected wallet created, found on chain
+  wherever that wallet connects, and everything to run them. The vault's card
+  shows what anyone can see: the balance, what is available and the largest
+  claim right now. **More Vault Details** opens the rest. For the wallet that
+  runs the vault that is its settings: **Vault Funding**, **Claims Queue**,
+  **Vault Terms**, **Vault Controls** and **Keys** (fund it, pay the line,
+  announce new terms, pause, send fees, create or rotate the API key, close and
+  withdraw), then the public details: the line, the terms and any announced
+  change, and the vault's addresses and policy ids. Under
   Vault Controls, **Claim Fills** switches between Manual (the business presses
   Pay for each claim) and Auto (the page pays the queue by itself, clears
   cancelled claims, and sends the fees owed to the fee address once 1 tUSD or
   more has built up and no claim can be paid, signing with the vault's API
   key). Auto asks for the API
   key, keeps it in the page's memory only, and runs while the browser tab
-  stays open; a reload turns it off. A vault
+  stays open; a reload turns it off. At the bottom, **Vault History** lists
+  the wallet's vaults that have closed: a vault moves there once it has closed
+  and nothing is left in it.
+- **Create Vaults**: create a new vault, and nothing else. A vault
   made here pays Cashier's service fee: 1% of each paid claim, paid by the
   vault on top of the claim to Cashier's fee address. The creator cannot choose
   another rate or address (both are in `frontend/src/fees.ts`), and the Vault
-  page says so when an opened vault has others.
+  page says so when an opened vault has others. Once created, the vault opens
+  on My Vaults.
 - **Learn**: a demo rewards site, standing in for a business's own. A member
   redeems points for a claim, sees their place in line, and can cancel.
 
@@ -107,9 +113,10 @@ Each part needs a Cardano wallet installed in the browser as an extension
 **Connect my wallet** lists the wallets the browser has and connects the one
 you choose. The page never holds a wallet's key: the wallet signs, and asks
 each time.
-To see a claim through, connect your wallet on the Create Vaults tab and on the
-Learn tab, mint demo tokens, create a vault and fund it, then redeem points on
-the Learn tab and pay the claim on the Create Vaults tab. One wallet can play
+To see a claim through, connect your wallet on the My Vaults tab and on the
+Learn tab, mint demo tokens, create a vault on the Create Vaults tab and fund
+it on My Vaults, then redeem points on the Learn tab and pay the claim on the
+My Vaults tab. One wallet can play
 both parts: it signs the claim as the member and approves it as the business.
 
 With a local devnet running (`just -f devnet/Justfile dev`) the interface reads
@@ -202,7 +209,7 @@ this counts both in whole numbers and keeps doing so.
 ### The API key: a business's own server
 
 A business's platform approves its members' claims from its own server. For
-that it holds the vault's **API key**, made on the Create Vaults page under
+that it holds the vault's **API key**, made on the My Vaults page under
 **Keys**. There is no service behind the key: it is a signing key, made in the
 browser, whose key hash is named among the vault's approval keys.
 

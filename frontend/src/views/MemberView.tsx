@@ -23,7 +23,7 @@ async function memberReference(vaultId: string, memberKeyHash: string): Promise<
 /**
  * A stand-in for a business's own site, where its members hold points. It
  * keeps the points in this browser and approves claims with the business
- * wallet connected on the Create Vaults tab; a real business does both on its own
+ * wallet connected on the My Vaults tab; a real business does both on its own
  * systems.
  */
 export function MemberView() {
@@ -79,7 +79,7 @@ export function MemberView() {
   const why = !member
     ? "connect a member wallet"
     : !business
-      ? "the business wallet (Create Vaults tab) must be connected to approve"
+      ? "the business wallet (My Vaults tab) must be connected to approve"
       : !keys.includes(business.keyHash)
         ? "the connected business wallet is not an approval key of this vault"
         : closingEnds !== null && now >= closingEnds

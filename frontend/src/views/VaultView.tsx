@@ -1,11 +1,13 @@
-import { claimLimit, recordVault, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
+import { claimLimit, demoToken, recordVault, STANDARD_UNITS, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
 import { useState } from "react";
 
 import { useApp } from "../app";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { serviceFee } from "../fees";
 import { closedVaults, createdBy, forgetVault, vaultCode } from "../storage";
+import { ManageVault } from "./ManageVault";
 import { Card, Copy, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
+import { WalletCard } from "./WalletCard";
 
 export function termsLines(terms: Terms, token: string, units: Units): string[] {
   const coin = (value: bigint) => amount(value, units.stableDecimals);
@@ -16,11 +18,20 @@ export function termsLines(terms: Terms, token: string, units: Units): string[] 
   ];
 }
 
-/** The vault in use, and below it the vaults that have closed. */
+/**
+ * The business's wallet, the vault in use with everything to run it, and
+ * below it the vaults that have closed.
+ */
 export function VaultView() {
-  const { lookupError, findMyVaults } = useApp();
+  const { lookupError, findMyVaults, vault } = useApp();
   return (
     <>
+      <WalletCard
+        role="business"
+        tokenName={tokenLabel(vault ? vault.deployment.stable.name : demoToken().name)}
+        decimals={(vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals}
+        collapsible
+      />
       {lookupError && (
         <div className="banner error" role="alert">
           <span>Your vaults could not be looked up on chain: {lookupError}</span>
@@ -46,7 +57,7 @@ function VaultHistory() {
   return (
     <Card collapsible title="Vault History" aside={closed.length > 0 ? <span className="chip">{closed.length}</span> : undefined}>
       {creator === null ? (
-        <p className="muted">Connect the wallet that created your vaults, on the <strong>Create Vaults</strong> tab, to see their history.</p>
+        <p className="muted">Connect the wallet that created your vaults, under <strong>My Wallet</strong> above, to see their history.</p>
       ) : closed.length === 0 ? (
         <p className="muted">No closed vaults yet. A vault moves here once it has closed and nothing is left in it.</p>
       ) : (
@@ -133,9 +144,9 @@ function VaultDetails() {
       return (
         <Card title="No wallet connected">
           <p className="muted">
-            Your vaults are the ones your wallet created. Connect it on the <strong>Create Vaults</strong> tab to see
-            them, or view a vault that was shared with you: choose <strong>Share / View a vault</strong> at the top and
-            paste its code.
+            Your vaults are the ones your wallet created. Connect it under <strong>My Wallet</strong> above to see and
+            manage them, or view a vault that was shared with you: choose <strong>Share / View a vault</strong> at the
+            top and paste its code.
           </p>
         </Card>
       );
@@ -175,6 +186,9 @@ function VaultDetails() {
   // Once the closing period has ended, no new claim can be placed.
   const limit = closingEnds !== null && now >= closingEnds ? 0n : claimLimit(pool.available, terms);
   const waiting = tickets.filter((t) => t.ticket.status === "waiting").length;
+  // Whoever runs the vault, its creator or a holder of an approval key, gets its settings.
+  const me = wallets.business?.keyHash;
+  const admin = me !== undefined && (me === deployment.creatorKeyHash || keys.includes(me));
 
   return (
     <>
@@ -217,7 +231,10 @@ function VaultDetails() {
       </Card>
 
       {more && (
-      <Card title="Vault Details">
+      <>
+      {/* Each vault gets fresh forms: nothing typed for another one carries over. */}
+      {admin && <ManageVault key={scripts.cashier.hash} />}
+      <Card title="Vault Details" collapsible={admin}>
         <h3>Claims on Queue</h3>
         <p className="fine">Paid strictly in this order, each in full.</p>
         {tickets.length === 0 ? (
@@ -318,6 +335,7 @@ function VaultDetails() {
           <dd>{coin(state.feesOwed)} {token}</dd>
         </dl>
       </Card>
+      </>
       )}
     </>
   );
