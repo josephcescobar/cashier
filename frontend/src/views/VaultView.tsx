@@ -86,7 +86,7 @@ function VaultHistory() {
 /** What anyone can see about a vault: its money, its terms and its line. */
 function VaultDetails() {
   const { saved, vault, data, dataError, now } = useApp();
-  // The queue, the terms and the on-chain data stay out of the way until asked for.
+  // The queue, the terms and the on-chain data are one section, out of the way until asked for.
   const [more, setMore] = useState(false);
   if (!saved || !vault) {
     return (
@@ -165,8 +165,9 @@ function VaultDetails() {
       </Card>
 
       {more && (
-        <>
-      <Card title="Claims on Queue" aside={<span className="muted">paid strictly in this order, each in full</span>}>
+      <Card title="Vault Details">
+        <h3>Claims on Queue</h3>
+        <p className="fine">Paid strictly in this order, each in full.</p>
         {tickets.length === 0 ? (
           <p className="muted">Nobody is waiting.</p>
         ) : (
@@ -199,9 +200,8 @@ function VaultDetails() {
             </tbody>
           </table>
         )}
-      </Card>
 
-      <Card title="Terms">
+        <h3 className="part">Terms</h3>
         <ul className="plain">
           {termsLines(terms, token, units).map((line) => (
             <li key={line}>{line}</li>
@@ -237,9 +237,8 @@ function VaultDetails() {
             </ul>
           </div>
         )}
-      </Card>
 
-      <Card collapsible title="On chain">
+        <h3 className="part">On chain</h3>
         <dl className="pairs">
           <dt>Pool address</dt>
           <dd><Ident value={scripts.wallet.address} keep={14} /></dd>
@@ -271,7 +270,6 @@ function VaultDetails() {
           <Copy text={vaultCode(saved)} label="Copy vault code" />
         </p>
       </Card>
-        </>
       )}
     </>
   );
