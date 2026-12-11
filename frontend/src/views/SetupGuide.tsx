@@ -22,10 +22,10 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
         </p>
         <h3>How a vault works</h3>
         <p className="muted">
-          A vault holds the stablecoin that backs your points. You fund it, your members redeem points for claims on
-          it, and claims are paid in the order they were submitted, each one in full. The vault's rules are enforced by
-          the Cardano blockchain, not by Over the Counter and not by you. Once funds are in the vault, they can leave
-          only as claim payouts, as service fees, or after you close the vault.
+          A vault holds the stablecoin that backs your points. You fund it, your members redeem points for USD via
+          claims, and claims are paid in the order they were submitted, each one in full. The vault's rules are
+          enforced by the Cardano blockchain, not by Over the Counter. Once funds are in the vault, they can leave only
+          as claim payouts, as service fees, or after you close the vault.
         </p>
         <h3>Before you begin</h3>
         <ul className="plain">
