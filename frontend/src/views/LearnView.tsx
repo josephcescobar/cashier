@@ -1,7 +1,7 @@
 import { useState } from "react";
 
+import { DemoRewards } from "./DemoRewards";
 import { IntegrationGuide } from "./IntegrationGuide";
-import { MemberView } from "./MemberView";
 import { SetupGuide } from "./SetupGuide";
 
 type Section = "setup" | "integration" | "demo";
@@ -30,7 +30,7 @@ export function LearnView() {
       </nav>
       {section === "setup" && <SetupGuide onOpenIntegration={() => open("integration")} />}
       {section === "integration" && <IntegrationGuide onOpenSetup={() => open("setup")} />}
-      {section === "demo" && <MemberView />}
+      {section === "demo" && <DemoRewards onOpenSetup={() => open("setup")} />}
     </>
   );
 }

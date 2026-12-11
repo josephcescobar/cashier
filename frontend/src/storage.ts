@@ -190,6 +190,46 @@ export function clearApprovals(vault: string, member: string): void {
   write(APPROVALS, all);
 }
 
+/** What the demo rewards site keeps about a claim it submitted, to tell its member what became of it. */
+export type DemoClaim = {
+  number: number;
+  points: number;
+  /** The claim's amount, in the stablecoin's smallest unit. */
+  amount: string;
+  /** The address it pays to. */
+  payout: string;
+  /** When it was submitted (ms). */
+  at: number;
+  txHash?: string;
+  /** Waiting in line, cancelled but still in line, paid, or cancelled and out of the line. */
+  state: "waiting" | "cancelled" | "paid" | "removed";
+  cancelledAt?: number;
+  /** When the demo saw that it had been paid or had left the line. */
+  settledAt?: number;
+};
+
+const CLAIMS = `${SPACE}demo.claims`;
+const EARNED = `${SPACE}demo.earned`;
+
+/** The claims the demo rewards site submitted for its member on `vault`, oldest first. */
+export function demoClaims(vault: string): DemoClaim[] {
+  return read<Record<string, DemoClaim[]>>(CLAIMS, {})[vault] ?? [];
+}
+
+export function saveDemoClaims(vault: string, claims: DemoClaim[]): void {
+  write(CLAIMS, { ...read<Record<string, DemoClaim[]>>(CLAIMS, {}), [vault]: claims });
+}
+
+/** The points the demo member was given on `vault`, and when, for the activity list. */
+export function demoEarnings(vault: string): { at: number; points: number }[] {
+  return read<Record<string, { at: number; points: number }[]>>(EARNED, {})[vault] ?? [];
+}
+
+export function addDemoEarning(vault: string, points: number, at: number): void {
+  const all = read<Record<string, { at: number; points: number }[]>>(EARNED, {});
+  write(EARNED, { ...all, [vault]: [...(all[vault] ?? []), { at, points }] });
+}
+
 // ---------------------------------------------------------------- wallets
 // Which installed wallet each role connected last, by the wallet's id. No key
 // is ever kept: the wallet holds its own.

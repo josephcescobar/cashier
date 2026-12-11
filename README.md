@@ -108,8 +108,9 @@ It has three parts:
   setup guide goes from no wallet to a funded vault. The platform integration
   guide, which needs that vault, takes a business from its API key to showing
   its vault, submitting claims and paying them from its own server. The demo
-  rewards site stands in for a business's own. A member
-  redeems points for a claim, sees their place in line, and can cancel.
+  rewards site, Demo Rewards, stands in for a business's own: a member's
+  points, the funds behind them, a cash out to an address, the claim's place in
+  line and the member's activity.
 
 Each part needs a Cardano wallet installed in the browser as an extension
 (CIP-30), set to preprod and holding test ADA from the
@@ -117,11 +118,12 @@ Each part needs a Cardano wallet installed in the browser as an extension
 **Connect my wallet** lists the wallets the browser has and connects the one
 you choose. The page never holds a wallet's key: the wallet signs, and asks
 each time.
-To see a claim through, connect your wallet on the My Vaults tab and on the
-Learn tab, mint demo tokens, create a vault on the Create Vaults tab and fund
-it on My Vaults, then redeem points on the Learn tab and pay the claim on the
-My Vaults tab. One wallet can play
-both parts: it signs the claim as the member and approves it as the business.
+To see a claim through, connect your wallet on the My Vaults tab, mint demo
+tokens, create a vault on the Create Vaults tab and fund it on My Vaults. Then
+open the demo rewards site on the Learn tab, cash out points to any preprod
+address, and pay the claim on the My Vaults tab. The connected wallet stands
+in for a business's server: it approves and submits the member's claim. A
+member who connects a wallet of their own can also cancel a waiting claim.
 
 With a local devnet running (`just -f devnet/Justfile dev`) the interface reads
 it instead and needs no key. It can show a devnet's vaults but not sign for
