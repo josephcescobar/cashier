@@ -9,7 +9,6 @@ export function Landing({ onOpen }: Props) {
     <main className="landing">
       <section className="landing-hero">
         <h2>Choose a desk</h2>
-        <p className="muted">Over the Counter brings its services together in one place. Pick the desk you need.</p>
       </section>
 
       <div className="desks">
