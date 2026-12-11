@@ -85,7 +85,11 @@ It has three parts:
   the vaults that have closed: a vault moves there once it has closed and
   nothing is left in it.
 - **Create Vaults**: create a vault, fund it, pay the line, announce new terms,
-  pause, send fees, create or rotate the API key, close and withdraw.
+  pause, send fees, create or rotate the API key, close and withdraw. A vault
+  made here pays Cashier's service fee: 1% of each paid claim, paid by the
+  vault on top of the claim to Cashier's fee address. The creator cannot choose
+  another rate or address (both are in `frontend/src/fees.ts`), and the Vault
+  page says so when an opened vault has others.
 - **Learn**: a demo rewards site, standing in for a business's own. A member
   redeems points for a claim, sees their place in line, and can cancel.
 

@@ -19,13 +19,14 @@ import {
   vaultSeed,
   waitUntil,
 } from "cashier-off-chain";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useApp } from "../app";
-import { config, networkId } from "../env";
+import { networkId } from "../env";
+import { serviceFee } from "../fees";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { apiKeyAddress, clearSetup, loadSetup, saveApiKeyAddress, saveSetup, type Setup } from "../storage";
-import { Action, Card, Copy, Field, Tip, whole } from "./parts";
+import { Action, Card, Copy, Field, Ident, Tip, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const MINUTE = 60_000;
@@ -163,21 +164,12 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const [terms, setTerms] = useState(DEFAULT_TERMS);
   const [notice, setNotice] = useState(MINUTE);
   const [closing, setClosing] = useState(MINUTE);
-  const [feePercent, setFeePercent] = useState("1");
-  const [feeAddress, setFeeAddress] = useState(config.feeAddress);
   const token = demoToken();
-
-  // Without a fee address set for this copy of the page, fees go to the
-  // creator's own wallet, as they do in the command-line tool.
-  useEffect(() => {
-    if (!feeAddress && business) setFeeAddress(business.address);
-  }, [feeAddress, business]);
 
   // A new vault counts in the standard units. One whose setup began before
   // units existed finishes as it started.
   const units = setup ? (setup.units ?? unitsOf({})) : STANDARD_UNITS;
   const parsed = parseTerms(terms, units);
-  const feeBps = Math.round(Number(feePercent) * 100);
   const lovelace = balances.business?.lovelace ?? 0n;
   const why = !business
     ? "connect your Cardano crypto wallet"
@@ -189,11 +181,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           ? "give the vault a name"
           : !parsed
             ? termsHelp(units)
-            : !(feeBps >= 0 && feeBps <= 1000)
-              ? "the fee must be between 0% and 10%"
-              : !feeAddress.startsWith("addr_test")
-                ? "the fee address must be a test-network address"
-                : null;
+            : null;
 
   const create = () =>
     void run("Create vault", async (report) => {
@@ -227,8 +215,9 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           stable: { policyId: token.policyId, name: token.name },
           creatorKeyHash: w.keyHash,
           closingPeriod: closing,
-          feeAddress,
-          payFeeBps: feeBps,
+          // Cashier's service fee: not the creator's to choose.
+          feeAddress: serviceFee.address,
+          payFeeBps: serviceFee.payFeeBps,
           placeFee: 0,
           ...(progress.units ? { units: progress.units } : {}),
         };
@@ -302,14 +291,16 @@ function CreateVault({ onDone }: { onDone: () => void }) {
       <p className="fine">These two cannot be changed once the vault exists. A real vault would use days, not minutes.</p>
       <details>
         <summary>Fees and stablecoin</summary>
-        <div className="grid">
-          <Field label="Protocol fee on each paid claim (%)">
-            <input inputMode="decimal" value={feePercent} onChange={(e) => setFeePercent(e.target.value)} />
-          </Field>
-          <Field label="Fees are paid to" hint="The protocol's fee address. Where this page has none set, your own wallet's address.">
-            <input value={feeAddress} onChange={(e) => setFeeAddress(e.target.value.trim())} />
-          </Field>
-        </div>
+        <dl className="pairs">
+          <dt>Cashier service fee</dt>
+          <dd>{percent(serviceFee.payFeeBps)} of each paid claim, paid by the vault on top of the claim</dd>
+          <dt>Fees are paid to</dt>
+          <dd><Ident value={serviceFee.address} keep={14} /></dd>
+        </dl>
+        <p className="fine">
+          The service fee is Cashier's, and is fixed into the vault's rules when the vault is created. It cannot be
+          changed afterwards.
+        </p>
         <p className="fine">
           Claims are paid in the demo token {tokenLabel(token.name)}, a stand-in for a stablecoin that anyone can mint.
           It has no value.

@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { useApp } from "../app";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
+import { serviceFee } from "../fees";
 import { closedVaults, forgetVault, vaultCode } from "../storage";
 import { Card, Copy, Ident, Stat } from "./parts";
 
@@ -207,6 +208,9 @@ function VaultDetails() {
           <li>
             Protocol fee: {percent(deployment.payFeeBps)} of each paid claim, paid by the vault on top of the claim
             {deployment.placeFee > 0 ? `, and ${ada(BigInt(deployment.placeFee))} ADA to place a claim` : ""}.
+            {deployment.payFeeBps !== serviceFee.payFeeBps &&
+              ` Cashier's standard rate is ${percent(serviceFee.payFeeBps)}.`}
+            {deployment.feeAddress !== serviceFee.address && " This vault's fees do not go to Cashier's fee address."}
           </li>
         </ul>
         {pending && (

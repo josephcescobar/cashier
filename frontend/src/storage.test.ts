@@ -1,6 +1,7 @@
 import type { VaultDeployment } from "cashier-off-chain";
 import { describe, expect, it } from "vitest";
 
+import { CASHIER_FEE_ADDRESS, paysServiceFee, SERVICE_FEE_BPS, serviceFee } from "./fees";
 import { amount, duration, percent, short, tokenLabel, untilText } from "./format";
 import { parseVaultCode, vaultCode } from "./storage";
 
@@ -71,5 +72,20 @@ describe("formatting", () => {
     expect(duration(0)).toBe("no time");
     expect(untilText(2_000, 1_000)).toBe("1 second");
     expect(untilText(1_000, 2_000)).toBeNull();
+  });
+});
+
+describe("service fee", () => {
+  it("is Cashier's rate and address unless this copy of the page names another address", () => {
+    expect(serviceFee.payFeeBps).toBe(SERVICE_FEE_BPS);
+    expect(serviceFee.address.startsWith("addr_test1")).toBe(true);
+    expect(CASHIER_FEE_ADDRESS.startsWith("addr_test1")).toBe(true);
+  });
+
+  it("is paid only by a vault with both that rate and that address", () => {
+    const standard = { feeAddress: serviceFee.address, payFeeBps: serviceFee.payFeeBps };
+    expect(paysServiceFee(standard)).toBe(true);
+    expect(paysServiceFee({ ...standard, payFeeBps: 0 })).toBe(false);
+    expect(paysServiceFee({ ...standard, feeAddress: "addr_test1other" })).toBe(false);
   });
 });
