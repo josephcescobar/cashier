@@ -136,7 +136,7 @@ function VaultDetails() {
         <div className="stats">
           <Stat label="In the vault" value={coin(pool.balance)} note={token} />
           <Stat label="Available" value={coin(pool.available)} note="not owed to a waiting claim or as fees" />
-          <Stat label="Largest claim now" value={coin(limit)} note={token} />
+          <Stat label="Current Max USD per claim" value={coin(limit)} note={token} />
           <Stat label="Waiting in line" value={amount(waiting)} note={`${coin(state.waitingTotal)} ${token} in total`} />
         </div>
         {status === "closed" && (

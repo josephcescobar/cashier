@@ -142,7 +142,7 @@ export function MemberView() {
             <div className="stats">
               <Stat label="Points" value={amount(points)} note="kept by Demo Rewards" />
               <Stat label="Rate" value={`${amount(terms.rateDen, units.pointDecimals)} → ${coin(terms.rateNum)}`} note={`points to ${token}`} />
-              <Stat label="Largest claim now" value={coin(limit)} note={token} />
+              <Stat label="Current Max USD per claim" value={coin(limit)} note={token} />
             </div>
             <div className="form-row">
               <Field label="Points to redeem" hint={asked !== null && worth > 0n ? `worth ${coin(worth)} ${token}` : undefined}>
