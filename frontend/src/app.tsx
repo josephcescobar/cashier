@@ -6,6 +6,7 @@ import {
   type Pool,
   type Terms,
   type TicketUtxo,
+  unitsOf,
   Vault,
   vaultStatus,
   waitForTx,
@@ -21,7 +22,9 @@ import {
   useState,
 } from "react";
 
+import { nextAutoJob } from "./autofill";
 import { type Chain, getChain, hasChain, isDevnet, networkId } from "./env";
+import { autoSendFloor } from "./fees";
 import { errorText } from "./format";
 import {
   closeSavedVault,
@@ -148,6 +151,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Tries that failed in a row, and the reading the last one was made from.
   const autoFails = useRef(0);
   const autoFailedOn = useRef<VaultData | null>(null);
+  // The state of the vault the fees were last sent from, as the output that held it.
+  const autoFeesFrom = useRef<string | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -383,6 +388,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       autoHandled.current = -1n;
       autoFails.current = 0;
       autoFailedOn.current = null;
+      autoFeesFrom.current = null;
       setAuto({
         of: vault.scripts.cashier.hash,
         signer: { role: "business", label: "API key", wallet, address, keyHash },
@@ -414,33 +420,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [chain, autoAddress, busy]);
 
-  // With auto fill on, deal with the head of the queue whenever there is one
-  // and nothing else is running: pay a waiting claim, clear a cancelled one.
+  // With auto fill on, do the next job whenever there is one and nothing else
+  // is running: pay a waiting claim, clear a cancelled one, and with no claim
+  // to deal with, send on the fees owed.
   useEffect(() => {
     if (auto === null || auto.stopped || vault === null || data === null || busy !== null) return;
     if (auto.of !== vaultId || running.current) return;
-    const head = data.tickets[0]?.ticket;
-    // A reading taken just before the last payment landed may still show that claim.
-    if (head === undefined || head.number <= autoHandled.current) return;
     // After a failed try, wait for a fresh reading: the queue may have changed
     // under it, as when a member cancels the claim being paid.
     if (data === autoFailedOn.current) return;
-    if (head.status === "waiting") {
-      const cost = head.amount + payFee(head.amount, vault.deployment.payFeeBps);
-      // Not enough in the vault: wait for it to be funded.
-      if (cost > data.pool.balance - data.pool.state.feesOwed) return;
-    }
+    const head = data.tickets[0]?.ticket;
+    const poolAt = `${data.pool.utxo.input.txHash}#${data.pool.utxo.input.outputIndex}`;
+    const job = nextAutoJob({
+      head:
+        head === undefined
+          ? null
+          : {
+              number: head.number,
+              waiting: head.status === "waiting",
+              cost: head.amount + payFee(head.amount, vault.deployment.payFeeBps),
+            },
+      handled: autoHandled.current,
+      balance: data.pool.balance,
+      feesOwed: data.pool.state.feesOwed,
+      feesFloor: autoSendFloor(unitsOf(vault.deployment).stableDecimals),
+      feesSent: autoFeesFrom.current === poolAt,
+    });
+    if (job === null) return;
     const { signer } = auto;
     void (async () => {
       const ok = await run("Auto fill", async (report) => {
-        if (head.status === "waiting") {
+        if (job === "pay") {
           const paid = await vault.pay(signer.wallet, signer.keyHash);
           await send(`Auto fill: claim #${paid.ticket.number} paid`, paid.built, [signer], report);
-        } else {
+        } else if (job === "skip") {
           const skipped = await vault.skip(signer.wallet, signer.keyHash);
           await send(`Auto fill: cancelled claim #${skipped.ticket.number} removed from the queue`, skipped.built, [signer], report);
+        } else {
+          await send("Auto fill: fees owed sent to the fee address", await vault.collectFees(signer.wallet, signer.keyHash), [signer], report);
+          autoFeesFrom.current = poolAt;
         }
-        autoHandled.current = head.number;
+        if (job !== "fees" && head !== undefined) autoHandled.current = head.number;
         autoFails.current = 0;
       });
       if (ok) return;

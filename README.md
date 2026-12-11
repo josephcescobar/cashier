@@ -87,8 +87,10 @@ It has three parts:
 - **Create Vaults**: create a vault, fund it, pay the line, announce new terms,
   pause, send fees, create or rotate the API key, close and withdraw. Under
   Vault Controls, **Claim Fills** switches between Manual (the business presses
-  Pay for each claim) and Auto (the page pays the queue by itself, and clears
-  cancelled claims, signing with the vault's API key). Auto asks for the API
+  Pay for each claim) and Auto (the page pays the queue by itself, clears
+  cancelled claims, and sends the fees owed to the fee address once 1 tUSD or
+  more has built up and no claim can be paid, signing with the vault's API
+  key). Auto asks for the API
   key, keeps it in the page's memory only, and runs while the browser tab
   stays open; a reload turns it off. A vault
   made here pays Cashier's service fee: 1% of each paid claim, paid by the

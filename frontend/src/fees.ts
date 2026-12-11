@@ -23,3 +23,13 @@ export const serviceFee = {
 /** Whether a vault pays the service fee, at its rate and to its address. */
 export const paysServiceFee = (vault: { feeAddress: string; payFeeBps: number }): boolean =>
   vault.feeAddress === serviceFee.address && vault.payFeeBps === serviceFee.payFeeBps;
+
+/**
+ * With Auto fill on, the fees owed are sent on once this many whole
+ * stablecoins have built up. Sending smaller sums would cost the sender more
+ * in network fees and ADA than it moves.
+ */
+export const AUTO_SEND_FEES_FROM = 1n;
+
+/** That floor in a vault's smallest units. */
+export const autoSendFloor = (stableDecimals: number): bigint => AUTO_SEND_FEES_FROM * 10n ** BigInt(stableDecimals);

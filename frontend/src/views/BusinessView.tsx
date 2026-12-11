@@ -25,7 +25,7 @@ import { useState } from "react";
 import { type Report, useApp } from "../app";
 import { CREATION_STEPS, creationProgress, PHASE_TEXT, type Stage, stepsDone } from "../creation";
 import { networkId } from "../env";
-import { serviceFee } from "../fees";
+import { AUTO_SEND_FEES_FROM, paysServiceFee, serviceFee } from "../fees";
 import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
 import { apiKeyAddress, clearSetup, loadSetup, saveApiKeyAddress, saveSetup, type Setup } from "../storage";
 import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Switch, Tip, whole } from "./parts";
@@ -522,7 +522,7 @@ function ClaimFills({ hasApiKey }: { hasApiKey: boolean }) {
 const freshKeys = new Map<string, { apiKey: string; address: string }>();
 
 function ManageVault() {
-  const { chain, vault, data, wallets, balances, run, send, now } = useApp();
+  const { chain, vault, data, wallets, balances, run, send, now, autoFill } = useApp();
   const [fundText, setFundText] = useState("10000");
   const [termsText, setTermsText] = useState<TermsText | null>(null);
   const [showKeys, setShowKeys] = useState(false);
@@ -720,8 +720,16 @@ function ManageVault() {
         <ClaimFills hasApiKey={apiKeys.length > 0} />
         <div className="control">
           <div>
-            <strong>Fees owed: {coin(state.feesOwed)} {token}</strong>
-            <p className="fine">{percent(deployment.payFeeBps)} of each paid claim, sent to the protocol's address.</p>
+            <strong>
+              {paysServiceFee(deployment) ? "Cashier service fee owed" : "Fees owed"}: {coin(state.feesOwed)} {token}
+            </strong>
+            <p className="fine">
+              {percent(deployment.payFeeBps)} of each paid claim, set aside in the vault until it is sent to{" "}
+              {paysServiceFee(deployment) ? "Cashier's fee address" : "this vault's fee address"}.{" "}
+              {autoFill !== null
+                ? `Auto fill sends it by itself once ${amount(AUTO_SEND_FEES_FROM)} ${token} or more is owed and no claim can be paid.`
+                : "With Claim Fills on Auto it is sent by itself."}
+            </p>
           </div>
           <Action
             kind="plain"
