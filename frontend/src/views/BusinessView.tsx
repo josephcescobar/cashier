@@ -88,8 +88,7 @@ export function termsSentence(terms: Terms, token: string, units: Units): string
   const points = `${amount(terms.rateDen, units.pointDecimals)} point${terms.rateDen === 10n ** BigInt(units.pointDecimals) ? "" : "s"}`;
   return (
     `${points} will grant ${coin(terms.rateNum)} ${token} worth of value, ` +
-    `in claims of up to ${coin(terms.maxClaimAtLow)} ${token} per claim when the vault balance is ` +
-    `${coin(terms.lowBalanceLevel)} ${token} or less. ` +
+    `in claims of up to ${coin(terms.maxClaimAtLow)} ${token} per claim. ` +
     `Members can make ${plural(terms.claimsPerCycle, "claim")} every ${plural(terms.cycleDays, "day")}. ` +
     `Note: The size of the max claim increases based on vault balance.`
   );
