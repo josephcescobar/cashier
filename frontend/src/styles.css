@@ -200,7 +200,9 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 @media (prefers-reduced-motion: reduce) { .progress > span, .step-mark, .step:not(:last-child)::before { transition: none; } .step.active .step-mark { animation: none; } }
 
 /* A link at the bottom right of a section. */
-.card-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+.card-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; margin-top: 12px; }
+.card-foot p { margin: 0; }
+.card-foot > :last-child { margin-left: auto; }
 /* A later part of a section that holds several. */
 .card h3.part { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 
