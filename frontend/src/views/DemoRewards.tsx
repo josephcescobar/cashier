@@ -7,7 +7,8 @@ import { Card, Stat } from "./parts";
 // out as a page, with a table below it that says which part of the platform
 // integration guide builds each piece.
 
-const TOKEN = "tUSD";
+// The stablecoin a live vault pays claims in. The page is an illustration, so it names that one.
+const TOKEN = "USDCx";
 const ADDRESS = "addr_test1qz…7k4x9";
 
 /** A value shown where a member would type one. */
@@ -53,7 +54,7 @@ export function DemoRewards({ onOpenIntegration }: { onOpenIntegration: () => vo
             <div>
               <p className="demo-eyebrow">Your points</p>
               <p className="demo-points">5,000</p>
-              <p className="muted">Worth 500 USD at today's vault claim value</p>
+              <p className="muted">Worth 500 {TOKEN} at today's vault claim value</p>
             </div>
           </div>
 
