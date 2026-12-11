@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useApp } from "../app";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { serviceFee } from "../fees";
-import { closedVaults, createdBy, forgetVault, vaultCode } from "../storage";
+import { closedVaults, createdBy, forgetVault, savedVaults, vaultCode } from "../storage";
 import { ManageVault } from "./ManageVault";
 import { Card, Copy, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
 import { WalletCard } from "./WalletCard";
@@ -39,8 +39,39 @@ export function VaultView() {
         </div>
       )}
       <VaultDetails />
+      <OtherVaults />
       <VaultHistory />
     </>
+  );
+}
+
+/** The connected wallet's other vaults in use: choosing one shows it above, in the open one's place. */
+function OtherVaults() {
+  const { saved, wallets, openVault } = useApp();
+  const idOf = (v: { deployment: { seedUtxo: { txHash: string; outputIndex: number } } }) =>
+    `${v.deployment.seedUtxo.txHash}#${v.deployment.seedUtxo.outputIndex}`;
+  const others = savedVaults(wallets.business?.keyHash ?? null).filter((v) => !saved || idOf(v) !== idOf(saved));
+  if (others.length === 0) return null;
+  return (
+    <Card title="My other vaults" aside={<span className="chip">{others.length}</span>}>
+      <ul className="vault-list">
+        {others.map((v) => (
+          <li key={idOf(v)}>
+            <span>{v.name}</span>
+            <button
+              type="button"
+              className="button plain"
+              onClick={() => {
+                openVault(v);
+                window.scrollTo(0, 0);
+              }}
+            >
+              View
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -136,7 +167,7 @@ function RecordOnChain() {
 
 /** What anyone can see about a vault: its money, its terms and its line. */
 function VaultDetails() {
-  const { saved, vault, data, dataError, now, wallets } = useApp();
+  const { saved, vault, data, dataError, now, wallets, closeVault } = useApp();
   // The queue, the terms and the on-chain data are one section, out of the way until asked for.
   const [more, setMore] = useState(false);
   if (!saved || !vault) {
@@ -166,8 +197,11 @@ function VaultDetails() {
       <Card title={saved.name}>
         {dataError ? (
           <p className="warn">
-            This vault could not be read: {dataError}. If the local devnet was restarted, the vault is gone: choose
-            Forget at the top.
+            This vault could not be read: {dataError}. If the local devnet was restarted, the vault is gone:{" "}
+            <button type="button" className="link" onClick={() => closeVault(true)}>
+              take it off this list
+            </button>
+            .
           </p>
         ) : (
           <p className="muted">Reading the vault from the chain…</p>

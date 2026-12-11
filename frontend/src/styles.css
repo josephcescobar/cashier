@@ -38,8 +38,6 @@ main { display: flex; flex-direction: column; gap: 16px; }
 .brand-mark::after { top: 19px; right: 14px; }
 .top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 
-.picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; font-size: 13px; }
-.picker select { max-width: 220px; }
 
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tab { text-align: left; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; cursor: pointer; font: inherit; color: var(--muted); display: flex; flex-direction: column; }
@@ -237,3 +235,8 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .desk-mark-otc { background: var(--line); }
 .desk-mark-otc::before { background: var(--muted); }
 @media (max-width: 640px) { .desks { grid-template-columns: 1fr; } }
+.vault-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.vault-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.vault-list li:first-child { border-top: 0; padding-top: 0; }
+.vault-list li:last-child { padding-bottom: 0; }
+.vault-list span { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }

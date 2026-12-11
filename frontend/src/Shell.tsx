@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "./app";
 import { config, hasChain, isDevnet, networkName } from "./env";
-import { savedVaults } from "./storage";
 import { Landing, type Desk } from "./Landing";
 import { BusinessView } from "./views/BusinessView";
 import { MemberView } from "./views/MemberView";
@@ -17,44 +16,6 @@ const TABS: [Tab, string, string][] = [
   ["business", "Create Vaults", "Create a new vault"],
   ["member", "Learn", "all information about our services"],
 ];
-
-/** Choose among the connected wallet's vaults, or take the open one out of this browser's list. */
-function VaultPicker() {
-  const { saved, openVault, closeVault, wallets } = useApp();
-  const idOf = (v: { deployment: { seedUtxo: { txHash: string; outputIndex: number } } }) =>
-    `${v.deployment.seedUtxo.txHash}#${v.deployment.seedUtxo.outputIndex}`;
-  const vaults = savedVaults(wallets.business?.keyHash ?? null);
-
-  return (
-    <div className="picker">
-      {vaults.length > 0 && (
-        <select
-          aria-label="Vault"
-          value={saved ? idOf(saved) : ""}
-          onChange={(e) => {
-            const next = vaults.find((v) => idOf(v) === e.target.value);
-            if (next) openVault(next);
-          }}
-        >
-          {vaults.map((v) => (
-            <option key={idOf(v)} value={idOf(v)}>{v.name}</option>
-          ))}
-        </select>
-      )}
-      {saved && (
-        <button
-          type="button"
-          className="link"
-          onClick={() => {
-            if (window.confirm(`Forget “${saved.name}” in this browser? The vault itself stays on chain.`)) closeVault(true);
-          }}
-        >
-          Forget
-        </button>
-      )}
-    </div>
-  );
-}
 
 /** The desk the address names (#cash-out), or none for the front page. */
 function deskFromHash(): Desk | null {
@@ -95,7 +56,6 @@ export function Shell() {
         </div>
         <div className="top-right">
           <span className={`chip ${isDevnet ? "" : "chip-ok"}`}>{networkName}</span>
-          {desk === "cash-out" && hasChain && <VaultPicker />}
         </div>
       </header>
 
