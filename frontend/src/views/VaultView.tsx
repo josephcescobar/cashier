@@ -11,7 +11,7 @@ export function termsLines(terms: Terms, token: string, units: Units): string[] 
   const coin = (value: bigint) => amount(value, units.stableDecimals);
   return [
     `${amount(terms.rateDen, units.pointDecimals)} points are worth ${coin(terms.rateNum)} ${token}.`,
-    `The largest claim is ${coin(terms.maxClaimAtLow)} ${token} while ${coin(terms.lowBalanceLevel)} ${token} or less is available, and the same share of what is available above that.`,
+    `Max USD per claim is ${coin(terms.maxClaimAtLow)} ${token} while ${coin(terms.lowBalanceLevel)} ${token} or less is available in the vault, and it increases proportionally to vault balance.`,
     `Each member may claim ${amount(terms.claimsPerCycle)} time${terms.claimsPerCycle === 1n ? "" : "s"} every ${amount(terms.cycleDays)} day${terms.cycleDays === 1n ? "" : "s"}. The business checks this when it approves a claim.`,
   ];
 }
