@@ -196,6 +196,17 @@ export function ManageVault() {
       await send(done, await build(), [business!], report);
     });
 
+  // An action the chain accepts only from a set time. The countdown on the
+  // page runs on this computer's clock; the chain goes by the time of its
+  // latest block, which is a little behind. So the action first waits, saying
+  // so, until the chain has reached the time, and only then asks for a signature.
+  const fromTime = (title: string, done: string, time: number, what: string, build: () => Promise<Parameters<typeof send>[1]>) =>
+    void run(title, async (report) => {
+      report(`Waiting for the network to confirm that ${what} has ended. This usually takes under a minute`);
+      await waitUntil(chain!.provider, time);
+      await send(done, await build(), [business!], report);
+    });
+
   return (
     <>
       {status === "closed" && (
@@ -297,7 +308,11 @@ export function ManageVault() {
           {pending && (
             <Action
               kind="plain"
-              onClick={() => one("Put the announced terms into force", "Announced terms are now in force", () => vault.applyTerms(business!.wallet))}
+              onClick={() =>
+                fromTime("Put the announced terms into force", "Announced terms are now in force", pending.applyAfter, "the notice period", () =>
+                  vault.applyTerms(business!.wallet),
+                )
+              }
               why={notTermsOwner ?? (untilText(pending.applyAfter, now) ? `possible in ${untilText(pending.applyAfter, now)}` : null)}
             >
               Put the announced terms into force
@@ -392,7 +407,11 @@ export function ManageVault() {
               </Action>
               <Action
                 kind="danger"
-                onClick={() => one("Withdraw unused funds", "Unused funds withdrawn", () => vault.withdrawRemaining(business!.wallet, key))}
+                onClick={() =>
+                  fromTime("Withdraw unused funds", "Unused funds withdrawn", closingEnds, "the closing period", () =>
+                    vault.withdrawRemaining(business!.wallet, key),
+                  )
+                }
                 why={
                   notCreator ??
                   (untilText(closingEnds, now)
