@@ -5,7 +5,7 @@ import { useApp } from "../app";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { serviceFee } from "../fees";
 import { closedVaults, forgetVault, vaultCode } from "../storage";
-import { Card, Copy, Ident, Stat } from "./parts";
+import { Card, Copy, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
 
 export function termsLines(terms: Terms, token: string, units: Units): string[] {
   const coin = (value: bigint) => amount(value, units.stableDecimals);
@@ -129,11 +129,7 @@ function VaultDetails() {
     <>
       <Card
         title={saved.name}
-        aside={
-          <span className={`chip ${status === "open" ? "chip-ok" : status === "closed" ? "" : "chip-warn"}`}>
-            {{ open: "Open", paused: "Paused", closing: "Closing", closed: "Closed" }[status]}
-          </span>
-        }
+        aside={<IntakeStatus intake={intakeOf(state.paused, closingEnds, now)} />}
       >
         <div className="stats">
           <Stat label="In the vault" value={coin(pool.balance)} note={token} />

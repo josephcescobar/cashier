@@ -28,7 +28,7 @@ import { networkId } from "../env";
 import { serviceFee } from "../fees";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { apiKeyAddress, clearSetup, loadSetup, saveApiKeyAddress, saveSetup, type Setup } from "../storage";
-import { Action, Card, Copy, Field, Ident, Tip, whole } from "./parts";
+import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Tip, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const MINUTE = 60_000;
@@ -465,7 +465,7 @@ function ManageVault() {
   const closingEnds = state.closingSince === null ? null : Number(state.closingSince) + deployment.closingPeriod;
   const status = vaultStatus(pool, deployment.closingPeriod, now);
   // Once the closing period has ended, the vault takes no new claims.
-  const intake = closingEnds !== null && now >= closingEnds ? "closed" : state.paused ? "paused" : "open";
+  const intake = intakeOf(state.paused, closingEnds, now);
 
   const fundAmount = toUnits(fundText, units.stableDecimals);
   const editing = termsText ?? toText(terms, units);
@@ -598,10 +598,7 @@ function ManageVault() {
             <div className="control-head">
               <strong>Claims Status</strong>
               <Tip text="Current claim status at claim point." />
-              <span className={`status status-${{ open: "on", paused: "paused", closed: "off" }[intake]}`} role="status">
-                <span className="status-dot" aria-hidden="true" />
-                {{ open: "Intaking claims", paused: "Claim intake paused", closed: "Claim intake closed" }[intake]}
-              </span>
+              <IntakeStatus intake={intake} />
             </div>
             <p className="fine">Pausing takes effect at once. Claims already in line are still paid.</p>
           </div>

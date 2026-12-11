@@ -56,6 +56,22 @@ export function Tip({ text }: { text: string }) {
   );
 }
 
+export type Intake = "open" | "paused" | "closed";
+
+/** Whether a vault takes new claims: once its closing period has ended it takes none. */
+export const intakeOf = (paused: boolean, closingEnds: number | null, now: number): Intake =>
+  closingEnds !== null && now >= closingEnds ? "closed" : paused ? "paused" : "open";
+
+/** Whether a vault is taking new claims, as a coloured mark. */
+export function IntakeStatus({ intake }: { intake: Intake }) {
+  return (
+    <span className={`status status-${{ open: "on", paused: "paused", closed: "off" }[intake]}`} role="status">
+      <span className="status-dot" aria-hidden="true" />
+      {{ open: "Intaking claims", paused: "Claim intake paused", closed: "Claim intake closed" }[intake]}
+    </span>
+  );
+}
+
 /**
  * A box over the page that asks for one thing. Escape, the Close button and a
  * click outside the box all dismiss it.
