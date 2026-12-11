@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { CASHIER_FEE_ADDRESS, paysServiceFee, SERVICE_FEE_BPS, serviceFee } from "./fees";
 import { amount, duration, percent, short, tokenLabel, untilText } from "./format";
-import { createdBy, parseVaultCode, vaultCode } from "./storage";
+import { createdBy } from "./storage";
 
 const record = { seedUtxo: { txHash: "aa".repeat(32), outputIndex: 1 }, authKeyHash: "bb".repeat(28), applyDelay: 60_000 };
 const deployment: VaultDeployment = {
@@ -21,35 +21,6 @@ const deployment: VaultDeployment = {
     wallet: { txHash: "ee".repeat(32), outputIndex: 1 },
   },
 };
-
-describe("vault codes", () => {
-  it("round-trip a vault, with a name that is not plain ASCII", () => {
-    const vault = { name: "Café “Rewards”", deployment };
-    expect(parseVaultCode(vaultCode(vault))).toEqual(vault);
-  });
-
-  it("accept the deployment as plain JSON too", () => {
-    expect(parseVaultCode(JSON.stringify({ name: "A", deployment })).deployment).toEqual(deployment);
-  });
-
-  it("accept a deployment on its own, as the command-line tool saves it", () => {
-    expect(parseVaultCode(JSON.stringify(deployment))).toEqual({ name: "Shared vault", deployment });
-  });
-
-  it("leave out what only this browser keeps about a vault", () => {
-    const closed = { at: 1, claims: 2, poolAddress: "addr_test1…" };
-    expect(parseVaultCode(vaultCode({ name: "A", deployment, closed }))).toEqual({ name: "A", deployment });
-  });
-
-  it("refuse text that is not a vault", () => {
-    expect(() => parseVaultCode("hello")).toThrow("not a vault code");
-  });
-
-  it("refuse a vault whose scripts were never published", () => {
-    const { refs: _refs, ...unfinished } = deployment;
-    expect(() => parseVaultCode(JSON.stringify({ name: "A", deployment: unfinished }))).toThrow("incomplete");
-  });
-});
 
 describe("whose vault", () => {
   it("is the wallet's that created it, and nobody's while no wallet is connected", () => {

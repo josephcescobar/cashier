@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useApp } from "../app";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { serviceFee } from "../fees";
-import { closedVaults, createdBy, forgetVault, savedVaults, vaultCode } from "../storage";
+import { closedVaults, createdBy, forgetVault, savedVaults } from "../storage";
 import { ManageVault } from "./ManageVault";
-import { Card, Copy, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
+import { Card, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 export function termsLines(terms: Terms, token: string, units: Units): string[] {
@@ -252,10 +252,6 @@ function VaultDetails() {
           </p>
         )}
         <div className="card-foot">
-          <p className="fine">
-            Share this vault{" "}
-            <Copy text={vaultCode(saved)} label="Copy vault code" />
-          </p>
           <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>
             {more ? "Hide" : "Manage Vault"}
           </button>

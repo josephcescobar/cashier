@@ -122,31 +122,6 @@ export function selectVault(deployment: VaultDeployment): void {
   write(CURRENT, deployment.seedUtxo);
 }
 
-/** A vault as text that can be shared: everything in it is public chain data. */
-export function vaultCode(vault: SavedVault): string {
-  const { name, deployment } = vault;
-  return btoa(unescape(encodeURIComponent(JSON.stringify({ name, deployment }))));
-}
-
-export function parseVaultCode(code: string): SavedVault {
-  let parsed: SavedVault;
-  try {
-    const text = code.trim();
-    parsed = JSON.parse(text.startsWith("{") ? text : decodeURIComponent(escape(atob(text)))) as SavedVault;
-  } catch {
-    throw new Error("That is not a vault code");
-  }
-  // A deployment on its own, as the command-line tool saves it, is a vault too.
-  if (parsed && !parsed.deployment && (parsed as unknown as VaultDeployment).seedUtxo) {
-    parsed = { name: "Shared vault", deployment: parsed as unknown as VaultDeployment };
-  }
-  const d = parsed?.deployment;
-  if (!d?.seedUtxo?.txHash || !d.keys || !d.terms || !d.stable || !d.refs) {
-    throw new Error("That vault code is incomplete");
-  }
-  return { name: String(parsed.name || "Shared vault"), deployment: d };
-}
-
 // ---------------------------------------------------------------- setup
 
 /** How far the creation of a vault has got, so a stopped run can continue. */
