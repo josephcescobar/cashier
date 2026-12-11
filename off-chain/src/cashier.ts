@@ -37,10 +37,12 @@ import {
   applyParts,
   credentialToData,
   launchParts,
+  mintRedeemer,
   outputRefToData,
   proposalTiming,
   proposeParts,
   SETTINGS_TOKEN_NAME,
+  settingsDatumToData,
   settingsScript,
   settingsScriptAddress,
   settingsTypedScript,
@@ -721,6 +723,82 @@ export async function vaultSeed(
   );
   if (made === undefined) throw new Error("The seed was not found in the transaction");
   return { seed: { txHash: built.txHash, outputIndex: made.outputIndex }, built };
+}
+
+/** Label of the terms' output in `startVault`. The keys' output keeps the library's own. */
+const TERMS_OUTPUT = "terms";
+
+/**
+ * Build the one transaction a new vault starts from. It launches both Settings
+ * instances (the approval keys, in force at once, and the terms, changed with
+ * `noticePeriod` ms of notice) and sets aside the UTxO the vault is created
+ * from. One UTxO of the payer's seeds both instances: their scripts differ, so
+ * their policies do too. Send it before `Vault.prepare`.
+ *
+ * It does in one signature what `launchKeys`, `launchTerms` and `vaultSeed` do
+ * in two or three.
+ */
+export async function startVault(
+  chain: Chain,
+  payer: TxWallet,
+  p: { approvalKeyHashes: string[]; terms: Terms; noticePeriod: number },
+): Promise<{ built: BuiltTx; keys: SettingsRecord; terms: SettingsRecord; seedUtxo: OutRef }> {
+  const builder = new TxBuilder(chain);
+  const { utxos, changeAddress } = await builder.readPayer(payer);
+  const seed = utxos[0];
+  if (seed === undefined) throw new Error("The wallet holds no UTxOs");
+
+  const authKeyHash = paymentKeyHash(changeAddress);
+  const seedUtxo = { txHash: seed.txHash, outputIndex: seed.outputIndex };
+  const keys: SettingsRecord = { seedUtxo, authKeyHash, applyDelay: 0 };
+  const terms: SettingsRecord = { seedUtxo, authKeyHash, applyDelay: p.noticePeriod };
+  const networkId = networkIdOf(chain.network);
+  const termsScriptOf = termsScript(terms);
+  const termsPolicy = resolveScriptHash(termsScriptOf.code, termsScriptOf.version);
+
+  const parts = [
+    // The approval keys, as the library launches a Settings instance: it
+    // spends the seed and asks for the owner's signature.
+    ...launchParts({
+      script: keysScript(keys),
+      seedUtxo: toMeshUtxo(seed),
+      datum: {
+        current: walletConfigToData({ members: p.approvalKeyHashes, threshold: 1 }),
+        next: null,
+        nextApply: null,
+      },
+      applyAuth: { kind: "key", hash: authKeyHash },
+      networkId,
+      minUtxoLovelace: 2_000_000n,
+    }),
+    // The terms ride along: the same seed and signer, their own token and output.
+    mint.plutus({
+      script: termsScriptOf,
+      redeemer: { data: (tx) => mintRedeemer(tx.output(TERMS_OUTPUT)) },
+      assets: { [SETTINGS_TOKEN_NAME]: 1n },
+    }),
+    output({
+      label: TERMS_OUTPUT,
+      address: settingsScriptAddress(termsScriptOf, networkId),
+      value: { lovelace: 2_000_000n, [termsPolicy + SETTINGS_TOKEN_NAME]: 1n },
+      datum: {
+        type: "inline",
+        data: settingsDatumToData({ current: termsSettingToData(p.terms), next: null, nextApply: null }),
+      },
+    }),
+    // What the vault is created from. It comes back when the vault is created.
+    output({ address: changeAddress, value: { lovelace: SEED_LOVELACE } }),
+  ];
+  const built = await builder.build(parts, { payer });
+  const made = built.outputs.find(
+    (o) =>
+      o.address === changeAddress &&
+      !o.change &&
+      Object.keys(o.value).every((unit) => unit === "lovelace") &&
+      BigInt(o.value.lovelace ?? 0n) === SEED_LOVELACE,
+  );
+  if (made === undefined) throw new Error("The seed was not found in the transaction");
+  return { built, keys, terms, seedUtxo: { txHash: built.txHash, outputIndex: made.outputIndex } };
 }
 
 // ------------------------------------------------------------------ the vault

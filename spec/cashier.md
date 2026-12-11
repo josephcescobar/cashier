@@ -240,7 +240,9 @@ one such transaction per block. Off-chain code retries when two collide.
 
 ### Create a vault
 
-1. Launch the two Settings instances.
+1. Launch the two Settings instances and set aside `seed`, in one
+   transaction. One UTxO seeds both instances: their scripts differ, so their
+   policy ids do too.
 2. Publish the `cashier` and Smart Wallet scripts as reference scripts and
    register `vault_admin`, without spending `seed`. Later transactions refer to
    the published scripts instead of carrying them: together they are too large

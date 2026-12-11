@@ -5,12 +5,10 @@ import { type BuiltTx, MeshWallet, YaciProvider } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import {
-  chooseVaultSeed,
   demoToken,
-  launchKeys,
-  launchTerms,
   mintDemoToken,
   paymentKeyHash,
+  startVault,
   type Terms,
   Vault,
   type VaultDeployment,
@@ -150,17 +148,20 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
       cycleDays: 7n,
     };
 
-    // The two Settings instances: who approves payments, and the terms.
-    const keys = await launchKeys(chain, business.wallet, [businessKey]);
-    await send(keys.built);
-    // A change to the terms needs 5 seconds' notice here; 7 days in real use.
-    const termsLaunch = await launchTerms(chain, business.wallet, terms, 5_000);
-    await send(termsLaunch.built);
+    // One transaction starts the vault: the two Settings instances (who
+    // approves payments, and the terms) and the UTxO the vault is created
+    // from. A change to the terms needs 5 seconds' notice here; 7 days in real use.
+    const started = await startVault(chain, business.wallet, {
+      approvalKeyHashes: [businessKey],
+      terms,
+      noticePeriod: 5_000,
+    });
+    await send(started.built);
 
     let deployment: VaultDeployment = {
-      seedUtxo: await chooseVaultSeed(chain, business.wallet),
-      keys: keys.record,
-      terms: termsLaunch.record,
+      seedUtxo: started.seedUtxo,
+      keys: started.keys,
+      terms: started.terms,
       stable: { policyId: token.policyId, name: token.name },
       creatorKeyHash: businessKey,
       // 20 seconds here; 90 days in real use.

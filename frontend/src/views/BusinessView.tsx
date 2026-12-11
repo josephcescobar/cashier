@@ -3,6 +3,7 @@ import {
   fromUnits,
   launchKeys,
   launchTerms,
+  startVault,
   newApiKey,
   openApiKey,
   payFee,
@@ -252,26 +253,38 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         };
       };
       try {
-        if (!progress.keys) {
+        if (!progress.keys && !progress.terms && !progress.seedUtxo) {
+          // One transaction: the approval key, the terms and the UTxO the vault is created from.
           const tell = begin(0);
+          const started = await startVault(chain!, w.wallet, {
+            approvalKeyHashes: [w.keyHash],
+            terms: parsed!,
+            noticePeriod: notice,
+          });
+          await send("1 of 3: approval key and terms recorded", started.built, [w], tell);
+          keep({ ...progress, keys: started.keys, terms: started.terms, seedUtxo: started.seedUtxo });
+        }
+        // A creation begun when those were separate transactions finishes them one by one.
+        if (!progress.keys) {
+          const tell = begin(0, "Recording your approval key");
           const keys = await launchKeys(chain!, w.wallet, [w.keyHash]);
-          await send("1 of 4: approval key recorded", keys.built, [w], tell);
+          await send("Approval key recorded", keys.built, [w], tell);
           keep({ ...progress, keys: keys.record });
         }
         if (!progress.terms) {
-          const tell = begin(1);
+          const tell = begin(0, "Recording the terms");
           const launched = await launchTerms(chain!, w.wallet, parsed!, notice);
-          await send("2 of 4: terms recorded", launched.built, [w], tell);
+          await send("Terms recorded", launched.built, [w], tell);
           keep({ ...progress, terms: launched.record });
         }
         if (!progress.seedUtxo) {
-          const tell = begin(2, "Setting aside the ADA the vault is created from");
+          const tell = begin(0, "Setting aside the ADA the vault is created from");
           const { seed, built } = await vaultSeed(chain!, w.wallet);
           if (built !== null) await send("The vault's seed set aside", built, [w], tell);
           keep({ ...progress, seedUtxo: seed });
         }
         if (!progress.deployment) {
-          const tell = begin(2);
+          const tell = begin(1);
           const draft: VaultDeployment = {
             seedUtxo: progress.seedUtxo!,
             keys: progress.keys!,
@@ -286,17 +299,17 @@ function CreateVault({ onDone }: { onDone: () => void }) {
             ...(progress.units ? { units: progress.units } : {}),
           };
           const prepared = await new Vault(chain!, draft).prepare(w.wallet);
-          await send("3 of 4: the vault's rules published", prepared.built, [w], tell);
+          await send("2 of 3: the vault's rules published", prepared.built, [w], tell);
           keep({ ...progress, deployment: prepared.deployment });
         }
-        const tell = begin(3);
+        const tell = begin(2);
         const vault = new Vault(chain!, progress.deployment!);
         // A run that stopped right after the last step has nothing left to send.
         const exists = await vault.pool().then(
           () => true,
           () => false,
         );
-        if (!exists) await send("4 of 4: vault created", await vault.create(w.wallet), [w], tell);
+        if (!exists) await send("3 of 3: vault created", await vault.create(w.wallet), [w], tell);
         openVault({ name: progress.name, deployment: progress.deployment! });
         clearSetup();
         setSetup(null);
@@ -388,8 +401,8 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         steps
       ) : (
         <p className="fine">
-          Creating a vault takes four steps, each signed in your wallet (one of them may ask twice). About 60 test ADA
-          stays locked with the vault's published rules.
+          Creating a vault takes three steps, each signed in your wallet. About 60 test ADA stays locked with the
+          vault's published rules.
         </p>
       )}
     </Card>

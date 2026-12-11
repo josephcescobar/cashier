@@ -12,6 +12,7 @@ import {
   mintDemoToken,
   paymentKeyHash,
   STANDARD_UNITS,
+  startVault,
   type Terms,
   toUnits,
   type Units,
@@ -275,6 +276,20 @@ async function createVault(session: Session, options: Record<string, string>): P
   const noticePeriod = Number(options.notice ?? 7 * DAY_MS);
   const token = demoToken();
 
+  if (!setup.keys && !setup.terms && !setup.seedUtxo) {
+    // One transaction: the approval keys, the terms and the UTxO the vault is created from.
+    const started = await startVault(session.chain, session.wallet, {
+      approvalKeyHashes: [session.keyHash],
+      terms,
+      noticePeriod,
+    });
+    await send(session, "Approval keys, terms and the vault's seed", started.built);
+    setup.keys = started.keys;
+    setup.terms = started.terms;
+    setup.seedUtxo = started.seedUtxo;
+    save();
+  }
+  // A setup begun before those were one transaction finishes them one by one.
   if (!setup.keys) {
     const keys = await launchKeys(session.chain, session.wallet, [session.keyHash]);
     await send(session, "Approval keys", keys.built);

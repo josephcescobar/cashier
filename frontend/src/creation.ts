@@ -1,4 +1,4 @@
-// Creating a vault takes several transactions, each signed in the creator's
+// Creating a vault takes three transactions, each signed in the creator's
 // wallet. This is what each one does, and how far along a creation is.
 
 /** What a transaction is waiting on. */
@@ -9,16 +9,12 @@ export type Stage = { step: number; phase: Phase; note?: string };
 
 export const CREATION_STEPS = [
   {
-    title: "Record your approval key",
-    what: "Names your wallet as the one that approves every claim and payment.",
-  },
-  {
-    title: "Record the terms",
-    what: "Puts the vault's terms on chain, where members can read them.",
+    title: "Record your approval key and the terms",
+    what: "Names your wallet as the one that approves every claim and payment, puts the vault's terms on chain where members can read them, and sets aside a little ADA the vault is created from.",
   },
   {
     title: "Publish the vault's rules",
-    what: "Puts the rules the vault must follow on chain. Your wallet may ask twice here: once to set aside a little ADA the vault is created from.",
+    what: "Puts the rules the vault must follow on chain.",
   },
   {
     title: "Create the vault",
@@ -36,11 +32,16 @@ export const PHASE_TEXT: Record<Phase, string> = {
 /** How much of a step is behind it at each phase, for the bar. */
 const PHASE_PART: Record<Phase, number> = { prepare: 0.1, sign: 0.3, submit: 0.6, confirm: 0.8 };
 
-/** How many steps a creation has finished, from what it has saved. */
-export function stepsDone(setup: { keys?: unknown; terms?: unknown; deployment?: unknown } | null): number {
-  if (!setup?.keys) return 0;
-  if (!setup.terms) return 1;
-  return setup.deployment ? 3 : 2;
+/**
+ * How many steps a creation has finished, from what it has saved. The first
+ * step is done once the approval key, the terms and the seed are all in place:
+ * a creation begun when those were separate transactions may hold only some.
+ */
+export function stepsDone(
+  setup: { keys?: unknown; terms?: unknown; seedUtxo?: unknown; deployment?: unknown } | null,
+): number {
+  if (!setup?.keys || !setup.terms || !setup.seedUtxo) return 0;
+  return setup.deployment ? 2 : 1;
 }
 
 export type StepState = "done" | "active" | "next" | "later";
