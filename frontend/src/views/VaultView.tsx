@@ -157,7 +157,7 @@ function VaultDetails() {
         )}
       </Card>
 
-      <Card title="The line" aside={<span className="muted">paid strictly in this order, each in full</span>}>
+      <Card title="Claims on Queue" aside={<span className="muted">paid strictly in this order, each in full</span>}>
         {tickets.length === 0 ? (
           <p className="muted">Nobody is waiting.</p>
         ) : (
