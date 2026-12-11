@@ -48,7 +48,7 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
             {WALLET_PARTNERS.map((w) => (
               <li key={w.name}>
                 <a className="wallet-option" href={w.url} target="_blank" rel="noreferrer">
-                  <span className="wallet-initial" aria-hidden="true">{w.name[0]}</span>
+                  {w.logo ? <img src={w.logo} alt="" /> : <span className="wallet-initial" aria-hidden="true">{w.name[0]}</span>}
                   <span className="wallet-about">
                     <span>{w.name}</span>
                     <small>{w.about}</small>

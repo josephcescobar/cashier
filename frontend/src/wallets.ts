@@ -36,7 +36,8 @@ const injected = (): Record<string, Cip30Entry> =>
  * Wallets suggested to someone who has none installed. Each links to the
  * wallet's own site, never to a store listing, which is easier to imitate.
  */
-export const WALLET_PARTNERS: { name: string; url: string; about: string }[] = [
+export const WALLET_PARTNERS: { name: string; url: string; about: string; logo?: string }[] = [
+  // `logo` is the partner's own logo file, served from public/partners/. Without one, its initial is shown.
   { name: "Eternl", url: "https://eternl.io", about: "A Cardano wallet for your browser" },
 ];
 
