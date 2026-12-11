@@ -198,3 +198,6 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .step-what { font-size: 13px; color: var(--muted); }
 .step-now { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft); }
 @media (prefers-reduced-motion: reduce) { .progress > span, .step-mark, .step:not(:last-child)::before { transition: none; } .step.active .step-mark { animation: none; } }
+
+/* A link at the bottom right of a section. */
+.card-foot { display: flex; justify-content: flex-end; margin-top: 12px; }

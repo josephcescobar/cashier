@@ -86,6 +86,8 @@ function VaultHistory() {
 /** What anyone can see about a vault: its money, its terms and its line. */
 function VaultDetails() {
   const { saved, vault, data, dataError, now } = useApp();
+  // The queue, the terms and the on-chain data stay out of the way until asked for.
+  const [more, setMore] = useState(false);
   if (!saved || !vault) {
     return (
       <Card title="No vault open">
@@ -155,8 +157,15 @@ function VaultDetails() {
             claim can use.
           </p>
         )}
+        <div className="card-foot">
+          <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>
+            {more ? "Fewer Vault Details" : "More Vault Details"}
+          </button>
+        </div>
       </Card>
 
+      {more && (
+        <>
       <Card title="Claims on Queue" aside={<span className="muted">paid strictly in this order, each in full</span>}>
         {tickets.length === 0 ? (
           <p className="muted">Nobody is waiting.</p>
@@ -262,6 +271,8 @@ function VaultDetails() {
           <Copy text={vaultCode(saved)} label="Copy vault code" />
         </p>
       </Card>
+        </>
+      )}
     </>
   );
 }
