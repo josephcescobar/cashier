@@ -222,20 +222,47 @@ browser, whose key hash is named among the vault's approval keys.
   accepts its signature.
 - The creator's own key stays registered next to it, since pausing, paying,
   closing and withdrawing also need an approval key's signature.
+- It names its vault. The key an admin copies is the signing key followed by
+  the vault's seed (`xprv1….<tx hash>.<index>`), which is public. A server
+  that holds the key finds the vault on chain by itself, from the record its
+  creation left there.
 
-On the server, the key goes in the environment in place of `MNEMONIC`, with
-the vault's public details in `off-chain/vault.json`:
+On the server, the key goes in the environment in place of `MNEMONIC`. Nothing
+else about the vault is needed: the first command finds the key's vault on
+chain and keeps its public details in `off-chain/vault.json`.
 
 ```bash
 CASHIER_API_KEY=xprv1...   # in off-chain/.env.local
 just -f off-chain/Justfile cashier wallet                             # the key's own wallet: send it some ADA
+just -f off-chain/Justfile cashier info                               # the vault's figures, as JSON
 just -f off-chain/Justfile cashier place 1000 <memberRef> <address>   # a claim that pays out to a member
 just -f off-chain/Justfile cashier pay
 ```
 
+`info` prints what a business shows its members, so they can see the funds
+behind their points before they claim:
+
+```json
+{
+  "token": "tUSD",
+  "vaultBalance": "10000",
+  "available": "9848.5",
+  "maxUsdPerClaim": "98.485",
+  "claimsOnQueue": 2,
+  "claimsOnQueueTotal": "150.5",
+  "status": "open",
+  "acceptingClaims": true,
+  "decimals": 6,
+  "readAt": "2026-12-11T15:00:00.000Z"
+}
+```
+
 The key's wallet pays the transaction fee and each claim's deposit. In code,
-`openApiKey` from the off-chain library gives the same wallet to pass to
-`vault.place` and `vault.pay`.
+`vaultOfApiKey` from the off-chain library gives the key's vault,
+`vaultInfo` its figures (`vaultInfoByApiKey` does both), and `openApiKey` the
+wallet to pass to `vault.place` and `vault.pay`. The figures are public chain
+data: the key is how the server knows which vault is its own. `vaultOfApiKey`
+refuses a key that has been rotated out.
 
 ## Network
 

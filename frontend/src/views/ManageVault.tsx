@@ -1,4 +1,5 @@
 import {
+  apiKeyFor,
   newApiKey,
   openApiKey,
   payFee,
@@ -173,7 +174,8 @@ export function ManageVault() {
       await waitUntil(chain!.provider, proposal.applyAfter);
       await send("2 of 2: new API key in force", await vault.applyApprovalKeys(business!.wallet), [business!], report);
       saveApiKeyAddress(hash, address);
-      freshKeys.set(vaultId, { apiKey, address });
+      // As the admin gets it, the key names this vault, so a server finds the vault with the key alone.
+      freshKeys.set(vaultId, { apiKey: apiKeyFor(apiKey, deployment.seedUtxo), address });
     });
 
   const head = tickets[0]?.ticket;
@@ -437,15 +439,17 @@ export function ManageVault() {
           <div>
             <div className="control-head">
               <strong>API key</strong>
-              <Tip text="The key your platform's server uses to send your members' claims to the vault." />
+              <Tip text="The key your platform's server uses to send your members' claims to the vault and to read the vault's figures." />
               <span className={apiKeys.length > 0 ? "status status-on" : "status status-off"}>
                 <span className="status-dot" aria-hidden="true" />
                 {apiKeys.length === 0 ? "No API key yet" : apiKeys.length === 1 ? "Active" : `${apiKeys.length} keys active`}
               </span>
             </div>
             <p className="fine">
-              It goes in your platform's environment variables. It can approve claims and keep the line moving, and
-              nothing else. If it leaks, rotate it: the old key stops working a minute or two later.
+              It goes in your platform's environment variables. With it your server can approve claims, keep the line
+              moving, and read this vault's figures to show your members: Vault Balance, Available, Max USD per claim
+              and Claims on Queue. It can do nothing else. If it leaks, rotate it: the old key stops working a minute
+              or two later.
             </p>
             {showKeys &&
               apiKeys.map((hash) => (

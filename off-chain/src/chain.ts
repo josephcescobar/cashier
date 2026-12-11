@@ -29,14 +29,34 @@ export function newApiKey(): string {
   return MeshWallet.brew(true) as string;
 }
 
+/** A UTxO by transaction and output index. */
+type Ref = { txHash: string; outputIndex: number };
+
+// As an admin gets it, an API key also names the vault it was made for: the
+// signing key, then the vault's seed, `xprv1….<seed tx hash>.<output index>`.
+// The seed is public; it only says where to look. A key made before this is
+// the signing key alone.
+
+/** The signing key in an API key, and the seed of the vault it names, if it names one. */
+export function parseApiKey(apiKey: string): { key: string; vault: Ref | null } {
+  const match = /^(xprv1[0-9a-z]{50,})(?:\.([0-9a-f]{64})\.(\d{1,5}))?$/.exec(apiKey.trim());
+  if (match === null) throw new Error("That is not a Cashier API key");
+  const [, key, txHash, index] = match;
+  return { key: key!, vault: txHash === undefined ? null : { txHash, outputIndex: Number(index) } };
+}
+
+/** An API key as an admin gets it: the signing key, naming the vault with this seed. */
+export function apiKeyFor(key: string, seed: Ref): string {
+  return `${parseApiKey(key).key}.${seed.txHash}.${seed.outputIndex}`;
+}
+
 /** Open the wallet an API key stands for. Without a provider it can sign but not look anything up. */
 export async function openApiKey(options: {
   apiKey: string;
   networkId: 0 | 1;
   provider?: ChainProvider;
 }): Promise<MeshWallet> {
-  const bech32 = options.apiKey.trim();
-  if (!/^xprv1[0-9a-z]{50,}$/.test(bech32)) throw new Error("That is not a Cashier API key");
+  const bech32 = parseApiKey(options.apiKey).key;
   const wallet = new MeshWallet({
     networkId: options.networkId,
     fetcher: options.provider,

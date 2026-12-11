@@ -111,6 +111,56 @@ export async function findVaults(chain: Chain, creator: string): Promise<FoundVa
   return [...found.values()];
 }
 
+/**
+ * The record of the vault created from `seed`, or null when it has none yet.
+ * A vault's creation spends its seed and carries its record, so the record is
+ * looked for there first; one recorded later is found among all records, and
+ * counts only when the creator named in it paid for it.
+ */
+export async function findVaultBySeed(
+  chain: Chain,
+  seed: { txHash: string; outputIndex: number },
+): Promise<FoundVault | null> {
+  const { provider } = chain;
+  const isIt = (record: VaultRecord | null): record is VaultRecord =>
+    record !== null &&
+    record.deployment.seedUtxo.txHash === seed.txHash &&
+    record.deployment.seedUtxo.outputIndex === seed.outputIndex;
+
+  try {
+    const made = (await provider.get(`txs/${seed.txHash}/utxos`)) as {
+      outputs?: { output_index: number; consumed_by_tx?: string | null }[];
+    };
+    const spentBy = made.outputs?.find((o) => o.output_index === seed.outputIndex)?.consumed_by_tx;
+    if (spentBy) {
+      const entries = (await provider.get(`txs/${spentBy}/metadata`)) as { label: string; json_metadata: unknown }[];
+      const entry = entries.find((e) => String(e.label) === String(VAULT_RECORD_LABEL));
+      const record = entry ? decodeVaultRecord(entry.json_metadata) : null;
+      if (isIt(record)) return { ...record, txHash: spentBy };
+    }
+  } catch {
+    // An indexer that does not say what spent an output: look among the records instead.
+  }
+
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    let entries: { tx_hash: string; json_metadata: unknown }[];
+    try {
+      entries = await provider.get(`metadata/txs/labels/${VAULT_RECORD_LABEL}?count=100&page=${page}&order=desc`);
+    } catch (error) {
+      if (isNotFound(error)) break;
+      throw error;
+    }
+    if (!Array.isArray(entries)) break;
+    for (const entry of entries) {
+      const record = decodeVaultRecord(entry.json_metadata);
+      if (!isIt(record)) continue;
+      if (await paidBy(chain, entry.tx_hash, record.deployment.creatorKeyHash)) return { ...record, txHash: entry.tx_hash };
+    }
+    if (entries.length < 100) break;
+  }
+  return null;
+}
+
 /** Whether a provider error is a 404. Mesh's providers throw it as JSON text with a `status`. */
 export function isNotFound(error: unknown): boolean {
   if ((error as { status?: unknown })?.status === 404) return true;

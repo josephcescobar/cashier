@@ -22,6 +22,8 @@ import {
   vaultScripts,
   vaultSeed,
 } from "./cashier.js";
+import { parseApiKey } from "./chain.js";
+import { vaultInfo, vaultOfApiKey } from "./info.js";
 import {
   type ChainProvider,
   createWalletFromEnv,
@@ -44,6 +46,7 @@ import {
 //   npx tsx src/cli.ts mint-demo <amount> mint the demo token (test networks)
 //   npx tsx src/cli.ts create-vault       create a vault; safe to re-run if it stops
 //   npx tsx src/cli.ts addresses          the vault's script addresses and policy ids
+//   npx tsx src/cli.ts info               the vault's figures as JSON, for a business's own site
 //   npx tsx src/cli.ts fund <amount>
 //   npx tsx src/cli.ts place <points> [memberRefHex] [payoutAddress]
 //   npx tsx src/cli.ts pay | skip | collect-fees | pause | unpause
@@ -52,8 +55,9 @@ import {
 //   npx tsx src/cli.ts start-closing | cancel-closing | withdraw
 //
 // On a business's server the wallet is the vault's API key (CASHIER_API_KEY)
-// instead: it can `place` a claim that pays out to a member's address, and
-// `pay` the line. The vault itself is read from vault.json.
+// instead: it can `place` a claim that pays out to a member's address, `pay`
+// the line, and print the vault's figures with `info`. The key names its
+// vault, which is found on chain and kept in vault.json from then on.
 //
 // Amounts and points are typed and printed as people write them: "1.5", not
 // 1500000. A new vault counts the stablecoin to 6 decimal places and points to
@@ -125,6 +129,8 @@ type Session = {
   keyHash: string;
   networkId: 0 | 1;
   networkName: string;
+  /** The API key the wallet was opened from, when it was. */
+  apiKey?: string;
 };
 
 async function openSession(): Promise<Session | null> {
@@ -145,7 +151,29 @@ async function openSession(): Promise<Session | null> {
     keyHash: paymentKeyHash(address),
     networkId: env.env.networkId,
     networkName: env.env.provider.kind === "yaci" ? "local devnet" : env.env.network,
+    ...(env.env.apiKey ? { apiKey: env.env.apiKey } : {}),
   };
+}
+
+/**
+ * On a business's server the API key says which vault is its own. With no
+ * vault.json yet, the vault is found on chain and saved there. With one, it
+ * must be the vault the key names.
+ */
+async function ensureDeployment(session: Session): Promise<void> {
+  if (session.apiKey === undefined) return;
+  const named = parseApiKey(session.apiKey).vault;
+  if (named === null) return;
+  const have = loadDeployment();
+  if (have !== null) {
+    if (have.seedUtxo.txHash !== named.txHash || have.seedUtxo.outputIndex !== named.outputIndex) {
+      throw new Error(`${DEPLOYMENT_FILE} is another vault than the one this API key was made for. Move it away to use the key's vault.`);
+    }
+    return;
+  }
+  const { vault, name } = await vaultOfApiKey(session.chain, session.apiKey);
+  saveDeployment(vault.deployment);
+  console.error(`Found this API key's vault, “${name}”, on chain and saved it to ${DEPLOYMENT_FILE}.`);
 }
 
 /** Sign with the wallet, submit, and wait until the chain and the wallet show it. */
@@ -201,6 +229,7 @@ async function printStatus(): Promise<void> {
   console.log(`Network: ${session.networkName}`);
   console.log(`Wallet:  ${session.address}`);
 
+  await ensureDeployment(session);
   const deployment = loadDeployment();
   if (deployment === null) {
     console.log("No vault yet. Create one with:  npx tsx src/cli.ts create-vault");
@@ -352,6 +381,7 @@ async function main(): Promise<void> {
     return;
   }
   const key = session.keyHash;
+  await ensureDeployment(session);
   // The open vault's units, or a new vault's when there is none yet.
   const units = unitsOf(loadDeployment() ?? { units: STANDARD_UNITS });
   const coin = (value: bigint) => fromUnits(value, units.stableDecimals);
@@ -375,6 +405,9 @@ async function main(): Promise<void> {
       return createVault(session, parseOptions(args));
     case "addresses":
       return printAddresses(requireVault(session).deployment, session.networkId);
+    case "info":
+      // JSON on standard output, and nothing else there, so a server can read it as it is.
+      return console.log(JSON.stringify(await vaultInfo(requireVault(session)), null, 2));
     case "fund": {
       const amount = read(args[0], units.stableDecimals, "amount");
       return send(session, `Fund ${coin(amount)}`, await requireVault(session).fund(session.wallet, amount));

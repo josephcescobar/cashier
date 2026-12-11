@@ -2,6 +2,7 @@ import type { BuiltTx } from "@meshsdk/core";
 import {
   findVaults,
   openApiKey,
+  parseApiKey,
   payFee,
   paymentKeyHash,
   type Pool,
@@ -468,6 +469,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const wallet = await openApiKey({ apiKey, networkId, provider: chain.provider }).catch(() => {
         throw new Error("That is not a Cashier API key. Check that all of it was pasted.");
       });
+      // A key says which vault it was made for: one made for another vault is refused by name.
+      const named = parseApiKey(apiKey).vault;
+      const { seedUtxo } = vault.deployment;
+      if (named !== null && (named.txHash !== seedUtxo.txHash || named.outputIndex !== seedUtxo.outputIndex)) {
+        throw new Error("That API key was made for another vault");
+      }
       const address = await wallet.getChangeAddress();
       const keyHash = paymentKeyHash(address);
       if (!data.keys.includes(keyHash)) throw new Error("That key is not one of this vault's approval keys");
