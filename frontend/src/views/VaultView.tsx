@@ -230,7 +230,7 @@ function VaultDetails() {
         aside={<IntakeStatus intake={intakeOf(state.paused, closingEnds, now)} />}
       >
         <div className="stats">
-          <Stat label="In the vault" value={coin(pool.balance)} note={token} />
+          <Stat label="Vault Balance" value={coin(pool.balance)} note={token} />
           <Stat label="Available" value={coin(pool.available)} note="not owed to waiting claims or service fees" />
           <Stat label="Max USD per claim" value={coin(limit)} note={token} />
           <Stat label="Claims on Queue" value={amount(waiting)} note={`${coin(state.waitingTotal)} ${token} in total`} />
