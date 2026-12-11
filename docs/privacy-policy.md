@@ -39,7 +39,7 @@ The Cashier interface runs in your browser. It keeps a few things in your browse
 - which installed wallet you last connected for each role. The interface never holds a wallet's key or recovery phrase: your wallet keeps them and signs for you
 - the vaults you created or opened, including closed ones kept as a history until you remove them, and how far the creation of a vault has got
 - for the demo rewards site: each member's points, and when the demo business approved their claims
-- the wallet address of an API key you made, so the page can show where to send it funds. The API key itself is shown once and is not kept, in your browser or anywhere else
+- the wallet address of an API key you made, so the page can show where to send it funds. The API key itself is shown once and is not kept, in your browser or anywhere else. If you turn on Auto fill and paste an API key, the page holds it in memory to sign payments until you turn Auto fill off or reload the page. It is not written to your browser's storage and is not sent to us
 
 These stay on your device. They are not sent to us. Clearing your browser's site data removes them. An earlier version of the interface could make a test wallet and keep its key in this storage; the interface no longer makes or reads one, and clearing your browser's site data removes any that is left.
 

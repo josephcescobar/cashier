@@ -26,7 +26,7 @@ import { type Report, useApp } from "../app";
 import { CREATION_STEPS, creationProgress, PHASE_TEXT, type Stage, stepsDone } from "../creation";
 import { networkId } from "../env";
 import { serviceFee } from "../fees";
-import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
+import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
 import { apiKeyAddress, clearSetup, loadSetup, saveApiKeyAddress, saveSetup, type Setup } from "../storage";
 import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Tip, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
@@ -410,6 +410,115 @@ function CreateVault({ onDone }: { onDone: () => void }) {
 }
 
 /**
+ * Who fills the claims on queue. Manual: the business presses Pay for each
+ * one. Auto: this page pays them by itself, signing with an API key of the
+ * vault that its holder pastes here. The key is not stored anywhere.
+ */
+function ClaimFills({ hasApiKey }: { hasApiKey: boolean }) {
+  const { autoFill, startAutoFill, resumeAutoFill, stopAutoFill } = useApp();
+  const [asking, setAsking] = useState(false);
+  const [keyText, setKeyText] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const on = autoFill !== null;
+
+  const turnOn = async () => {
+    setChecking(true);
+    setProblem(null);
+    try {
+      await startAutoFill(keyText);
+      setKeyText("");
+      setAsking(false);
+    } catch (e) {
+      setProblem(errorText(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  const flip = () => {
+    if (on) {
+      stopAutoFill();
+    } else {
+      setProblem(null);
+      setKeyText("");
+      setAsking(!asking);
+    }
+  };
+
+  return (
+    <div className="control">
+      <div>
+        <div className="control-head">
+          <strong>Claim Fills</strong>
+          <Tip text="Who pays the claims on queue: you, one claim at a time, or this page by itself." />
+          <span className={`status status-${!on ? "off" : autoFill.stopped ? "paused" : "on"}`} role="status">
+            <span className="status-dot" aria-hidden="true" />
+            {!on ? "Manual claim fill" : autoFill.stopped ? "Auto fill stopped" : "Claim Auto fill"}
+          </span>
+        </div>
+        <p className="fine">
+          Manual: you press Pay for each claim. Auto: this page pays the queue by itself with the vault's API key, for
+          as long as this browser tab stays open.
+        </p>
+        {on && (
+          <p className="fine">
+            Paying from the API key's wallet <Ident value={autoFill.address} keep={10} />
+            {autoFill.lovelace !== null && ` (${ada(autoFill.lovelace)} test ADA)`}. It pays the network fees, so it
+            needs test ADA.
+          </p>
+        )}
+        {on && autoFill.stopped && (
+          <p className="warn" role="alert">
+            Auto fill stopped after three tries in a row failed. Check that the key's wallet holds test ADA, then{" "}
+            <button type="button" className="link" onClick={resumeAutoFill}>
+              resume
+            </button>
+            .
+          </p>
+        )}
+        {!on && asking && (
+          <form
+            className="key-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void turnOn();
+            }}
+          >
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="The vault's API key"
+              placeholder="Paste the vault's API key"
+              value={keyText}
+              onChange={(e) => setKeyText(e.target.value)}
+            />
+            <button type="submit" className="button primary" disabled={checking || keyText.trim() === ""}>
+              {checking ? "Checking…" : "Turn on Auto fill"}
+            </button>
+            <p className="fine">
+              {hasApiKey
+                ? "The key is kept in this page's memory only: it is not stored, and a reload turns Auto fill off."
+                : "This vault has no API key yet. Create one under Keys below, then paste it here."}
+            </p>
+            {problem && (
+              <p className="warn" role="alert">
+                {problem}
+              </p>
+            )}
+          </form>
+        )}
+      </div>
+      <button type="button" className="switch" role="switch" aria-checked={on} aria-label="Claim Auto fill" onClick={flip}>
+        <span>Manual</span>
+        <span className="switch-track" aria-hidden="true" />
+        <span>Auto</span>
+      </button>
+    </div>
+  );
+}
+
+/**
  * API keys just made, by vault, until their owner says they have saved them.
  * Held in memory only, so that leaving the Business tab for a moment does not
  * lose a key that was never copied. A reload clears it.
@@ -610,6 +719,7 @@ function ManageVault() {
             {state.paused ? "Resume" : "Pause"}
           </Action>
         </div>
+        <ClaimFills hasApiKey={apiKeys.length > 0} />
         <div className="control">
           <div>
             <strong>Fees owed: {coin(state.feesOwed)} {token}</strong>

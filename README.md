@@ -85,7 +85,12 @@ It has three parts:
   the vaults that have closed: a vault moves there once it has closed and
   nothing is left in it.
 - **Create Vaults**: create a vault, fund it, pay the line, announce new terms,
-  pause, send fees, create or rotate the API key, close and withdraw. A vault
+  pause, send fees, create or rotate the API key, close and withdraw. Under
+  Vault Controls, **Claim Fills** switches between Manual (the business presses
+  Pay for each claim) and Auto (the page pays the queue by itself, and clears
+  cancelled claims, signing with the vault's API key). Auto asks for the API
+  key, keeps it in the page's memory only, and runs while the browser tab
+  stays open; a reload turns it off. A vault
   made here pays Cashier's service fee: 1% of each paid claim, paid by the
   vault on top of the claim to Cashier's fee address. The creator cannot choose
   another rate or address (both are in `frontend/src/fees.ts`), and the Vault
@@ -97,7 +102,8 @@ Each part needs a Cardano wallet installed in the browser as an extension
 (CIP-30), set to preprod and holding test ADA from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 **Connect my wallet** lists the wallets the browser has and connects the one
-you choose. The page never holds a key: the wallet signs, and asks each time.
+you choose. The page never holds a wallet's key: the wallet signs, and asks
+each time.
 To see a claim through, connect your wallet on the Create Vaults tab and on the
 Learn tab, mint demo tokens, create a vault and fund it, then redeem points on
 the Learn tab and pay the claim on the Create Vaults tab. One wallet can play

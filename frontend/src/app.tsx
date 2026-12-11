@@ -1,5 +1,15 @@
 import type { BuiltTx } from "@meshsdk/core";
-import { type Pool, type Terms, type TicketUtxo, Vault, vaultStatus, waitForTx } from "cashier-off-chain";
+import {
+  openApiKey,
+  payFee,
+  paymentKeyHash,
+  type Pool,
+  type Terms,
+  type TicketUtxo,
+  Vault,
+  vaultStatus,
+  waitForTx,
+} from "cashier-off-chain";
 import {
   createContext,
   type ReactNode,
@@ -11,7 +21,7 @@ import {
   useState,
 } from "react";
 
-import { type Chain, getChain, hasChain, isDevnet } from "./env";
+import { type Chain, getChain, hasChain, isDevnet, networkId } from "./env";
 import { errorText } from "./format";
 import {
   closeSavedVault,
@@ -47,6 +57,18 @@ export type VaultData = {
 
 export type Activity = { at: number; text: string; txHash?: string };
 
+/**
+ * Auto fill: the page pays the claims on queue by itself, signing with an API
+ * key of the open vault. The key is held in memory only, so a reload ends it.
+ */
+export type AutoFill = {
+  /** The API key's wallet. It pays the network fees. */
+  address: string;
+  lovelace: bigint | null;
+  /** A payment failed. Nothing more is paid until it is resumed. */
+  stopped: boolean;
+};
+
 /** Says where an action has got to; for a transaction, also what it is waiting on. */
 export type Report = (step: string, phase?: Phase) => void;
 
@@ -74,6 +96,13 @@ type App = {
   /** Sign with each wallet in turn, submit, and wait until the chain shows it. */
   send: (what: string, built: BuiltTx, signers: Connected[], report?: Report) => Promise<void>;
   activity: Activity[];
+  /** Auto fill for the open vault, or null while claims are filled by hand. */
+  autoFill: AutoFill | null;
+  /** Turn auto fill on for the open vault. Rejects, with the reason, if the key is not one of its approval keys. */
+  startAutoFill: (apiKey: string) => Promise<void>;
+  resumeAutoFill: () => void;
+  /** Turn auto fill off and forget the key. */
+  stopAutoFill: () => void;
   /** Milliseconds since the epoch, ticking once a second. */
   now: number;
 };
@@ -91,6 +120,8 @@ const POLL_MS = isDevnet ? 5_000 : 30_000;
 const WAKE_MS = 3_000;
 /** A public network's indexer can trail a new transaction: read once more after this. */
 const SETTLE_MS = 8_000;
+/** How many tries in a row Auto fill makes at the head of the queue before it stops. */
+const AUTO_TRIES = 3;
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [chain, setChain] = useState<Chain | null>(null);
@@ -109,6 +140,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<Activity[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const running = useRef(false);
+  // Auto fill: the vault it is on for, the key's wallet, and the last claim it dealt with.
+  const [auto, setAuto] = useState<{ of: string; signer: Connected; lovelace: bigint | null; stopped: boolean } | null>(null);
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
+  const autoHandled = useRef(-1n);
+  // Tries that failed in a row, and the reading the last one was made from.
+  const autoFails = useRef(0);
+  const autoFailedOn = useRef<VaultData | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -206,7 +245,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
     const timer = setInterval(() => {
-      if (!document.hidden && !running.current) void refresh();
+      // Auto fill keeps watching the queue while the tab is in the background.
+      if ((!document.hidden || autoRef.current !== null) && !running.current) void refresh();
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [refresh, vault, walletKey]);
@@ -326,6 +366,95 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [chain],
   );
 
+  // ---------------------------------------------------------------- auto fill
+
+  const vaultId = vault?.scripts.cashier.hash ?? null;
+
+  const startAutoFill = useCallback(
+    async (apiKey: string) => {
+      if (chain === null || vault === null || data === null) throw new Error("Open a vault first");
+      // A key that cannot be read says so without repeating what was pasted.
+      const wallet = await openApiKey({ apiKey, networkId, provider: chain.provider }).catch(() => {
+        throw new Error("That is not a Cashier API key. Check that all of it was pasted.");
+      });
+      const address = await wallet.getChangeAddress();
+      const keyHash = paymentKeyHash(address);
+      if (!data.keys.includes(keyHash)) throw new Error("That key is not one of this vault's approval keys");
+      autoHandled.current = -1n;
+      autoFails.current = 0;
+      autoFailedOn.current = null;
+      setAuto({
+        of: vault.scripts.cashier.hash,
+        signer: { role: "business", label: "API key", wallet, address, keyHash },
+        lovelace: null,
+        stopped: false,
+      });
+    },
+    [chain, vault, data],
+  );
+
+  // It belongs to one vault: opening another ends it.
+  useEffect(() => {
+    if (auto !== null && auto.of !== vaultId) setAuto(null);
+  }, [auto, vaultId]);
+
+  // What the key's wallet holds, for the page to show: it pays the network fees.
+  const autoAddress = auto?.signer.address ?? null;
+  useEffect(() => {
+    if (chain === null || autoAddress === null || busy !== null) return;
+    let cancelled = false;
+    balanceOf(chain, autoAddress).then(
+      (b) => {
+        if (!cancelled) setAuto((a) => (a === null || a.signer.address !== autoAddress ? a : { ...a, lovelace: b.lovelace }));
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [chain, autoAddress, busy]);
+
+  // With auto fill on, deal with the head of the queue whenever there is one
+  // and nothing else is running: pay a waiting claim, clear a cancelled one.
+  useEffect(() => {
+    if (auto === null || auto.stopped || vault === null || data === null || busy !== null) return;
+    if (auto.of !== vaultId || running.current) return;
+    const head = data.tickets[0]?.ticket;
+    // A reading taken just before the last payment landed may still show that claim.
+    if (head === undefined || head.number <= autoHandled.current) return;
+    // After a failed try, wait for a fresh reading: the queue may have changed
+    // under it, as when a member cancels the claim being paid.
+    if (data === autoFailedOn.current) return;
+    if (head.status === "waiting") {
+      const cost = head.amount + payFee(head.amount, vault.deployment.payFeeBps);
+      // Not enough in the vault: wait for it to be funded.
+      if (cost > data.pool.balance - data.pool.state.feesOwed) return;
+    }
+    const { signer } = auto;
+    void (async () => {
+      const ok = await run("Auto fill", async (report) => {
+        if (head.status === "waiting") {
+          const paid = await vault.pay(signer.wallet, signer.keyHash);
+          await send(`Auto fill: claim #${paid.ticket.number} paid`, paid.built, [signer], report);
+        } else {
+          const skipped = await vault.skip(signer.wallet, signer.keyHash);
+          await send(`Auto fill: cancelled claim #${skipped.ticket.number} removed from the queue`, skipped.built, [signer], report);
+        }
+        autoHandled.current = head.number;
+        autoFails.current = 0;
+      });
+      if (ok) return;
+      autoFailedOn.current = data;
+      autoFails.current += 1;
+      if (autoFails.current >= AUTO_TRIES) setAuto((a) => (a === null ? a : { ...a, stopped: true }));
+    })();
+  }, [auto, vault, vaultId, data, busy, run, send]);
+
+  const autoFill: AutoFill | null =
+    auto !== null && auto.of === vaultId
+      ? { address: auto.signer.address, lovelace: auto.lovelace, stopped: auto.stopped }
+      : null;
+
   const value: App = {
     chain,
     chainError,
@@ -346,6 +475,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     run,
     send,
     activity,
+    autoFill,
+    startAutoFill,
+    resumeAutoFill: () => {
+      autoFails.current = 0;
+      autoFailedOn.current = null;
+      setAuto((a) => (a === null ? a : { ...a, stopped: false }));
+    },
+    stopAutoFill: () => setAuto(null),
     now,
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

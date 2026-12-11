@@ -10,7 +10,7 @@ import { loadExtension, saveExtension } from "./storage";
 //   member    places claims and receives payouts
 //
 // A wallet is a Cardano wallet installed in the browser as an extension
-// (CIP-30). The page never holds a key: the wallet signs, and asks its owner
+// (CIP-30). The page never holds a wallet's key: the wallet signs, and asks its owner
 // each time.
 
 export type Role = "business" | "member";
