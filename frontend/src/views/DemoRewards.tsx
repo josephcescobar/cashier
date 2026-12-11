@@ -53,9 +53,7 @@ export function DemoRewards({ onOpenIntegration }: { onOpenIntegration: () => vo
             <div>
               <p className="demo-eyebrow">Your points</p>
               <p className="demo-points">5,000</p>
-              <p className="muted">
-                Worth 500 {TOKEN} · 10 points = 1 {TOKEN}
-              </p>
+              <p className="muted">Worth 500 USD at today's vault claim value</p>
             </div>
           </div>
 
