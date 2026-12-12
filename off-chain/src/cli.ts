@@ -4,6 +4,7 @@ import { type BuiltTx, MeshWallet } from "@meshsdk/core";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import {
+  CONTRACT_VERSION,
   claimLimit,
   demoToken,
   fromUnits,
@@ -354,6 +355,7 @@ async function createVault(session: Session, options: Record<string, string>): P
     placeFee: Number(options.placeFee ?? 0),
     // Fees are sent on their own once more than 25 whole stablecoins are owed.
     feeSendFloor: Number(options.feeSendFloor ?? feeSendFloorFor(setup.units?.stableDecimals ?? 0)),
+    contract: CONTRACT_VERSION,
     ...(setup.units ? { units: setup.units } : {}),
   };
   if (deployment.feeAddress === session.address) {

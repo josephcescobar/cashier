@@ -5,6 +5,7 @@ import { type BuiltTx, MeshWallet, YaciProvider } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import {
+  CONTRACT_VERSION,
   demoToken,
   mintDemoToken,
   paymentKeyHash,
@@ -171,6 +172,7 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
       placeFee: 0,
       // No floor here, so the small fees of this run can be sent on their own.
       feeSendFloor: 0,
+      contract: CONTRACT_VERSION,
     };
 
     // Publish the vault's scripts and register its admin, then create it.

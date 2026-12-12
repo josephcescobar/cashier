@@ -131,6 +131,13 @@ export const PLATFORM_SHARE = 20;
 export const REVIEW_WINDOW_MS = 96 * 60 * 60 * 1000;
 
 /**
+ * How wide the validity range of an acceptance may be: 30 minutes. The review
+ * window is counted from the range's start, so the contract keeps the range
+ * narrow. A transaction built here stays valid for `TX_TTL_MS`, well within it.
+ */
+export const ACCEPT_RANGE_MS = 30 * 60 * 1000;
+
+/**
  * The smallest trade the desk takes, in stablecoin units: $10,000. A desk
  * policy, applied by the interface on mainnet; the contract does not check it.
  */
@@ -507,13 +514,14 @@ export class Desk {
 
   /**
    * Whether an escrow's UTxO holds both sides of its trade, as the contract
-   * requires of the transaction that accepts an offer (`validate_accept`).
+   * requires when an offer is accepted and again when the escrow is settled
+   * (`holds_both_sides` in the rules).
    *
    * Anyone can send a UTxO to the desk's address with an escrow datum of their
-   * own making. The contract checks what a settlement pays out, not what the
-   * escrow held, so whoever settled an escrow that holds less than it says
-   * would make up the difference from their own wallet. Such an escrow is not
-   * a trade: it is never listed, and never settled.
+   * own making. If one that held less than it says were settled, whoever
+   * settled it would make up the difference from their own wallet. The
+   * contract refuses to settle it; here it is not even a trade, and is never
+   * listed.
    */
   escrowFunded(utxo: UTxO, escrow: Escrow): boolean {
     const { offer } = escrow;

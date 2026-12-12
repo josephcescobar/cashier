@@ -179,6 +179,9 @@ Only for an offer with a witness. Requires rules 1 to 4 of `Fill`, and:
   and its datum is `EscrowDatum` with the same `offer`, `offer_ref` = the
   offer's output reference, `deposit` = the offer's lovelace, and `deadline` =
   the transaction's validity lower bound plus 96 hours.
+- The validity range has both bounds and is at most 30 minutes wide. A
+  transaction lands inside its range, so the lower bound, and with it the
+  start of the review window, is at most 30 minutes before the acceptance.
 - The key of `escrow.taker` signed.
 - The escrow holds both sides: for `SellBase`, at least `give` of the base
   beside the deposit and at least `ask + desk fee + taker's half` of the
@@ -188,7 +191,8 @@ Only for an offer with a witness. Requires rules 1 to 4 of `Fill`, and:
 #### `Approve { maker_out, taker_out, fee_out, witness_out }`
 
 Requires the witness's key to sign, the validity upper bound to be at or
-before `deadline`, the four indices to be different, and these tagged outputs:
+before `deadline`, the escrow being spent to hold both sides as `Accept`
+required of it, the four indices to be different, and these tagged outputs:
 
 | Output | `SellBase` | `SellStable` |
 |---|---|---|
@@ -203,11 +207,13 @@ always paid in the desk's stablecoin.
 
 #### `Reject { maker_out, taker_out }`
 
-Requires the witness's key to sign, and the tagged refunds below. No fee.
+Requires the witness's key to sign, the escrow being spent to hold both sides
+as `Accept` required of it, and the tagged refunds below. No fee.
 
 #### `Refund { maker_out, taker_out }`
 
-Requires the validity lower bound to be after `deadline`; anyone may submit
+Requires the validity lower bound to be after `deadline`, and the escrow
+being spent to hold both sides as `Accept` required of it; anyone may submit
 it. The tagged refunds:
 
 | Output | `SellBase` | `SellStable` |
@@ -381,14 +387,18 @@ or refunded; the contract does not count it.
   a script payment part can be filled but not cancelled; the interface never
   posts one.
 - **An escrow nobody accepted.** Anyone can send a UTxO to the desk's address
-  with an escrow datum of their own making. The contract checks what a
-  settlement pays out, not what the escrow held, so whoever settled an escrow
-  holding less than its datum says would make up the difference from their
-  own wallet. The off-chain library therefore reads an escrow only when its
-  UTxO holds both sides as `Accept` requires, names a witness, and is worth
-  more than its fees; it never lists or settles any other. The same reading
-  passes over any UTxO that carries a reference script, which its spender
-  would pay for.
+  with an escrow datum of their own making. If it held less than its datum
+  says, whoever settled it would make up the difference from their own
+  wallet. The contract refuses to settle an escrow that does not hold both
+  sides, and the off-chain library reads an escrow only when it does, names a
+  witness, and is worth more than its fees; it never lists any other. The
+  same reading passes over any UTxO that carries a reference script, which
+  its spender would pay for.
+- **A backdated acceptance.** The review window is counted from the
+  acceptance's validity lower bound. A taker who dated it far in the past
+  would leave the witness no time and could refund the trade at once, taking
+  the maker's offer off the book. The 30-minute limit on the range prevents
+  it: a witness always has at least 95 and a half hours.
 - **Rounding.** The fee rounds down, in the taker's favour, by less than one
   smallest unit.
 - **A witness who colludes with one party.** A witness can only approve the

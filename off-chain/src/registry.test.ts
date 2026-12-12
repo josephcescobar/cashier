@@ -15,6 +15,7 @@ const deployment: VaultDeployment = {
   payFeeBps: 100,
   placeFee: 0,
   feeSendFloor: 25_000_000,
+  contract: 2,
   refs: {
     cashier: { txHash: "ee".repeat(32), outputIndex: 0 },
     wallet: { txHash: "ee".repeat(32), outputIndex: 1 },

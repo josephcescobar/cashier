@@ -145,7 +145,7 @@ Its fields:
 | `terms_policy`, `terms_token_name` | The NFT of the terms Settings UTxO. |
 | `stable_policy`, `stable_name` | The stablecoin. |
 | `creator` | Credential that authorises pausing, closing and withdrawing. A key or a script. |
-| `closing_period` | Milliseconds between starting to close and being able to withdraw. 90 days as standard. |
+| `closing_period` | Milliseconds between starting to close and being able to withdraw. 90 days as standard. Above zero: the contract refuses a vault that could be closed and emptied at once. On mainnet the off-chain library and the interface take at least 7 days. |
 | `fee_address` | Where protocol fees are paid. |
 | `pay_fee_bps` | Fee on each paid claim, in hundredths of a percent of the claim. |
 | `place_fee` | Flat fee in lovelace for placing a claim. Zero disables it. |
@@ -191,9 +191,9 @@ other assets and, apart from the fields named, the same state.
 
 | Action | Must hold |
 |---|---|
-| `Place { ticket_out, fee_out }` | Not `paused`. If closing has started, the transaction's upper bound is before `closing_since + closing_period`. The terms Settings UTxO is a reference input with well-formed terms. Exactly one ticket token is minted, named for `next_ticket`. Output `ticket_out` is at the `cashier` script address, holds that token, has no reference script, and carries an inline ticket datum with `number = next_ticket`, `status = Waiting`, `points > 0`, `amount > 0`, `amount = points * rate_num / rate_den`, a key payment credential in `payout`, and a `member_ref` of at most 32 bytes. `amount` is within the claim limit. If `place_fee > 0`, output `fee_out` pays at least that much lovelace to `fee_address`. No ticket UTxO is spent. Pool value unchanged. State: `next_ticket + 1`, `waiting_total + amount`. |
-| `Pay { payout_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Waiting`. Its token is burned. Output `payout_out` is at the ticket's `payout` address with at least `amount` of the stablecoin and at least the ticket UTxO's lovelace. With `fee = amount * pay_fee_bps / 10000`: the pool's stablecoin falls by exactly `amount`, and what remains is at least `fees_owed + fee`. State: `next_to_serve + 1`, `waiting_total - amount`, `fees_owed + fee`. |
-| `Skip { refund_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Cancelled`. Its token is burned. Output `refund_out` is at the ticket's `payout` address with at least the ticket UTxO's lovelace. Pool value unchanged. State: `next_to_serve + 1`, `waiting_total - amount`. |
+| `Place { ticket_out, fee_out }` | Not `paused`. If closing has started, the transaction's upper bound is before `closing_since + closing_period`. The terms Settings UTxO is a reference input with well-formed terms. Exactly one ticket token is minted, named for `next_ticket`. Output `ticket_out` is at the `cashier` script address, holds that token, has no reference script, and carries an inline ticket datum with `number = next_ticket`, `status = Waiting`, `points > 0`, `amount > 0`, `amount = points * rate_num / rate_den`, a key payment credential in `payout`, and a `member_ref` of at most 32 bytes. `amount` is within the claim limit. If `place_fee > 0`, output `fee_out` pays at least that much lovelace to `fee_address`, tagged like a fee payment (below) with the pool being spent. No ticket UTxO is spent. Pool value unchanged. State: `next_ticket + 1`, `waiting_total + amount`. |
+| `Pay { payout_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Waiting`. Its token is burned. Output `payout_out` is at the ticket's `payout` address with at least `amount` of the stablecoin and at least the ticket UTxO's lovelace, and is a **tagged payout** (below). With `fee = amount * pay_fee_bps / 10000`: the pool's stablecoin falls by exactly `amount`, and what remains is at least `fees_owed + fee`. State: `next_to_serve + 1`, `waiting_total - amount`, `fees_owed + fee`. |
+| `Skip { refund_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Cancelled`. Its token is burned. Output `refund_out` is at the ticket's `payout` address with at least the ticket UTxO's lovelace, and is a **tagged payout** (below). Pool value unchanged. State: `next_to_serve + 1`, `waiting_total - amount`. |
 | `CollectFees { fee_out }` | `fees_owed > 0` and `fees_owed > fee_send_floor`. Output `fee_out` is a **fee payment** of `fees_owed` (below). The pool's stablecoin falls by exactly `fees_owed`. State: `fees_owed = 0`. |
 | `SetPaused { paused }` | Authorised by `creator`. The new value differs from the old. State: `paused`. |
 | `StartClosing` | Authorised by `creator`. `closing_since` is none. The transaction has a finite upper bound. State: `closing_since` is set to a time at or after that upper bound. |
@@ -208,6 +208,12 @@ the stablecoin and carrying, as its inline datum, the output reference of the
 pool UTxO being spent. The reference ties the payment to its vault: when two
 vaults are spent in one transaction, one output cannot stand for the fees of
 both.
+
+A **tagged payout** is an output that carries, as its inline datum, the output
+reference of the ticket UTxO being settled. The reference ties the payment to
+its claim: when two vaults are spent in one transaction, or a vault and an
+OTC Desk offer, one output to a member's address cannot be counted for two
+things the member is owed.
 
 Every action other than `Place`, `Pay` and `Skip` also requires that no ticket
 token is minted or burned and no ticket UTxO is spent, so a ticket cannot be
@@ -359,6 +365,7 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
 | The business tries to pay out of order, pay a favoured address, or pay less | Blocked. Invariants 1 and 2. |
 | The business worsens the rate for members without notice | Blocked. Invariant 6. |
 | The business alters or removes a placed claim | Blocked. Invariant 3. |
+| The business spends two of its vaults in one transaction and offers one output for a claim in each, or for a claim and an OTC Desk payment | Blocked. A payout and a refund are tagged with the ticket they settle, a fee with its pool, so no output counts twice. |
 | Someone forges a ticket | Blocked. A ticket counts only with its token, minted only by a valid `Place`. |
 | Someone deposits unrelated tokens into the pool | No funds are at risk: only the stablecoin is counted. The tokens stay in the pool and enlarge its UTxO, which raises the cost of every later transaction. Not prevented in this version. A depositor rule script that accepts only the stablecoin would prevent it. |
 | A member cancels and expects to keep their place | They do not. A new claim gets a new, higher number. |
@@ -367,6 +374,7 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
 | The business stops signing payments, or goes offline | Claims in line wait. Funds cannot move out of order or back to the business, and the business cannot withdraw while a waiting claim can be paid. This is the main limit of building the pool on a wallet that requires a signature on every spend. |
 | The business closes one of its Settings instances | Closing the terms stops new claims for good. Closing the approval keys stops every payment for good, including the business's own withdrawal. Neither moves funds to the business. |
 | The business does not sign `CollectFees` | Fees stay in the pool. The business cannot take them: `Pay` leaves `fees_owed` in place, and `WithdrawRemaining` pays them to the fee address before anything goes to the business. A business that neither sends them nor ever withdraws leaves them, and its own unused funds, in the pool. |
+| A vault was made for an earlier version of the contract | Its scripts are the ones its own version derives, so this version does not read or spend it. A deployment records its `contract` version (2 for this one); the interface lists only vaults of the current version. |
 | A vault is created with different scripts or parameters | Not preventable on-chain. A vault is genuine only if its scripts recompute from its published parameters, which off-chain code checks before showing or using it. |
 
 ## Assumptions

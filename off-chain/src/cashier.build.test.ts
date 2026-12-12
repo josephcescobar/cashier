@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import {
+  CONTRACT_VERSION,
   demoToken,
   mintDemoToken,
   paymentKeyHash,
@@ -139,6 +140,7 @@ describe.skipIf(!hasBundledBlueprint())("a vault's fees, from the first paid cla
       payFeeBps: 100,
       placeFee: 0,
       feeSendFloor: 25,
+      contract: CONTRACT_VERSION,
     };
     const prepared = await new Vault(chain, deployment).prepare(business());
     ledger.apply(prepared.built);
@@ -218,5 +220,69 @@ describe.skipIf(!hasBundledBlueprint())("a vault's fees, from the first paid cla
     expect(pool.state.feesOwed).toBe(0n);
     expect(vaultStatus(pool, deployment.closingPeriod, ledger.now)).toBe("closed");
     await expect(vault.withdrawRemaining(business(), key)).rejects.toThrow(/nothing to withdraw/);
+  }, 300_000);
+
+  // Every payment a vault makes names what it is for: a payout and a refund
+  // carry their ticket's reference, a placing fee its pool's. One output can
+  // then never be counted for two claims, or for two vaults.
+  it("tags a payout and a refund with their ticket, and a placing fee with its pool", async () => {
+    const ledger = new Ledger();
+    const { chain } = ledger;
+    const key = paymentKeyHash(BUSINESS);
+    const token = demoToken();
+    const business = () => ledger.wallet(BUSINESS);
+    for (const ada of [10n, 10n, 10_000n, 10_000n]) ledger.give(BUSINESS, ada * ADA);
+    for (const ada of [10n, 500n]) ledger.give(MEMBER, ada * ADA);
+    ledger.apply(await mintDemoToken(chain, business(), 20_000n));
+
+    const started = await startVault(chain, business(), { approvalKeyHashes: [key], terms, noticePeriod: 5_000 });
+    ledger.apply(started.built);
+    const prepared = await new Vault(chain, {
+      seedUtxo: started.seedUtxo,
+      keys: started.keys,
+      terms: started.terms,
+      stable: { policyId: token.policyId, name: token.name },
+      creatorKeyHash: key,
+      closingPeriod: 20_000,
+      feeAddress: FEES,
+      payFeeBps: 100,
+      placeFee: 2_000_000,
+      feeSendFloor: 25,
+      contract: CONTRACT_VERSION,
+    }).prepare(business());
+    ledger.apply(prepared.built);
+    const vault = new Vault(chain, prepared.deployment);
+    ledger.apply(await vault.create(business()));
+    ledger.apply(await vault.fund(business(), 10_000n));
+
+    const place = async () => {
+      const placed = await vault.place(ledger.wallet(MEMBER), {
+        points: 10_000n,
+        payout: MEMBER,
+        memberRef: "c0ffee",
+        approvalKeyHash: key,
+      });
+      return ledger.apply(placed.built);
+    };
+    const tagged = (built: BuiltTx, address: string) => built.outputs.filter((o) => o.address === address && o.datum);
+
+    // Two claims join the line; each placing pays its fee, tagged.
+    const first = await place();
+    expect(tagged(first, FEES)).toHaveLength(1);
+    await place();
+    expect(ledger.held(FEES, "lovelace")).toBe(4_000_000n);
+
+    // The first is paid: its payout is tagged, and the member has the coin.
+    const paid = ledger.apply((await vault.pay(business(), key)).built);
+    expect(tagged(paid, MEMBER)).toHaveLength(1);
+    expect(ledger.held(MEMBER, token.unit)).toBe(1_000n);
+
+    // The second is cancelled by its member and skipped: its refund is tagged.
+    ledger.apply(await vault.cancel(ledger.wallet(MEMBER), 1n));
+    const skipped = ledger.apply((await vault.skip(business(), key)).built);
+    expect(tagged(skipped, MEMBER)).toHaveLength(1);
+    const { state } = await vault.pool();
+    expect(state.nextToServe).toBe(2n);
+    expect(state.waitingTotal).toBe(0n);
   }, 300_000);
 });

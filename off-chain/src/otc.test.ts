@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { demoToken } from "./cashier.js";
+import { demoToken, TX_TTL_MS } from "./cashier.js";
 import {
+  ACCEPT_RANGE_MS,
   deskConfigToData,
   deskScript,
   feeBps,
@@ -85,6 +86,12 @@ describe("witness fees", () => {
 
   it("give the witness 96 hours", () => {
     expect(REVIEW_WINDOW_MS).toBe(345_600_000);
+  });
+
+  it("accept within the range the contract allows", () => {
+    // `accept_range` in the rules: the review window starts no more than this before the acceptance lands.
+    expect(ACCEPT_RANGE_MS).toBe(1_800_000);
+    expect(TX_TTL_MS).toBeLessThanOrEqual(ACCEPT_RANGE_MS);
   });
 });
 

@@ -10,8 +10,8 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
 use cashier/rules.{
-  available, claim_amount, initial_state_valid, pay_fee, ticket_name,
-  validate_ticket_spend, validate_withdraw, within_claim_limit,
+  available, claim_amount, config_valid, initial_state_valid, pay_fee,
+  ticket_name, validate_ticket_spend, validate_withdraw, within_claim_limit,
 }
 use cashier/types.{
   Action, Cancel, CancelClosing, Cancelled, CollectFees, Config, Pay, Place,
@@ -181,6 +181,18 @@ fn pay_to(recipient: Address, lovelace: Int, stable: Int) -> Output {
     datum: NoDatum,
     reference_script: None,
   }
+}
+
+/// What a claim's member receives: tagged with the ticket being settled.
+fn payout_to(recipient: Address, lovelace: Int, stable: Int) -> Output {
+  let tag: Data = out_ref(1)
+  Output { ..pay_to(recipient, lovelace, stable), datum: InlineDatum(tag) }
+}
+
+/// A placing fee: lovelace to `recipient`, tagged with the spent pool.
+fn place_fee_to(recipient: Address, lovelace: Int) -> Output {
+  let tag: Data = out_ref(0)
+  Output { ..pay_to(recipient, lovelace, 0), datum: InlineDatum(tag) }
 }
 
 /// A payment of fees: `stable` to `recipient`, tagged with the spent pool.
@@ -494,7 +506,7 @@ fn config_with_place_fee() -> Config {
 
 test place_ok_paying_the_placing_fee() {
   let tx = place_tx(10_000, fresh(), 25)
-  let fee = pay_to(from_verification_key(fee_key), 1_000_000, 0)
+  let fee = place_fee_to(from_verification_key(fee_key), 1_000_000)
   run_with(
     config_with_place_fee(),
     Place { ticket_out: 1, fee_out: 2 },
@@ -504,7 +516,7 @@ test place_ok_paying_the_placing_fee() {
 
 test place_fails_underpaying_the_placing_fee() fail {
   let tx = place_tx(10_000, fresh(), 25)
-  let fee = pay_to(from_verification_key(fee_key), 999_999, 0)
+  let fee = place_fee_to(from_verification_key(fee_key), 999_999)
   run_with(
     config_with_place_fee(),
     Place { ticket_out: 1, fee_out: 2 },
@@ -514,12 +526,32 @@ test place_fails_underpaying_the_placing_fee() fail {
 
 test place_fails_paying_the_placing_fee_elsewhere() fail {
   let tx = place_tx(10_000, fresh(), 25)
-  let fee = pay_to(from_verification_key(other_key), 1_000_000, 0)
+  let fee = place_fee_to(from_verification_key(other_key), 1_000_000)
   run_with(
     config_with_place_fee(),
     Place { ticket_out: 1, fee_out: 2 },
     with_outputs(tx, list.concat(tx.outputs, [fee])),
   )
+}
+
+/// The placing fee must name the pool it is for.
+test place_fails_paying_the_placing_fee_without_the_pools_tag() fail {
+  let tx = place_tx(10_000, fresh(), 25)
+  let fee = pay_to(from_verification_key(fee_key), 1_000_000, 0)
+  run_with(
+    config_with_place_fee(),
+    Place { ticket_out: 1, fee_out: 2 },
+    with_outputs(tx, list.concat(tx.outputs, [fee])),
+  )
+}
+
+/// A vault that could be emptied the moment it starts closing is refused.
+test config_refuses_no_closing_period() fail {
+  config_valid(Config { ..config(), closing_period: 0 })
+}
+
+test config_accepts_a_closing_period() {
+  config_valid(config())
 }
 
 // ------------------------------------------------------------ Pay
@@ -545,7 +577,7 @@ fn pay_tx(balance: Int) -> Transaction {
           fees_owed: 1,
         },
       ),
-      pay_to(member(), deposit, 100),
+      payout_to(member(), deposit, 100),
     ],
     mint: ticket_mint(0, -1),
   }
@@ -592,16 +624,21 @@ test pay_fails_to_another_address() fail {
   run(
     pay,
     pay_tx(1_000)
-      |> replace_payout(pay_to(from_verification_key(other_key), deposit, 100)),
+      |> replace_payout(
+          payout_to(from_verification_key(other_key), deposit, 100),
+        ),
   )
 }
 
 test pay_fails_in_part() fail {
-  run(pay, pay_tx(1_000) |> replace_payout(pay_to(member(), deposit, 99)))
+  run(pay, pay_tx(1_000) |> replace_payout(payout_to(member(), deposit, 99)))
 }
 
 test pay_fails_keeping_the_members_deposit() fail {
-  run(pay, pay_tx(1_000) |> replace_payout(pay_to(member(), deposit - 1, 100)))
+  run(
+    pay,
+    pay_tx(1_000) |> replace_payout(payout_to(member(), deposit - 1, 100)),
+  )
 }
 
 test pay_fails_taking_more_than_the_claim_from_the_pool() fail {
@@ -687,6 +724,22 @@ test pay_fails_against_a_fake_pool() fail {
   run(pay, Transaction { ..tx, inputs: [fake, second] })
 }
 
+/// The payout must name the ticket it pays.
+test pay_fails_without_the_tickets_tag() fail {
+  run(pay, pay_tx(1_000) |> replace_payout(pay_to(member(), deposit, 100)))
+}
+
+/// A payout tagged for another ticket, as when two vaults are spent in one
+/// transaction and one output is offered for both claims, does not count.
+test pay_fails_with_another_tickets_tag() fail {
+  let other: Data = out_ref(9)
+  let paid = Output {
+    ..pay_to(member(), deposit, 100),
+    datum: InlineDatum(other),
+  }
+  run(pay, pay_tx(1_000) |> replace_payout(paid))
+}
+
 // ------------------------------------------------------------ Skip
 
 fn skip_tx() -> Transaction {
@@ -696,7 +749,7 @@ fn skip_tx() -> Transaction {
     inputs: [pool_input(1_000, state), ticket_input(ticket(0, 100, Cancelled))],
     outputs: [
       pool(1_000, VaultState { ..state, next_to_serve: 1, waiting_total: 50 }),
-      pay_to(member(), deposit, 0),
+      payout_to(member(), deposit, 0),
     ],
     mint: ticket_mint(0, -1),
   }
@@ -713,7 +766,11 @@ test skip_fails_for_a_waiting_ticket() fail {
 }
 
 test skip_fails_keeping_the_members_deposit() fail {
-  run(skip, skip_tx() |> replace_payout(pay_to(member(), deposit - 1, 0)))
+  run(skip, skip_tx() |> replace_payout(payout_to(member(), deposit - 1, 0)))
+}
+
+test skip_fails_without_the_tickets_tag() fail {
+  run(skip, skip_tx() |> replace_payout(pay_to(member(), deposit, 0)))
 }
 
 test skip_fails_taking_funds_from_the_pool() fail {

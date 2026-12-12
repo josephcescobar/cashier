@@ -80,6 +80,16 @@ export const TICKET_DEPOSIT = 2_000_000n;
 /** Lovelace the pool UTxO starts with. It stays in the pool. */
 export const POOL_LOVELACE = 5_000_000n;
 
+/** The least ADA the output that pays a placing fee can hold, with the tag it carries. */
+const PLACE_FEE_OUTPUT_LOVELACE = 1_200_000;
+
+/**
+ * The shortest closing period a vault can be created with on mainnet: 7 days.
+ * The contract itself only refuses none at all, so that test networks can try
+ * closing in minutes; with real funds, members need real notice.
+ */
+export const MAINNET_MIN_CLOSING_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** How long a transaction with an upper validity bound stays valid. */
 export const TX_TTL_MS = 180_000;
 
@@ -164,6 +174,13 @@ export type VaultDeployment = {
    * are not the ones this code derives.
    */
   feeSendFloor: number;
+  /**
+   * The version of the vault contract the vault was made for. A vault's
+   * scripts are the ones its own version derives, so this code reads only
+   * vaults of `CONTRACT_VERSION`; a vault made before versions were recorded
+   * has no such field.
+   */
+  contract: number;
   /** Where the vault's scripts are published, once `prepare` has run. */
   refs?: { cashier: OutRef; wallet: OutRef };
   /** How the vault's numbers are written for people. Not on chain. */
@@ -424,9 +441,21 @@ export function feeSendFloorFor(stableDecimals: number): number {
   return FEE_SEND_FLOOR * 10 ** stableDecimals;
 }
 
-/** Whether a deployment was made for the contract this code derives: it names its fee floor. */
-export function isCurrentDeployment(deployment: { feeSendFloor?: unknown }): boolean {
-  return typeof deployment.feeSendFloor === "number" && Number.isInteger(deployment.feeSendFloor) && deployment.feeSendFloor >= 0;
+/**
+ * The version of the vault contract this code derives. Version 2 tags every
+ * payout and refund with the ticket it settles and every placing fee with its
+ * pool, and refuses a vault with no closing period.
+ */
+export const CONTRACT_VERSION = 2;
+
+/** Whether a deployment was made for the contract this code derives: it names this version, and its fee floor. */
+export function isCurrentDeployment(deployment: { feeSendFloor?: unknown; contract?: unknown }): boolean {
+  return (
+    deployment.contract === CONTRACT_VERSION &&
+    typeof deployment.feeSendFloor === "number" &&
+    Number.isInteger(deployment.feeSendFloor) &&
+    deployment.feeSendFloor >= 0
+  );
 }
 
 /** What is said of a vault made for an earlier version of the contract. */
@@ -941,6 +970,11 @@ export class Vault {
    * spend the vault's seed. Returns the transaction and the deployment to keep.
    */
   async prepare(payer: TxWallet): Promise<{ built: BuiltTx; deployment: VaultDeployment }> {
+    const period = this.deployment.closingPeriod;
+    if (!(period > 0)) throw new Error("A vault needs a closing period: the wait before unused funds can be withdrawn");
+    if (this.networkId === 1 && period < MAINNET_MIN_CLOSING_MS) {
+      throw new Error("On mainnet a vault's closing period is at least 7 days");
+    }
     const { admin, cashier, wallet } = this.scripts;
     const seed = this.deployment.seedUtxo;
     const parts = [
@@ -1105,7 +1139,10 @@ export class Vault {
         output({
           label: "fee",
           address: this.deployment.feeAddress,
-          value: { lovelace: BigInt(this.deployment.placeFee) },
+          // A fee smaller than the ADA a tagged output must hold is rounded up to it.
+          value: { lovelace: BigInt(Math.max(this.deployment.placeFee, PLACE_FEE_OUTPUT_LOVELACE)) },
+          // Every payment to the fee address names the pool it is for.
+          datum: { type: "inline", data: outputRefToData(pool.utxo.input) },
         }),
       // While the vault is closing, the rules need to know the claim is in time.
       state.closingSince !== null &&
@@ -1179,6 +1216,8 @@ export class Vault {
           lovelace: quantityOf(head.utxo.output.amount, "lovelace"),
           [this.scripts.stableUnit]: ticket.amount,
         },
+        // The payout names the ticket it pays, so one output cannot settle two claims.
+        datum: { type: "inline", data: outputRefToData(head.utxo.input) },
       }),
     ];
     return { built: await this.builder.build(parts, { payer }), ticket };
@@ -1254,6 +1293,8 @@ export class Vault {
         label: "refund",
         address: ticket.payout,
         value: { lovelace: quantityOf(head.utxo.output.amount, "lovelace") },
+        // The refund names the ticket it is for, as a payout does.
+        datum: { type: "inline", data: outputRefToData(head.utxo.input) },
       }),
     ];
     return { built: await this.builder.build(parts, { payer }), ticket };

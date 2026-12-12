@@ -538,6 +538,47 @@ test refuses_a_shorter_review_window() fail {
   )
 }
 
+/// The review window starts at the transaction's lower bound, so the range
+/// must be narrow: the lower bound cannot be dated far before it lands.
+test accepts_with_a_validity_range_of_30_minutes() {
+  let offer = witnessed(sell_ada())
+  accept(
+    offer,
+    Transaction {
+      ..accepting(offer),
+      validity_range: interval.between(
+        accepted_at,
+        accepted_at + rules.accept_range,
+      ),
+    },
+  )
+}
+
+test refuses_an_acceptance_dated_before_it_can_land() fail {
+  let offer = witnessed(sell_ada())
+  accept(
+    offer,
+    Transaction {
+      ..accepting(offer),
+      validity_range: interval.between(
+        accepted_at,
+        accepted_at + rules.accept_range + 1,
+      ),
+    },
+  )
+}
+
+test refuses_an_acceptance_with_no_upper_bound() fail {
+  let offer = witnessed(sell_ada())
+  accept(
+    offer,
+    Transaction {
+      ..accepting(offer),
+      validity_range: interval.after(accepted_at),
+    },
+  )
+}
+
 fn spend_escrow(offer: Offer, redeemer: OtcRedeemer, self: Transaction) -> Bool {
   otc_offer.spend(
     desk(),
@@ -556,6 +597,14 @@ fn escrow_input(offer: Offer) -> Input {
       EscrowDatum { escrow: escrow_of(offer) },
     ),
   }
+}
+
+/// An escrow sent to the desk with a datum of its sender's making and next to
+/// nothing in it: the payouts it names would come from whoever settled it.
+fn hollow(self: Transaction, offer: Offer) -> Transaction {
+  let input = escrow_input(offer)
+  let empty = Output { ..input.output, value: assets.from_lovelace(5_000_000) }
+  Transaction { ..self, inputs: [Input { ..input, output: empty }] }
 }
 
 /// A well-formed approval of a witnessed trade selling ADA.
@@ -633,6 +682,28 @@ test refuses_shorting_the_witness() fail {
   )
 }
 
+test refuses_approving_an_escrow_that_holds_less_than_it_says() fail {
+  let offer = witnessed(sell_ada())
+  spend_escrow(offer, approve_all(), hollow(approving(offer), offer))
+}
+
+/// Short of the taker's side by one unit of the stablecoin.
+test refuses_approving_an_escrow_one_unit_short() fail {
+  let offer = witnessed(sell_ada())
+  let input = escrow_input(offer)
+  let short = assets.add(escrow_value(offer), stable_policy, stable_name, -1)
+  spend_escrow(
+    offer,
+    approve_all(),
+    Transaction {
+      ..approving(offer),
+      inputs: [
+        Input { ..input, output: Output { ..input.output, value: short } },
+      ],
+    },
+  )
+}
+
 /// One output cannot be both the desk's and the witness's.
 test refuses_counting_one_output_twice() fail {
   let offer = witnessed(sell_ada())
@@ -665,6 +736,33 @@ test witness_rejects() {
     offer,
     Reject { maker_out: 0, taker_out: 1 },
     Transaction { ..refunding(offer), extra_signatories: [witness_key] },
+  )
+}
+
+test refuses_rejecting_an_escrow_that_holds_less_than_it_says() fail {
+  let offer = witnessed(sell_ada())
+  spend_escrow(
+    offer,
+    Reject { maker_out: 0, taker_out: 1 },
+    hollow(
+      Transaction { ..refunding(offer), extra_signatories: [witness_key] },
+      offer,
+    ),
+  )
+}
+
+test refuses_refunding_an_escrow_that_holds_less_than_it_says() fail {
+  let offer = witnessed(sell_ada())
+  spend_escrow(
+    offer,
+    Refund { maker_out: 0, taker_out: 1 },
+    hollow(
+      Transaction {
+        ..refunding(offer),
+        validity_range: interval.after(accepted_at + rules.review_window + 1),
+      },
+      offer,
+    ),
   )
 }
 

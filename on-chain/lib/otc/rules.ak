@@ -76,6 +76,13 @@ pub const platform_share = 20
 /// on a weekend still has a working day on each side of it.
 pub const review_window = 345_600_000
 
+/// How wide the validity range of an acceptance may be, in ms: 30 minutes.
+/// The review window is counted from the range's lower bound, and a
+/// transaction lands inside its range, so a witness always has 96 hours less
+/// at most this much. Without it, a taker could date the lower bound far in
+/// the past and leave the witness no time at all.
+pub const accept_range = 1_800_000
+
 /// The witness fee for a trade worth `notional`: 0.10%, at least $100.
 pub fn witness_fee(notional: Int) -> Int {
   math.max(notional * witness_bps / 10_000, witness_minimum)
@@ -148,6 +155,31 @@ fn holds_base(
     Coin { policy, name } -> and {
         assets.quantity_of(value, policy, name) >= amount,
         assets.lovelace_of(value) >= deposit,
+      }
+  }
+}
+
+/// Whether `value` holds both sides of a witnessed trade: what the maker put
+/// in beside the deposit the offer held, and what the taker owes for it. An
+/// escrow must hold this when it is made, and still hold it when it is
+/// settled: anyone can send a UTxO here with an escrow datum of their own
+/// making, and one that held less would be settled out of the settler's
+/// own wallet.
+fn holds_both_sides(
+  config: DeskConfig,
+  offer: Offer,
+  value: Assets,
+  deposit: Int,
+) -> Bool {
+  let back = deposit_back(config, offer, deposit)
+  when offer.side is {
+    SellBase -> and {
+        holds_base(value, config, offer.give, back),
+        stable_of(value, config) >= taker_contribution(offer),
+      }
+    SellStable -> and {
+        stable_of(value, config) >= offer.give + maker_prepaid(offer),
+        holds_base(value, config, taker_contribution(offer), back),
       }
   }
 }
@@ -304,7 +336,9 @@ pub fn validate_cancel(offer: Offer, self: Transaction) -> Bool {
 
 /// The taker of an offer with a witness signs the trade. Both sides, the desk
 /// fee and both halves of the witness fee go into one escrow UTxO, at this
-/// script, with a deadline 96 hours from the transaction's start.
+/// script, with a deadline 96 hours from the transaction's start. The
+/// transaction's validity range is at most 30 minutes wide, so its start is
+/// close to the moment it lands.
 pub fn validate_accept(
   config: DeskConfig,
   offer: Offer,
@@ -321,19 +355,7 @@ pub fn validate_accept(
   expect InlineDatum(raw) = output.datum
   expect EscrowDatum { escrow }: OtcDatum = raw
   expect Finite(start) = self.validity_range.lower_bound.bound_type
-
-  // Both sides and the fees, in the escrow.
-  let back = deposit_back(config, offer, deposit)
-  let funded = when offer.side is {
-    SellBase -> and {
-        holds_base(output.value, config, offer.give, back),
-        stable_of(output.value, config) >= taker_contribution(offer),
-      }
-    SellStable -> and {
-        stable_of(output.value, config) >= offer.give + maker_prepaid(offer),
-        holds_base(output.value, config, taker_contribution(offer), back),
-      }
-  }
+  expect Finite(end) = self.validity_range.upper_bound.bound_type
   let size = notional(offer)
 
   and {
@@ -345,13 +367,30 @@ pub fn validate_accept(
     escrow.offer == offer,
     escrow.offer_ref == own_ref,
     escrow.deposit == deposit,
+    end - start <= accept_range,
     escrow.deadline == start + review_window,
     signed_by_key_of(self, escrow.taker),
-    funded,
+    // Both sides and the fees, in the escrow.
+    holds_both_sides(config, offer, output.value, deposit),
   }
 }
 
 // ------------------------------------------------------------ escrows
+
+/// Whether the escrow being spent holds both sides of its trade.
+fn escrow_is_whole(
+  config: DeskConfig,
+  escrow: Escrow,
+  own_ref: OutputReference,
+  self: Transaction,
+) -> Bool {
+  holds_both_sides(
+    config,
+    escrow.offer,
+    own_input(self, own_ref).output.value,
+    escrow.deposit,
+  )
+}
 
 /// Each party gets back exactly what they put in, tagged for this escrow.
 fn refunded(
@@ -383,6 +422,7 @@ fn refunded(
     SellStable -> base_of(to_taker, config) >= taker_contribution(offer)
   }
   and {
+    escrow_is_whole(config, escrow, own_ref, self),
     maker_out != taker_out,
     maker_back,
     taker_back,
@@ -435,6 +475,7 @@ pub fn validate_approve(
   and {
     signed_by_key_of(self, witness),
     ends_by(self, escrow.deadline),
+    escrow_is_whole(config, escrow, own_ref, self),
     // Four different outputs, so one cannot count twice.
     list.unique([maker_out, taker_out, fee_out, witness_out]) == [
       maker_out, taker_out, fee_out, witness_out,

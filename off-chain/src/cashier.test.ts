@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CONTRACT_VERSION,
   availableBalance,
   canSendFees,
   claimAmount,
@@ -168,6 +169,7 @@ const deployment: VaultDeployment = {
   payFeeBps: 100,
   placeFee: 0,
   feeSendFloor: 25_000_000,
+  contract: CONTRACT_VERSION,
 };
 
 (hasBundledBlueprint() ? describe : describe.skip)("vault scripts", () => {
@@ -200,6 +202,16 @@ const deployment: VaultDeployment = {
     const { feeSendFloor: _, ...earlier } = deployment;
     expect(isCurrentDeployment(earlier)).toBe(false);
     expect(() => vaultScripts(earlier as VaultDeployment, 0)).toThrow(EARLIER_CONTRACT);
+  });
+
+  it("are not derived for a vault made for an earlier version of the contract", () => {
+    // A vault made before versions were recorded, and one made for version 1.
+    const { contract: _, ...unversioned } = deployment;
+    for (const earlier of [unversioned, { ...deployment, contract: CONTRACT_VERSION - 1 }]) {
+      expect(isCurrentDeployment(earlier)).toBe(false);
+      expect(() => vaultScripts(earlier as VaultDeployment, 0)).toThrow(EARLIER_CONTRACT);
+    }
+    expect(isCurrentDeployment(deployment)).toBe(true);
   });
 
   it("use the script's hash as the ticket policy and the pool's NFT policy", () => {

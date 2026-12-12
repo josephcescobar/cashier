@@ -1,4 +1,5 @@
 import {
+  CONTRACT_VERSION,
   DEMO_COINS,
   type DemoCoin,
   demoToken,
@@ -6,6 +7,7 @@ import {
   fromUnits,
   launchKeys,
   launchTerms,
+  MAINNET_MIN_CLOSING_MS,
   startVault,
   STANDARD_UNITS,
   type Terms,
@@ -20,6 +22,7 @@ import { useState } from "react";
 
 import { type Report, useApp } from "../app";
 import { CREATION_STEPS, creationProgress, PHASE_TEXT, type Stage, stepsDone } from "../creation";
+import { config } from "../env";
 import { serviceFee } from "../fees";
 import { amount, MINUTE, percent, tokenLabel } from "../format";
 import { clearSetup, loadSetup, saveSetup, type Setup } from "../storage";
@@ -27,7 +30,7 @@ import { Action, Card, Field, Ident, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const DAY = 24 * 60 * MINUTE;
-const PERIODS: [number, string][] = [
+const EVERY_PERIOD: [number, string][] = [
   [MINUTE, "1 minute (for trying it out)"],
   [10 * MINUTE, "10 minutes"],
   [60 * MINUTE, "1 hour"],
@@ -36,6 +39,8 @@ const PERIODS: [number, string][] = [
   [30 * DAY, "30 days"],
   [90 * DAY, "90 days"],
 ];
+// With real funds, members need real notice: on mainnet the periods start at 7 days.
+const PERIODS = EVERY_PERIOD.filter(([ms]) => config.network !== "mainnet" || ms >= MAINNET_MIN_CLOSING_MS);
 
 export type TermsText = Record<keyof Terms, string>;
 
@@ -206,8 +211,8 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const [setup, setSetup] = useState<Setup | null>(() => loadSetup());
   const [name, setName] = useState("My rewards vault");
   const [terms, setTerms] = useState(DEFAULT_TERMS);
-  const [notice, setNotice] = useState(MINUTE);
-  const [closing, setClosing] = useState(MINUTE);
+  const [notice, setNotice] = useState(PERIODS[0]![0]);
+  const [closing, setClosing] = useState(PERIODS[0]![0]);
   const [stage, setStage] = useState<Stage | null>(null);
   const [coin, setCoin] = useState<DemoCoin>("tUSDCx");
   // A vault pays in one stablecoin. A setup under way keeps the one it began with.
@@ -293,6 +298,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
             placeFee: 0,
             // Fees are sent on their own once more than $25 is owed.
             feeSendFloor: feeSendFloorFor(unitsOf({ units: progress.units }).stableDecimals),
+            contract: CONTRACT_VERSION,
             ...(progress.units ? { units: progress.units } : {}),
           };
           const prepared = await new Vault(chain!, draft).prepare(w.wallet);

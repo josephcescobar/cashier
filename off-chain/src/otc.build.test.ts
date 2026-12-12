@@ -290,9 +290,9 @@ describe.skipIf(!hasDeskValidator())("a witnessed trade", () => {
   });
 });
 
-// Anyone can send a UTxO to the desk's address, with any datum. The contract
-// checks what a settlement pays, not what the escrow held, so an escrow that
-// holds less than it says would be settled out of the settler's own wallet.
+// Anyone can send a UTxO to the desk's address, with any datum. An escrow
+// that holds less than it says would be settled out of the settler's own
+// wallet, so the library never lists one, and the contract refuses to settle it.
 describe.skipIf(!hasDeskValidator())("an escrow nobody accepted", () => {
   const config = PAIRS[0]![1];
   const offer: Offer = {
@@ -343,6 +343,24 @@ describe.skipIf(!hasDeskValidator())("an escrow nobody accepted", () => {
       pass(97 * 60 * 60 * 1000);
       await expect(desk.refund(wallet(TAKER, rich), ref)).rejects.toThrow("no longer under review");
     }
+  });
+
+  // The contract refuses it too, not only this library: with the library's
+  // own check out of the way, the settlement does not pass the validator.
+  it("is refused by the contract when it holds less than it says", async () => {
+    const { desk, wallet, ref, pass } = sent({ lovelace: 5n * ADA });
+    (desk as unknown as { escrowFunded: () => boolean }).escrowFunded = () => true;
+    expect(await desk.escrows()).toHaveLength(1);
+    const code = (built: Promise<unknown>) =>
+      built.then(
+        () => null,
+        (e: unknown) => (e as { code?: string }).code,
+      );
+    const witness = wallet(WITNESS, rich);
+    expect(await code(desk.approve(witness, ref))).toBe("EVALUATION_FAILED");
+    expect(await code(desk.reject(witness, ref))).toBe("EVALUATION_FAILED");
+    pass(97 * 60 * 60 * 1000);
+    expect(await code(desk.refund(wallet(TAKER, rich), ref))).toBe("EVALUATION_FAILED");
   });
 
   it("is not listed when it carries a script for its settler to pay for", async () => {

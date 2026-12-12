@@ -51,7 +51,8 @@ pub fn initial_state_valid(data: Data) -> Bool {
 /// Whether a vault's fixed parameters make sense.
 pub fn config_valid(config: Config) -> Bool {
   and {
-    config.closing_period >= 0,
+    // A vault that could be closed and emptied at once would promise nothing.
+    config.closing_period > 0,
     config.pay_fee_bps >= 0,
     config.pay_fee_bps <= 10_000,
     config.place_fee >= 0,
@@ -240,13 +241,17 @@ fn validate_place(
     }
   }
 
+  // The placing fee is tagged with the pool, like every other payment to the
+  // fee address, so one payment cannot stand for two vaults.
   let fee_paid = config.place_fee == 0 || {
     expect Some(fee_output) = list.at(self.outputs, fee_out)
-    fee_output.address == config.fee_address && assets.lovelace_of(
-      fee_output.value,
-    ) >= config.place_fee
+    let tag: Data = pool_ref(self, config)
+    and {
+      fee_output.address == config.fee_address,
+      fee_output.datum == InlineDatum(tag),
+      assets.lovelace_of(fee_output.value) >= config.place_fee,
+    }
   }
-
   and {
     !state.paused,
     still_open,
@@ -278,13 +283,14 @@ fn validate_place(
 }
 
 /// The ticket at the head of the line, which the transaction must spend and
-/// whose token it must burn. Returns the ticket and the lovelace it held.
+/// whose token it must burn. Returns the ticket, the lovelace it held and the
+/// tag its payment must carry: the ticket UTxO's own output reference.
 fn head_ticket(
   own_hash: ScriptHash,
   state: VaultState,
   status: TicketStatus,
   self: Transaction,
-) -> (Ticket, Int) {
+) -> (Ticket, Int, Data) {
   let name = ticket_name(state.next_to_serve)
   // Exactly one ticket UTxO is spent, so one payout cannot settle two tickets.
   expect [input] = list.filter(
@@ -297,7 +303,8 @@ fn head_ticket(
   expect ticket.number == state.next_to_serve
   expect ticket.status == status
   expect tickets_minted(self, own_hash, name, -1)
-  (ticket, assets.lovelace_of(input.output.value))
+  let tag: Data = input.output_reference
+  (ticket, assets.lovelace_of(input.output.value), tag)
 }
 
 /// The head of the line is paid in full.
@@ -310,12 +317,15 @@ fn validate_pay(
   self: Transaction,
 ) -> Bool {
   let state = before.state
-  let (ticket, deposit) = head_ticket(own_hash, state, Waiting, self)
+  let (ticket, deposit, tag) = head_ticket(own_hash, state, Waiting, self)
   let fee = pay_fee(ticket.amount, config.pay_fee_bps)
   expect Some(payout) = list.at(self.outputs, payout_out)
 
   and {
     payout.address == ticket.payout,
+    // The payout names the ticket it pays, so one output cannot settle two
+    // claims to the same address, here and in another vault or on a desk.
+    payout.datum == InlineDatum(tag),
     stable_of(payout.value, config) >= ticket.amount,
     assets.lovelace_of(payout.value) >= deposit,
     after.value == assets.add(
@@ -344,11 +354,12 @@ fn validate_skip(
   self: Transaction,
 ) -> Bool {
   let state = before.state
-  let (ticket, deposit) = head_ticket(own_hash, state, Cancelled, self)
+  let (ticket, deposit, tag) = head_ticket(own_hash, state, Cancelled, self)
   expect Some(refund) = list.at(self.outputs, refund_out)
 
   and {
     refund.address == ticket.payout,
+    refund.datum == InlineDatum(tag),
     assets.lovelace_of(refund.value) >= deposit,
     after.value == before.value,
     after.state == VaultState {
