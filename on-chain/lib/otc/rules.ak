@@ -4,6 +4,11 @@
 //// An offer is one UTxO at the `otc_offer` address. It holds what the maker
 //// gives and, in its datum, what the maker asks for.
 ////
+//// A desk trades one pair: its base asset (ADA, or a second stablecoin)
+//// against its stablecoin. Trades are sized, and fees counted, in the
+//// stablecoin. On a desk that trades two stablecoins the fee may be paid in
+//// either of them.
+////
 //// - Without a witness, it is filled whole in one transaction that pays the
 ////   maker and the desk's fee, or cancelled by the maker.
 //// - With a witness, the taker's acceptance puts both sides into an escrow
@@ -20,7 +25,8 @@ use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction,
 }
 use otc/types.{
-  DeskConfig, Escrow, EscrowDatum, Offer, OtcDatum, SellAda, SellStable,
+  Ada, Coin, DeskConfig, Escrow, EscrowDatum, Offer, OtcDatum, SellBase,
+  SellStable,
 }
 
 // ------------------------------------------------------------ fees
@@ -52,7 +58,7 @@ pub fn fee(notional: Int) -> Int {
 /// What a trade is worth: its stablecoin side.
 pub fn notional(offer: Offer) -> Int {
   when offer.side is {
-    SellAda -> offer.ask
+    SellBase -> offer.ask
     SellStable -> offer.give
   }
 }
@@ -99,7 +105,7 @@ pub fn maker_prepaid(offer: Offer) -> Int {
     None -> 0
     Some(_) ->
       when offer.side is {
-        SellAda -> 0
+        SellBase -> 0
         SellStable -> maker_half(witness_fee(notional(offer)))
       }
   }
@@ -110,8 +116,7 @@ pub fn maker_prepaid(offer: Offer) -> Int {
 /// pays in the stablecoin.
 pub fn taker_contribution(offer: Offer) -> Int {
   when offer.side is {
-    SellAda ->
-      offer.ask + fee(offer.ask) + taker_half(witness_fee(offer.ask))
+    SellBase -> offer.ask + fee(offer.ask) + taker_half(witness_fee(offer.ask))
     SellStable -> offer.ask
   }
 }
@@ -120,6 +125,62 @@ pub fn taker_contribution(offer: Offer) -> Int {
 
 fn stable_of(value: Assets, config: DeskConfig) -> Int {
   assets.quantity_of(value, config.stable_policy, config.stable_name)
+}
+
+/// How much of the desk's base asset `value` holds: lovelace on an ADA desk.
+fn base_of(value: Assets, config: DeskConfig) -> Int {
+  when config.base is {
+    Ada -> assets.lovelace_of(value)
+    Coin { policy, name } -> assets.quantity_of(value, policy, name)
+  }
+}
+
+/// Whether `value` holds `amount` of the base asset and, beside it, `deposit`
+/// lovelace. On an ADA desk the two are the same asset and add up.
+fn holds_base(
+  value: Assets,
+  config: DeskConfig,
+  amount: Int,
+  deposit: Int,
+) -> Bool {
+  when config.base is {
+    Ada -> assets.lovelace_of(value) >= amount + deposit
+    Coin { policy, name } -> and {
+        assets.quantity_of(value, policy, name) >= amount,
+        assets.lovelace_of(value) >= deposit,
+      }
+  }
+}
+
+/// How much of the lovelace an offer held is a deposit that goes back to its
+/// maker: all of it, except on an offer selling ADA, where the lovelace is
+/// the trade itself.
+fn deposit_back(config: DeskConfig, offer: Offer, deposit: Int) -> Int {
+  when offer.side is {
+    SellStable -> deposit
+    SellBase ->
+      when config.base is {
+        Ada -> 0
+        Coin { .. } -> deposit
+      }
+  }
+}
+
+/// What `value` counts for toward a fee. The desk's stablecoin always counts.
+/// On a desk that trades two stablecoins the other one counts too, unit for
+/// unit: the desk accepts its fee in either.
+fn fee_value(value: Assets, config: DeskConfig) -> Int {
+  let stable = stable_of(value, config)
+  when config.base is {
+    Ada -> stable
+    Coin { policy, name } ->
+      if policy == config.stable_policy && name == config.stable_name {
+        // Not a pair: the one coin is not counted twice.
+        stable
+      } else {
+        stable + assets.quantity_of(value, policy, name)
+      }
+  }
 }
 
 /// An output that pays for one offer or escrow: it carries that UTxO's output
@@ -185,9 +246,8 @@ fn can_take(
     Some(deadline) -> ends_by(self, deadline)
   }
   let holds_give = when offer.side is {
-    SellAda -> assets.lovelace_of(held) >= offer.give
-    SellStable ->
-      stable_of(held, config) >= offer.give + maker_prepaid(offer)
+    SellBase -> base_of(held, config) >= offer.give
+    SellStable -> stable_of(held, config) >= offer.give + maker_prepaid(offer)
   }
   and {
     offer.give > 0,
@@ -215,19 +275,20 @@ pub fn validate_fill(
   let deposit = assets.lovelace_of(held)
   let paid = payment(self, maker_out, offer.maker, own_ref)
 
-  // Selling the stablecoin, the maker also gets back the ADA held beside it.
+  // Selling a token, the maker also gets back the ADA held beside it.
+  let back = deposit_back(config, offer, deposit)
   let maker_paid = when offer.side is {
-    SellAda -> stable_of(paid.value, config) >= offer.ask
-    SellStable -> assets.lovelace_of(paid.value) >= offer.ask + deposit
+    SellBase -> and {
+        stable_of(paid.value, config) >= offer.ask,
+        assets.lovelace_of(paid.value) >= back,
+      }
+    SellStable -> holds_base(paid.value, config, offer.ask, back)
   }
   let due = fee(notional(offer))
   let fee_paid = due == 0 || and {
-      fee_out != maker_out,
-      stable_of(
-        payment(self, fee_out, config.fee_address, own_ref).value,
-        config,
-      ) >= due,
-    }
+    fee_out != maker_out,
+    fee_value(payment(self, fee_out, config.fee_address, own_ref).value, config) >= due,
+  }
 
   and {
     can_take(config, offer, held, self),
@@ -262,14 +323,15 @@ pub fn validate_accept(
   expect Finite(start) = self.validity_range.lower_bound.bound_type
 
   // Both sides and the fees, in the escrow.
+  let back = deposit_back(config, offer, deposit)
   let funded = when offer.side is {
-    SellAda -> and {
-        assets.lovelace_of(output.value) >= offer.give,
+    SellBase -> and {
+        holds_base(output.value, config, offer.give, back),
         stable_of(output.value, config) >= taker_contribution(offer),
       }
     SellStable -> and {
         stable_of(output.value, config) >= offer.give + maker_prepaid(offer),
-        assets.lovelace_of(output.value) >= taker_contribution(offer) + deposit,
+        holds_base(output.value, config, taker_contribution(offer), back),
       }
   }
   let size = notional(offer)
@@ -304,15 +366,21 @@ fn refunded(
   let to_maker = payment(self, maker_out, offer.maker, own_ref).value
   let to_taker = payment(self, taker_out, escrow.taker, own_ref).value
   let maker_back = when offer.side is {
-    SellAda -> assets.lovelace_of(to_maker) >= offer.give
+    SellBase ->
+      holds_base(
+        to_maker,
+        config,
+        offer.give,
+        deposit_back(config, offer, escrow.deposit),
+      )
     SellStable -> and {
         stable_of(to_maker, config) >= offer.give + maker_prepaid(offer),
         assets.lovelace_of(to_maker) >= escrow.deposit,
       }
   }
   let taker_back = when offer.side is {
-    SellAda -> stable_of(to_taker, config) >= taker_contribution(offer)
-    SellStable -> assets.lovelace_of(to_taker) >= taker_contribution(offer)
+    SellBase -> stable_of(to_taker, config) >= taker_contribution(offer)
+    SellStable -> base_of(to_taker, config) >= taker_contribution(offer)
   }
   and {
     maker_out != taker_out,
@@ -325,6 +393,7 @@ fn refunded(
 /// their half of the witness fee, the taker gets what the offer held less the
 /// desk fee and their half when they are paid in the stablecoin, the desk
 /// gets its fee and its share of the witness fee, and the witness the rest.
+/// The witness is paid in the desk's stablecoin.
 pub fn validate_approve(
   config: DeskConfig,
   escrow: Escrow,
@@ -348,15 +417,18 @@ pub fn validate_approve(
   let to_witness = payment(self, witness_out, witness, own_ref).value
 
   let parties_paid = when offer.side is {
-    SellAda -> and {
+    SellBase -> and {
         stable_of(to_maker, config) >= offer.ask - maker_half(w_fee),
-        assets.lovelace_of(to_taker) >= offer.give,
+        assets.lovelace_of(to_maker) >= deposit_back(
+          config,
+          offer,
+          escrow.deposit,
+        ),
+        base_of(to_taker, config) >= offer.give,
       }
     SellStable -> and {
-        assets.lovelace_of(to_maker) >= offer.ask + escrow.deposit,
-        stable_of(to_taker, config) >= offer.give - desk_fee - taker_half(
-          w_fee,
-        ),
+        holds_base(to_maker, config, offer.ask, escrow.deposit),
+        stable_of(to_taker, config) >= offer.give - desk_fee - taker_half(w_fee),
       }
   }
 
@@ -368,7 +440,7 @@ pub fn validate_approve(
       maker_out, taker_out, fee_out, witness_out,
     ],
     parties_paid,
-    stable_of(to_desk, config) >= desk_fee + cut,
+    fee_value(to_desk, config) >= desk_fee + cut,
     stable_of(to_witness, config) >= w_fee - cut,
   }
 }

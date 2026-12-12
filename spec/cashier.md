@@ -66,9 +66,11 @@ depends on the convention.
   genuine and unique.
 - **Settings NFTs**: identify the vault's two Settings UTxOs (approval keys and
   terms).
-- **Test token** (demo only): tUSDCx, a token anyone can mint, which stands
-  in for USDCx on test networks. Its policy is a native script with no
-  conditions. It is not part of the protocol and has no value.
+- **Test tokens** (demo only): tUSDCx and tUSDM, tokens anyone can mint, which
+  stand in for USDCx and USDM on test networks. A vault holds and pays one
+  stablecoin, fixed when it is created: on test networks, one of these two,
+  never both. They are two names under one policy, a native script with no
+  conditions. They are not part of the protocol and have no value.
 
 ## How the library contracts are used
 

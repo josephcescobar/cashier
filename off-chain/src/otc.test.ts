@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { demoToken } from "./cashier.js";
 import {
+  deskConfigToData,
   deskScript,
   feeBps,
   fillTerms,
@@ -15,7 +16,7 @@ import {
   otcDatum,
   otcFee,
   platformCut,
-  pricePerAda,
+  priceOf,
   REVIEW_WINDOW_MS,
   takerContribution,
   takerHalf,
@@ -31,9 +32,9 @@ const ADA = 1_000_000n;
 const ADDRESS =
   "addr_test1qpcrq9lzumkzvur6e5f80r0e799lhwrwkdh5c0ujxfmve7gaunwmvk88vl86dtfdqctutus2k37sjtrjkfh2k69fgwsq5tq74u";
 
-const sellAda: Offer = {
+const sellBase: Offer = {
   maker: ADDRESS,
-  side: "sellAda",
+  side: "sellBase",
   give: 50_000n * ADA,
   ask: 25_000n * USD,
   taker: null,
@@ -41,7 +42,7 @@ const sellAda: Offer = {
   witness: null,
 };
 
-const sellStable: Offer = { ...sellAda, side: "sellStable", give: 25_000n * USD, ask: 50_000n * ADA };
+const sellStable: Offer = { ...sellBase, side: "sellStable", give: 25_000n * USD, ask: 50_000n * ADA };
 
 describe("desk fees", () => {
   it("are 25 bps below $100,000", () => {
@@ -87,7 +88,7 @@ describe("witness fees", () => {
 
 describe("a trade", () => {
   it("is worth its stablecoin side", () => {
-    expect(notionalOf(sellAda)).toBe(25_000n * USD);
+    expect(notionalOf(sellBase)).toBe(25_000n * USD);
     expect(notionalOf(sellStable)).toBe(25_000n * USD);
   });
 
@@ -95,12 +96,12 @@ describe("a trade", () => {
     expect(MIN_NOTIONAL).toBe(25_000n * USD);
   });
 
-  it("has a price per ADA", () => {
-    expect(pricePerAda(sellAda)).toBe(0.5);
+  it("has a price per unit of the base asset", () => {
+    expect(priceOf(sellBase)).toBe(0.5);
   });
 
   it("has the taker pay the fee on top when buying ADA", () => {
-    const terms = fillTerms(sellAda);
+    const terms = fillTerms(sellBase);
     expect(terms.fee).toBe(62_500_000n);
     expect(terms.pays).toBe(25_062_500_000n);
     expect(terms.gets).toBe(50_000n * ADA);
@@ -113,24 +114,45 @@ describe("a trade", () => {
     expect(terms.gets).toBe(24_937_500_000n);
   });
 
+  it("can have the fee in the base coin instead, on a desk that trades two stablecoins", () => {
+    // Selling the base: the taker pays the price alone and gets the base less the fee.
+    const selling = fillTerms(sellBase, "base");
+    expect(selling.feeIn).toBe("base");
+    expect(selling.pays).toBe(sellBase.ask);
+    expect(selling.gets).toBe(sellBase.give - 62_500_000n);
+    // Buying the base: the taker pays the fee on top, in the base, and gets the stablecoin whole.
+    const buying = fillTerms(sellStable, "base");
+    expect(buying.pays).toBe(sellStable.ask + 62_500_000n);
+    expect(buying.gets).toBe(sellStable.give);
+    // The maker is paid the same either way.
+    expect(selling.makerGets).toBe(fillTerms(sellBase).makerGets);
+    expect(buying.makerGets).toBe(fillTerms(sellStable).makerGets);
+  });
+
+  it("keeps a witnessed trade's fees in the stablecoin", () => {
+    const terms = fillTerms({ ...sellBase, witness: ADDRESS }, "base");
+    expect(terms.feeIn).toBe("stable");
+    expect(terms.pays).toBe(fillTerms({ ...sellBase, witness: ADDRESS }).pays);
+  });
+
   it("with a witness, splits the witness fee between both parties", () => {
-    const terms = fillTerms({ ...sellAda, witness: ADDRESS });
+    const terms = fillTerms({ ...sellBase, witness: ADDRESS });
     expect(terms.witnessFee).toBe(100n * USD);
     expect(terms.pays).toBe(25_000n * USD + 62_500_000n + 50n * USD);
     expect(terms.makerGets).toBe(25_000n * USD - 50n * USD);
-    expect(takerContribution({ ...sellAda, witness: ADDRESS })).toBe(terms.pays);
+    expect(takerContribution({ ...sellBase, witness: ADDRESS })).toBe(terms.pays);
   });
 
   it("with a witness, has a maker selling the stablecoin lock their half up front", () => {
     expect(makerPrepaid({ ...sellStable, witness: ADDRESS })).toBe(50n * USD);
     expect(makerPrepaid(sellStable)).toBe(0n);
-    expect(makerPrepaid({ ...sellAda, witness: ADDRESS })).toBe(0n);
+    expect(makerPrepaid({ ...sellBase, witness: ADDRESS })).toBe(0n);
   });
 });
 
 describe("desk data", () => {
   it("encodes every field of an offer, options included", () => {
-    const data = offerToData({ ...sellAda, taker: "ab".repeat(28), expiresAt: 1_000, witness: ADDRESS }) as {
+    const data = offerToData({ ...sellBase, taker: "ab".repeat(28), expiresAt: 1_000, witness: ADDRESS }) as {
       alternative: number;
       fields: unknown[];
     };
@@ -139,9 +161,9 @@ describe("desk data", () => {
   });
 
   it("wraps an offer and an escrow in the desk datum", () => {
-    expect((otcDatum.offer(sellAda) as { alternative: number }).alternative).toBe(0);
+    expect((otcDatum.offer(sellBase) as { alternative: number }).alternative).toBe(0);
     const escrow = otcDatum.escrow({
-      offer: { ...sellAda, witness: ADDRESS },
+      offer: { ...sellBase, witness: ADDRESS },
       offerRef: { txHash: "00".repeat(32), outputIndex: 0 },
       taker: ADDRESS,
       deposit: 50_000n * ADA,
@@ -151,11 +173,33 @@ describe("desk data", () => {
   });
 });
 
+describe("a desk's pair", () => {
+  it("is ADA, or another stablecoin, against the desk's stablecoin", () => {
+    const ada = deskConfigToData({ base: "ada", stable: demoToken(), feeAddress: ADDRESS }) as {
+      fields: { alternative: number; fields: unknown[] }[];
+    };
+    expect(ada.fields).toHaveLength(4);
+    expect(ada.fields[0]).toMatchObject({ alternative: 0, fields: [] });
+    const coins = deskConfigToData({ base: demoToken("tUSDM"), stable: demoToken(), feeAddress: ADDRESS }) as typeof ada;
+    expect(coins.fields[0]).toMatchObject({
+      alternative: 1,
+      fields: [demoToken("tUSDM").policyId, demoToken("tUSDM").name],
+    });
+  });
+
+  it("names both demo stablecoins under one policy", () => {
+    expect(demoToken().policyId).toBe(demoToken("tUSDM").policyId);
+    expect(Buffer.from(demoToken().name, "hex").toString()).toBe("tUSDCx");
+    expect(Buffer.from(demoToken("tUSDM").name, "hex").toString()).toBe("tUSDM");
+  });
+});
+
 describe.skipIf(!hasDeskValidator())("the desk script", () => {
-  it("has a testnet address that depends on the stablecoin", () => {
-    const one = deskScript({ stable: demoToken(), feeAddress: ADDRESS }, 0);
-    const other = deskScript({ stable: { policyId: demoToken().policyId, name: "00" }, feeAddress: ADDRESS }, 0);
-    expect(one.address.startsWith("addr_test1")).toBe(true);
-    expect(one.hash).not.toBe(other.hash);
+  it("has a testnet address of its own for each pair", () => {
+    const adaUsdcx = deskScript({ base: "ada", stable: demoToken(), feeAddress: ADDRESS }, 0);
+    const adaUsdm = deskScript({ base: "ada", stable: demoToken("tUSDM"), feeAddress: ADDRESS }, 0);
+    const coins = deskScript({ base: demoToken("tUSDM"), stable: demoToken(), feeAddress: ADDRESS }, 0);
+    expect(adaUsdcx.address.startsWith("addr_test1")).toBe(true);
+    expect(new Set([adaUsdcx.hash, adaUsdm.hash, coins.hash]).size).toBe(3);
   });
 });

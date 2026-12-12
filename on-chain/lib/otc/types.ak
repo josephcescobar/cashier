@@ -5,11 +5,23 @@ use cardano/address.{Address}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference}
 
+/// What a desk trades against its stablecoin.
+pub type Base {
+  /// ADA, in lovelace.
+  Ada
+  /// Another dollar stablecoin, with 6 decimal places like the desk's own. It
+  /// must not be the desk's stablecoin itself.
+  Coin { policy: PolicyId, name: AssetName }
+}
+
 /// Everything fixed for every offer on the desk. The single parameter of the
-/// `otc_offer` validator: one stablecoin and one fee address make one desk,
-/// with one script address where all of its offers sit.
+/// `otc_offer` validator: one pair and one fee address make one desk, with
+/// one script address where all of its offers sit.
 pub type DeskConfig {
-  /// The stablecoin ADA is traded against (USDCx; tUSDCx on test networks).
+  /// What is traded against the stablecoin: ADA, or another stablecoin.
+  base: Base,
+  /// The stablecoin the base is traded against, which trades are sized and
+  /// fees are counted in (USDCx or USDM; their test tokens on test networks).
   stable_policy: PolicyId,
   stable_name: AssetName,
   /// Where the desk's fees, and its share of witness fees, are paid.
@@ -18,9 +30,9 @@ pub type DeskConfig {
 
 /// Which way an offer trades.
 pub type Side {
-  /// The offer holds ADA and asks for the stablecoin.
-  SellAda
-  /// The offer holds the stablecoin and asks for ADA.
+  /// The offer holds the base asset and asks for the stablecoin.
+  SellBase
+  /// The offer holds the stablecoin and asks for the base asset.
   SellStable
 }
 
@@ -30,10 +42,10 @@ pub type Offer {
   /// authorises cancelling.
   maker: Address,
   side: Side,
-  /// What the offer holds: lovelace for `SellAda`, stablecoin units for
-  /// `SellStable`.
+  /// What the offer holds: base units (lovelace on an ADA desk) for
+  /// `SellBase`, stablecoin units for `SellStable`.
   give: Int,
-  /// What the maker is paid: stablecoin units for `SellAda`, lovelace for
+  /// What the maker is paid: stablecoin units for `SellBase`, base units for
   /// `SellStable`.
   ask: Int,
   /// The only key that may take the offer, for a private deal. None: anyone.
