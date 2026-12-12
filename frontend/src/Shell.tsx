@@ -6,6 +6,7 @@ import { Landing, type Desk } from "./Landing";
 import { REPO } from "./links";
 import { AssetProxyView } from "./views/AssetProxyView";
 import { BusinessView } from "./views/BusinessView";
+import { LearnAboutView } from "./views/LearnAboutView";
 import { LearnView } from "./views/LearnView";
 import { OtcDeskView } from "./views/OtcDeskView";
 import { Card, TxLink } from "./views/parts";
@@ -18,20 +19,23 @@ const TABS: [Tab, string, string][] = [
   ["member", "Learn About", "all information about our services"],
 ];
 
-const DESKS: Desk[] = ["cash-out", "otc", "delegation"];
+/** A page of the site under the front page: a desk, or Learn About, which explains them all. */
+type Page = Desk | "learn";
+const PAGES: Page[] = ["cash-out", "otc", "delegation", "learn"];
 
 /**
- * The desk the address names (#cash-out, #otc, #delegation), or none for the
- * front page. The Delegation Desk was first Asset Proxy and then the
+ * The page the address names (#cash-out, #otc, #delegation, #learn), or none
+ * for the front page. The Delegation Desk was first Asset Proxy and then the
  * Delegate Desk, and a link saved under either name still opens it.
  */
-function deskFromHash(): Desk | null {
+function deskFromHash(): Page | null {
   const hash = window.location.hash.slice(1);
-  const named = (hash === "asset-proxy" || hash === "delegate" ? "delegation" : hash) as Desk;
-  return DESKS.includes(named) ? named : null;
+  const named = (hash === "asset-proxy" || hash === "delegate" ? "delegation" : hash) as Page;
+  return PAGES.includes(named) ? named : null;
 }
 
-const SUBTITLES: Record<Desk, string> = {
+const SUBTITLES: Record<Page, string> = {
+  learn: "Learn About · how the platform and each of its desks work",
   "cash-out": "Cash Out Desk · your dollar backed points cash out solution",
   otc: "OTC Desk · block trades of tADA and stablecoins, settled on chain",
   delegation: "Delegation Desk · cold storage assets, hot wallet utility",
@@ -40,7 +44,7 @@ const SUBTITLES: Record<Desk, string> = {
 export function Shell() {
   const { chain, chainError, busy, error, clearError, activity } = useApp();
   const [tab, setTab] = useState<Tab>("vault");
-  const [desk, setDeskState] = useState<Desk | null>(deskFromHash);
+  const [desk, setDeskState] = useState<Page | null>(deskFromHash);
 
   useEffect(() => {
     const onHash = () => setDeskState(deskFromHash());
@@ -48,7 +52,7 @@ export function Shell() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const setDesk = (next: Desk | null) => {
+  const setDesk = (next: Page | null) => {
     window.location.hash = next ?? "";
     if (!next) history.replaceState(null, "", window.location.pathname + window.location.search);
     setDeskState(next);
@@ -120,7 +124,11 @@ export function Shell() {
             </div>
           )}
 
-          {desk === "otc" ? (
+          {desk === "learn" ? (
+            <main>
+              <LearnAboutView onOpen={setDesk} />
+            </main>
+          ) : desk === "otc" ? (
             <main>
               <OtcDeskView />
             </main>
@@ -158,11 +166,7 @@ export function Shell() {
           <button
             type="button"
             className="link inline"
-            onClick={() => {
-              // The guides are on the Learn About tab of the Cash Out Desk.
-              setTab("member");
-              setDesk("cash-out");
-            }}
+            onClick={() => setDesk("learn")}
           >
             Learn About
           </button>

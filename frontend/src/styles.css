@@ -247,6 +247,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .edge.up { color: var(--accent); }
 .edge.down { color: var(--danger); }
 .landing { gap: 20px; }
+.learn-desks { gap: 10px; }
 
 /* "Working with:": the partners' logos in a row that runs without end. */
 .working-with { margin-top: 18px; padding: 26px 0 8px; border-top: 1px solid var(--line); }
