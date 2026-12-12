@@ -157,7 +157,7 @@ function Compare() {
           <tr>
             <td>Minimum trade</td>
             <td>$100,000 by RFQ, $50,000 by chat</td>
-            <td>$25,000</td>
+            <td>{dollars(MIN_NOTIONAL)}</td>
           </tr>
           <tr>
             <td>Cost</td>
@@ -286,7 +286,7 @@ function PostOffer({
             inputMode="decimal"
             value={size}
             onChange={(e) => setSize(e.target.value)}
-            placeholder={side === "sellBase" && !twoCoins(pair) ? "50000" : "25000"}
+            placeholder={side === "sellBase" && !twoCoins(pair) ? "20000" : "10000"}
           />
         </Field>
         <Field label={`Price, in ${token} per ${base}`}>

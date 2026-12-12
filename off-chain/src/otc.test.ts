@@ -92,8 +92,8 @@ describe("a trade", () => {
     expect(notionalOf(sellStable)).toBe(25_000n * USD);
   });
 
-  it("starts at the desk minimum of $25,000", () => {
-    expect(MIN_NOTIONAL).toBe(25_000n * USD);
+  it("starts at the desk minimum of $10,000", () => {
+    expect(MIN_NOTIONAL).toBe(10_000n * USD);
   });
 
   it("has a price per unit of the base asset", () => {

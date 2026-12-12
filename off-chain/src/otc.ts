@@ -131,10 +131,10 @@ export const PLATFORM_SHARE = 20;
 export const REVIEW_WINDOW_MS = 96 * 60 * 60 * 1000;
 
 /**
- * The smallest trade the desk takes, in stablecoin units: $25,000. A desk
+ * The smallest trade the desk takes, in stablecoin units: $10,000. A desk
  * policy, applied by the interface on mainnet; the contract does not check it.
  */
-export const MIN_NOTIONAL = 25_000n * DOLLAR;
+export const MIN_NOTIONAL = 10_000n * DOLLAR;
 
 /** ADA held beside the tokens in an offer that sells a token. It goes back to the maker. */
 export const OFFER_DEPOSIT = 2_000_000n;

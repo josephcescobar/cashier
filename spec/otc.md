@@ -262,7 +262,7 @@ another interface could ignore them without putting anyone's funds at risk.
 - **Pairs**: the interface offers the three pairs above, each with the
   service's fee address. Each is a different parameter, so a different script
   and address: an offer posted on one pair is not on another.
-- **Minimum trade**: $25,000 of notional. On test networks the interface
+- **Minimum trade**: $10,000 of notional. On test networks the interface
   allows any size, so the desk can be tried with demo tokens.
 - **Quote lifetime**: the interface offers expiries from 15 minutes to 7 days,
   or none.
