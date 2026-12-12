@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { useApp } from "./app";
-import { config, hasChain, isDevnet, networkName } from "./env";
+import { config, hasChain, networkName } from "./env";
 import { Landing, type Desk } from "./Landing";
 import { REPO } from "./links";
 import { AssetProxyView } from "./views/AssetProxyView";
@@ -68,9 +68,6 @@ export function Shell() {
             </h1>
             <p>{desk ? SUBTITLES[desk] : "Trade and cash out, over the counter"}</p>
           </div>
-        </div>
-        <div className="top-right">
-          <span className={`chip ${isDevnet ? "" : "chip-ok"}`}>{networkName}</span>
         </div>
       </header>
 

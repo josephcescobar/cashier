@@ -36,7 +36,6 @@ main { display: flex; flex-direction: column; gap: 16px; }
 .brand-mark::before, .brand-mark::after { content: ""; position: absolute; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent-ink); }
 .brand-mark::before { top: 11px; }
 .brand-mark::after { top: 19px; right: 14px; }
-.top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 
 
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -177,7 +176,6 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
   /* An explanation opens under its mark across the width of what holds it, so it never runs off the side of the screen. */
   .tip { position: static; }
   .tip-text { left: 12px; right: 12px; top: auto; width: auto; max-width: none; margin-top: 26px; }
-  .top-right { align-items: flex-start; }
   dl.pairs { grid-template-columns: 1fr; }
   .activity li { grid-template-columns: 1fr; }
 }
