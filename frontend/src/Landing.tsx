@@ -33,8 +33,8 @@ export function Landing({ onOpen }: Props) {
           </div>
           <h3>Cash Out Desk</h3>
           <p className="muted">
-            Collateralize your platforms XP points with stable coins. A business funds a vault, and members cash out
-            their points out from it. Secured by Cardano.
+            Collateralize your platform's XP points with stable coins. A business funds a vault, and members cash out
+            their points from it. Secured by Cardano.
           </p>
           <button type="button" className="button primary" onClick={() => onOpen("cash-out")}>
             Open Cash Out Desk
