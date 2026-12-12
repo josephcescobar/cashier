@@ -2,6 +2,7 @@ import { TxBuilder } from "@meshsdk/core";
 import {
   findProxied,
   MAX_PROXY_ASSETS,
+  mintTestNfts,
   type Proxied,
   proxyAddress,
   proxyAssets,
@@ -17,11 +18,12 @@ import { ada, amount, errorText, short, tokenLabel } from "../format";
 import { Action, Card, Field, Ident } from "./parts";
 import { WalletCard } from "./WalletCard";
 
-// The Asset Proxy desk: a cold wallet keeps its assets and lends their use to
-// a hot wallet, by holding them at an address with its own payment key and the
-// hot wallet's stake key (see proxy.ts in the off-chain library).
+// The Delegate Desk (first named Asset Proxy, which the names in the
+// code keep): a cold wallet keeps its assets and lends their use to a hot
+// wallet, by holding them at an address with its own payment key and the hot
+// wallet's stake key (see proxy.ts in the off-chain library).
 //
-// Nothing is kept in this browser. What the connected wallet has proxied is
+// Nothing is kept in this browser. What the connected wallet has delegated is
 // read from the chain by its payment key, so it is the same wherever the
 // wallet connects.
 
@@ -32,7 +34,7 @@ function assetName(unit: string): { name: string; policy: string } {
   return { name, policy };
 }
 
-/** What the connected wallet holds that could be proxied, and what the wallet itself reports. */
+/** What the connected wallet holds that could be delegated, and what the wallet itself reports. */
 type Holdings = {
   /** Tokens at the wallet's own addresses, by unit. */
   assets: Record<string, bigint>;
@@ -51,7 +53,7 @@ const TABS: [Tab, string, string][] = [
 ];
 
 export function AssetProxyView() {
-  const { chain, wallets, run, send } = useApp();
+  const { chain, wallets, balances, run, send } = useApp();
   const cold = wallets.business;
   const [tab, setTab] = useState<Tab>("assets");
   const [hotText, setHotText] = useState("");
@@ -140,10 +142,19 @@ export function AssetProxyView() {
             : pickProblem;
 
   const proxy = () =>
-    void run("Proxy assets", async (report) => {
+    void run("Delegate assets", async (report) => {
       const built = await proxyAssets(chain!, cold!.wallet, target!, picked);
-      await send(`${count} asset${count === 1 ? "" : "s"} proxied to ${short(hot!.stakeAddress, 8)}`, built, [cold!], report);
+      await send(`${count} asset${count === 1 ? "" : "s"} delegated to ${short(hot!.stakeAddress, 8)}`, built, [cold!], report);
       setChosen({});
+      reloadSoon();
+    });
+
+  // Something to delegate, for trying the desk: test NFTs anyone can mint.
+  const TEST_NFTS = 3;
+  const mintNfts = () =>
+    void run("Mint test NFTs", async (report) => {
+      const { built } = await mintTestNfts(chain!, cold!.wallet, TEST_NFTS);
+      await send(`${TEST_NFTS} test NFTs minted`, built, [cold!], report);
       reloadSoon();
     });
 
@@ -156,7 +167,7 @@ export function AssetProxyView() {
         // The wallet was asked and gave no signature for the proxy address's key.
         if ((e as { code?: string }).code === "MISSING_SIGNATURES") {
           throw new Error(
-            "your wallet did not sign for the proxy address. The assets are safe and still yours: only this wallet's key can move them. Tell us which wallet you use so we can add support for it",
+            "your wallet did not sign for the delegation address. The assets are safe and still yours: only this wallet's key can move them. Tell us which wallet you use so we can add support for it",
           );
         }
         throw e;
@@ -175,7 +186,7 @@ export function AssetProxyView() {
         ))}
       </nav>
       <p className="fine center">
-        Asset Proxy is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
+        The Delegate Desk is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
         assets that have real value.
       </p>
 
@@ -231,7 +242,7 @@ export function AssetProxyView() {
                     </tbody>
                   </table>
                   <p className="fine">
-                    {ada(p.lovelace)} tADA travels with them · proxy address <Ident value={p.address} keep={10} /> ·{" "}
+                    {ada(p.lovelace)} tADA travels with them · delegation address <Ident value={p.address} keep={10} /> ·{" "}
                     {shown ? "your wallet lists these assets" : "your wallet does not list these assets. They are still yours: only this wallet's key can move them"}
                   </p>
                 </div>
@@ -254,7 +265,7 @@ export function AssetProxyView() {
       )}
 
       {tab === "assets" && cold && (
-        <Card title="Proxy assets">
+        <Card title="Delegate assets">
           <Field
             label="Hot wallet"
             hint={
@@ -271,11 +282,20 @@ export function AssetProxyView() {
             />
           </Field>
 
-          <h3>Assets to proxy</h3>
+          <div className="row between">
+            <h3>Assets to delegate</h3>
+            <Action
+              kind="plain"
+              onClick={mintNfts}
+              why={(balances.business?.lovelace ?? 0n) < 5_000_000n ? "needs tADA first" : null}
+            >
+              Mint {TEST_NFTS} test NFTs
+            </Action>
+          </div>
           {holdings === null ? (
             <p className="muted">Reading your wallet…</p>
           ) : available.length === 0 ? (
-            <p className="muted">This wallet holds no tokens or NFTs to proxy.</p>
+            <p className="muted">This wallet holds no tokens or NFTs to delegate. Mint some test NFTs below to try it.</p>
           ) : (
             <table className="proxy-assets">
               <thead>
@@ -283,7 +303,7 @@ export function AssetProxyView() {
                   <th />
                   <th>Asset</th>
                   <th className="num">In wallet</th>
-                  <th className="num">To proxy</th>
+                  <th className="num">To delegate</th>
                 </tr>
               </thead>
               <tbody>
@@ -295,7 +315,7 @@ export function AssetProxyView() {
                       <td>
                         <input
                           type="checkbox"
-                          aria-label={`Proxy ${name}`}
+                          aria-label={`Delegate ${name}`}
                           checked={on}
                           onChange={() =>
                             setChosen((c) => {
@@ -335,15 +355,18 @@ export function AssetProxyView() {
 
           {target && (
             <p className="fine">
-              Proxy address: <Ident value={target} keep={12} /> · spent only by this wallet, counted under the hot
+              Delegation address: <Ident value={target} keep={12} /> · spent only by this wallet, counted under the hot
               wallet's stake key.
             </p>
           )}
           <div className="row">
             <Action onClick={proxy} why={why}>
-              {count > 0 ? `Proxy ${count} asset${count === 1 ? "" : "s"}` : "Proxy assets"}
+              {count > 0 ? `Delegate ${count} asset${count === 1 ? "" : "s"}` : "Delegate assets"}
             </Action>
           </div>
+          <p className="fine">
+            Test NFTs are for trying the desk: anyone can mint them on the test network, and they have no value.
+          </p>
           <p className="fine">
             One signature from your cold wallet. Quantities are in the asset's smallest unit. A little tADA travels with
             the assets, as every Cardano output needs, and comes back with them.
@@ -354,7 +377,7 @@ export function AssetProxyView() {
       {tab === "how" && (
         <Card title="How it works">
           <p>
-            Keep your assets in cold storage and still use them from a hot wallet. Asset Proxy lets a hot wallet count as
+            Keep your assets in cold storage and still use them from a hot wallet. The Delegate Desk lets a hot wallet count as
             the holder of assets that only your cold wallet can move.
           </p>
           <ol className="howto">
@@ -363,7 +386,7 @@ export function AssetProxyView() {
               stake address.
             </li>
             <li>
-              <strong>Proxy the assets.</strong> Your cold wallet sends them to a proxy address made of two parts: your
+              <strong>Delegate the assets.</strong> Your cold wallet sends them to a delegation address made of two parts: your
               cold wallet's spending key and your hot wallet's stake key.
             </li>
             <li>
@@ -386,11 +409,11 @@ export function AssetProxyView() {
               connected wallet, to list it or deposit it, will not see it.
             </li>
             <li>
-              <strong>tADA at the proxy address is staked by the hot wallet,</strong> which also receives its rewards. The
+              <strong>tADA at the delegation address is staked by the hot wallet,</strong> which also receives its rewards. The
               desk sends only the small amount of tADA that must travel with the assets.
             </li>
             <li>
-              <strong>The hot wallet is not asked.</strong> A proxy address can name any stake key, so check the stake
+              <strong>The hot wallet is not asked.</strong> A delegation address can name any stake key, so check the stake
               address before you sign.
             </li>
           </ul>

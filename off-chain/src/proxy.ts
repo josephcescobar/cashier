@@ -1,9 +1,13 @@
 import {
   type BuiltTx,
   deserializeAddress,
+  metadata,
+  mint,
+  type NativeScript,
   type NetworkInput,
   output,
   pubKeyAddress,
+  resolveNativeScriptHash,
   serializeAddressObj,
   serializeRewardAddress,
   spend,
@@ -15,8 +19,9 @@ import {
 import type { CashierProvider } from "./cashier.js";
 import { isNotFound } from "./registry.js";
 
-// Asset Proxy: a holder keeps an asset under one wallet's payment key and
-// another wallet's stake key.
+// The Delegate Desk (first named Asset Proxy, which the names in this file
+// keep): a holder keeps an asset under one wallet's payment key and another
+// wallet's stake key.
 //
 // A Cardano base address has two parts. The payment part says who can spend
 // what is at the address; the stake part says whose stake it counts as. They
@@ -224,7 +229,7 @@ export async function proxyAssets(
   const chosen = Object.entries(assets).filter(([, quantity]) => quantity > 0n);
   if (chosen.length === 0) throw new Error("Choose at least one asset");
   if (chosen.length > MAX_PROXY_ASSETS) throw new Error(`Choose at most ${MAX_PROXY_ASSETS} assets at a time`);
-  if (chosen.some(([unit]) => unit === "lovelace")) throw new Error("ADA is not proxied: it would be staked by the hot wallet");
+  if (chosen.some(([unit]) => unit === "lovelace")) throw new Error("ADA is not delegated here: it would be staked by the hot wallet");
   return new TxBuilder(chain).build([output({ address: to, value: Object.fromEntries(chosen) })], { payer });
 }
 
@@ -239,4 +244,76 @@ export async function returnAssets(chain: Chain, payer: TxWallet, utxos: UTxO[])
     utxos.map((utxo) => spend.pubKey({ utxo })),
     { payer },
   );
+}
+
+// ------------------------------------------------------------------ test NFTs
+// Something to delegate on a test network. The policy is a native script with
+// no conditions, so anyone can mint under it, as with the demo stablecoins;
+// it is a policy of its own, so that what looks holdings up by policy sees
+// the NFTs and nothing else. They have no value and must never be minted on
+// mainnet.
+
+const TEST_NFT_SCRIPT: NativeScript = { type: "atLeast", required: 0, scripts: [] };
+
+/** The policy id of the test NFTs. */
+export function testNftPolicy(): string {
+  return resolveNativeScriptHash(TEST_NFT_SCRIPT);
+}
+
+/** Most test NFTs one transaction mints. */
+export const MAX_TEST_NFTS = 10;
+
+const toHex = (text: string) => Array.from(text, (ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+
+/** `text` in pieces of at most 64 characters, as transaction metadata holds long strings. */
+const pieces = (text: string) => text.match(/.{1,64}/g) ?? [];
+
+/**
+ * A picture for a test NFT, as a data URI: a square in a colour of its own
+ * with its number on it, so that the NFTs can be told apart in a wallet.
+ */
+function testNftImage(id: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#${id}"/>` +
+    `<text x="100" y="92" font-family="sans-serif" font-size="22" text-anchor="middle" fill="#fff">Test NFT</text>` +
+    `<text x="100" y="128" font-family="monospace" font-size="26" text-anchor="middle" fill="#fff">${id}</text></svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
+
+/**
+ * Build the transaction that mints `count` test NFTs to the payer: one of
+ * each, under names of their own (`TestNFT-` and six random hex digits), with
+ * the metadata wallets show an NFT by (CIP-25). Returns their units too.
+ */
+export async function mintTestNfts(
+  chain: Chain,
+  payer: TxWallet,
+  count = 3,
+): Promise<{ built: BuiltTx; units: string[] }> {
+  if (!Number.isInteger(count) || count < 1 || count > MAX_TEST_NFTS) {
+    throw new Error(`Mint between 1 and ${MAX_TEST_NFTS} test NFTs at a time`);
+  }
+  const ids = new Set<string>();
+  while (ids.size < count) {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(3));
+    ids.add(Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase());
+  }
+  const policy = testNftPolicy();
+  const names = [...ids].map((id) => `TestNFT-${id}`);
+  const described = Object.fromEntries(
+    [...ids].map((id) => [
+      `TestNFT-${id}`,
+      {
+        name: `Test NFT ${id}`,
+        image: pieces(testNftImage(id)),
+        mediaType: "image/svg+xml",
+        description: "A test NFT with no value, for trying the Delegate Desk.",
+      },
+    ]),
+  );
+  const parts = [
+    mint.native({ script: TEST_NFT_SCRIPT, assets: Object.fromEntries(names.map((name) => [toHex(name), 1n])) }),
+    metadata({ metadataLabel: 721n, value: { [policy]: described, version: "1.0" } }),
+  ];
+  return { built: await new TxBuilder(chain).build(parts, { payer }), units: names.map((name) => policy + toHex(name)) };
 }

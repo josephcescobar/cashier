@@ -1,7 +1,18 @@
 import { DEFAULT_PROTOCOL_PARAMETERS } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { findProxied, paymentCredential, proxyAddress, proxyAssets, returnAssets, stakeHolder } from "./proxy.js";
+import { demoToken } from "./cashier.js";
+import {
+  findProxied,
+  MAX_TEST_NFTS,
+  mintTestNfts,
+  paymentCredential,
+  proxyAddress,
+  proxyAssets,
+  returnAssets,
+  stakeHolder,
+  testNftPolicy,
+} from "./proxy.js";
 
 // Two unrelated preprod wallets: the cold one keeps the assets, the hot one gets their utility.
 const cold = "addr_test1qr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d40ksknpvvzn2patw6hekf73pr08evsy47k6gsfhqekrcq8qq9e58g";
@@ -90,7 +101,7 @@ describe("what is refused before a transaction is built", () => {
   const chain = { network: "preprod", provider: {} } as never;
   it("an empty choice, too many assets, and ADA", async () => {
     await expect(proxyAssets(chain, {} as never, proxy, {})).rejects.toThrow("at least one asset");
-    await expect(proxyAssets(chain, {} as never, proxy, { lovelace: 5n })).rejects.toThrow("ADA is not proxied");
+    await expect(proxyAssets(chain, {} as never, proxy, { lovelace: 5n })).rejects.toThrow("ADA is not delegated here");
     const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`${"ab".repeat(28)}${i.toString(16).padStart(2, "0")}`, 1n]));
     await expect(proxyAssets(chain, {} as never, proxy, many)).rejects.toThrow("at most 20");
     await expect(returnAssets(chain, {} as never, [])).rejects.toThrow("nothing to bring back");
@@ -136,5 +147,27 @@ describe("the two transactions", () => {
     expect(outputs[0]).toMatchObject({ address: cold, change: true });
     expect(outputs[0]!.value[nft]).toBe(2n);
     expect(built.missing.map((k) => k.keyHash)).toEqual([coldPayment]);
+  });
+
+  it("minting test NFTs gives the payer one of each, under a policy of their own, with their metadata", async () => {
+    const payer = { changeAddress: cold, utxos: [utxo(cold, 0, [{ unit: "lovelace", quantity: "50000000" }])] };
+    const { built, units } = await mintTestNfts(chain, payer as never, 3);
+    expect(new Set(units).size).toBe(3);
+    expect(testNftPolicy()).not.toBe(demoToken().policyId);
+    const [change] = outputsOf(built);
+    expect(change).toMatchObject({ address: cold, change: true });
+    for (const unit of units) {
+      expect(unit.startsWith(testNftPolicy())).toBe(true);
+      // The name reads "TestNFT-" and six hex digits.
+      expect(Buffer.from(unit.slice(56), "hex").toString()).toMatch(/^TestNFT-[0-9A-F]{6}$/);
+      expect(change!.value[unit]).toBe(1n);
+    }
+    // Nobody's signature is needed but the payer's own.
+    expect(built.missing.map((k) => k.keyHash)).toEqual([coldPayment]);
+  });
+
+  it("mints between one and ten at a time", async () => {
+    await expect(mintTestNfts(chain, {} as never, 0)).rejects.toThrow("between 1 and 10");
+    await expect(mintTestNfts(chain, {} as never, MAX_TEST_NFTS + 1)).rejects.toThrow("between 1 and 10");
   });
 });

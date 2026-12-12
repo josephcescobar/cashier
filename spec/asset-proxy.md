@@ -1,6 +1,10 @@
-# Asset Proxy
+# Delegate Desk
 
-Asset Proxy lets a holder keep an asset in one wallet (the cold wallet) and
+> First named Asset Proxy. The interface now says Delegate Desk, and speaks
+> of delegating assets, delegated assets and the delegation address; this
+> document and the code keep "proxy" for the same things.
+
+The Delegate Desk lets a holder keep an asset in one wallet (the cold wallet) and
 have it count as held by another (the hot wallet), without the hot wallet ever
 being able to move it. It is a desk of Over the Counter beside the Cash Out
 Desk. It uses no validator: the arrangement is an address.
@@ -57,6 +61,15 @@ from the chain: the outputs under its payment key (`addr_vkh…`, as indexers
 take a payment credential in place of an address) whose stake key is not its
 own. So a wallet finds its proxies wherever it connects.
 
+## Test NFTs
+
+So that the desk can be tried, the interface mints test NFTs to the connected
+wallet: three at a time, one of each, named `TestNFT-` and six random hex
+digits, with CIP-25 metadata (a name and a small picture) so that wallets show
+them. Their policy is a native script with no conditions (`atLeast 0` of
+nothing), a policy of its own beside the demo stablecoins', so anyone can mint
+under it. They have no value and are for test networks only.
+
 ## Open questions, to settle with real wallets
 
 - Whether a wallet lists outputs at a proxy address as its own, and signs for
@@ -67,6 +80,7 @@ own. So a wallet finds its proxies wherever it connects.
 
 ## Where it is
 
-- `off-chain/src/proxy.ts`: the proxy address, reading, and both transactions,
+- `off-chain/src/proxy.ts`: the proxy address, reading, both transactions and
+  the minting of test NFTs,
   with tests in `proxy.test.ts`.
 - `frontend/src/views/AssetProxyView.tsx`: the desk.

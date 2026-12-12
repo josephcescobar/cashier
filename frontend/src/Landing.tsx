@@ -1,6 +1,6 @@
 /** The Over the Counter front page: the platform's desks, one card each. */
 
-export type Desk = "cash-out" | "otc" | "asset-proxy";
+export type Desk = "cash-out" | "otc" | "delegate";
 
 type Props = { onOpen: (desk: Desk) => void };
 
@@ -46,12 +46,12 @@ export function Landing({ onOpen }: Props) {
             <span className="desk-mark desk-mark-proxy" aria-hidden="true" />
             <span className="chip chip-ok">Prototype on testnet</span>
           </div>
-          <h3>Asset Proxy</h3>
+          <h3>Delegate Desk</h3>
           <p className="muted">
             Delegate an Assets utility from a cold storage wallet to a hot wallet. Max utility + Max Security.
           </p>
-          <button type="button" className="button primary" onClick={() => onOpen("asset-proxy")}>
-            Open Asset Proxy
+          <button type="button" className="button primary" onClick={() => onOpen("delegate")}>
+            Open Delegate Desk
           </button>
         </article>
       </div>
