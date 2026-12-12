@@ -260,6 +260,8 @@ ol.howto { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .subtab.on span { color: var(--accent); }
 .subtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 640px) { .subtabs { grid-template-columns: 1fr; } }
+/* The same row of choices where no tabs sit above it: no dividing line. */
+.subtabs.plain { border-top: none; padding-top: 0; }
 .link.inline { font-size: inherit; }
 a.wallet-option { text-decoration: none; box-sizing: border-box; }
 .wallet-initial { width: 28px; height: 28px; border-radius: 6px; flex: none; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; }

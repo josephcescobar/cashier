@@ -1,4 +1,6 @@
 import {
+  DEMO_COINS,
+  type DemoCoin,
   demoToken,
   fromUnits,
   launchKeys,
@@ -207,7 +209,9 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const [notice, setNotice] = useState(MINUTE);
   const [closing, setClosing] = useState(MINUTE);
   const [stage, setStage] = useState<Stage | null>(null);
-  const token = demoToken();
+  const [coin, setCoin] = useState<DemoCoin>("tUSDCx");
+  // A vault pays in one stablecoin. A setup under way keeps the one it began with.
+  const token = demoToken(setup ? (setup.coin ?? "tUSDCx") : coin);
 
   // A new vault counts in the standard units. One whose setup began before
   // units existed finishes as it started.
@@ -229,7 +233,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const create = () =>
     void run("Create vault", async (report) => {
       const w = business!;
-      let progress: Setup = setup ?? { name: name.trim(), units };
+      let progress: Setup = setup ?? { name: name.trim(), units, coin };
       const keep = (next: Setup) => {
         progress = next;
         saveSetup(next);
@@ -349,6 +353,16 @@ function CreateVault({ onDone }: { onDone: () => void }) {
       <Field label="Name" hint="Recorded on chain with the vault, where anyone can read it.">
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
+      <Field
+        label="Claims are paid in"
+        hint="A vault pays in one stablecoin. It cannot be changed once the vault exists."
+      >
+        <select value={coin} onChange={(e) => setCoin(e.target.value as DemoCoin)}>
+          {DEMO_COINS.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+      </Field>
       <h3>Terms for members</h3>
       <TermsFields text={terms} onChange={setTerms} token={tokenLabel(token.name)} units={units} />
       <h3>Promises to members</h3>
@@ -407,7 +421,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
 export function BusinessView({ onCreated }: { onCreated: () => void }) {
   return (
     <>
-      <WalletCard role="business" tokenName={tokenLabel(demoToken().name)} decimals={STANDARD_UNITS.stableDecimals} collapsible />
+      <WalletCard role="business" decimals={STANDARD_UNITS.stableDecimals} collapsible />
       <CreateVault onDone={onCreated} />
     </>
   );

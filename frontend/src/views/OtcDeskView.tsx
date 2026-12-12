@@ -1,9 +1,11 @@
 import {
+  type DemoCoin,
   demoToken,
   Desk,
   type DeskConfig,
   type EscrowUtxo,
   feeBps,
+  type FeeIn,
   fillTerms,
   hasDeskValidator,
   MIN_NOTIONAL,
@@ -13,26 +15,27 @@ import {
   paymentKeyHash,
   PLATFORM_SHARE,
   platformCut,
-  pricePerAda,
+  priceOf,
   REVIEW_WINDOW_MS,
   type Side,
   STABLE_DECIMALS,
   toUnits,
 } from "cashier-off-chain";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useApp } from "../app";
 import { config, isDevnet } from "../env";
 import { serviceFee } from "../fees";
-import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
+import { ada, amount, dateTime, duration, errorText, percent, untilText } from "../format";
 import { WITNESSES } from "../witnesses";
 import { Action, Card, Field, Ident, Stat } from "./parts";
 import { WalletCard } from "./WalletCard";
 
-// The OTC Desk: ADA traded against a stablecoin in one atomic transaction,
-// or, with a witness, through an escrow the witness approves. See
-// spec/otc.md. On the test networks the stablecoin is tUSDCx, standing in for
-// USDCx.
+// The OTC Desk: one pair traded in one atomic transaction, or, with a
+// witness, through an escrow the witness approves. See spec/otc.md. The pairs
+// are ADA against each stablecoin, and one stablecoin against the other. On
+// the test networks the stablecoins are tUSDCx and tUSDM, standing in for
+// USDCx and USDM.
 
 const MINUTE = 60_000;
 const EXPIRIES: [number | null, string][] = [
@@ -48,13 +51,39 @@ const POLL_MS = isDevnet ? 5_000 : 30_000;
 /** On a test network a trader may name any address as the witness, to try the flow. */
 const ANY_WITNESS = config.network !== "mainnet";
 
-/** The desk this copy of the page trades on: tUSDCx, and the service's fee address. */
-function deskConfig(): DeskConfig {
-  const { policyId, name } = demoToken();
-  return { stable: { policyId, name }, feeAddress: serviceFee.address };
+/** A pair the desk trades: its base asset against the stablecoin trades are sized in. */
+type Pair = { id: string; base: "ADA" | DemoCoin; stable: DemoCoin };
+
+const PAIRS: Pair[] = [
+  { id: "ada-usdcx", base: "ADA", stable: "tUSDCx" },
+  { id: "ada-usdm", base: "ADA", stable: "tUSDM" },
+  { id: "usdm-usdcx", base: "tUSDM", stable: "tUSDCx" },
+];
+
+/** Whether both sides of the pair are stablecoins, so the fee can be paid in either. */
+const twoCoins = (pair: Pair) => pair.base !== "ADA";
+
+/** Each pair is a desk of its own, with the service's fee address. */
+function deskConfig(pair: Pair): DeskConfig {
+  const coin = (which: DemoCoin) => {
+    const { policyId, name } = demoToken(which);
+    return { policyId, name };
+  };
+  return {
+    base: pair.base === "ADA" ? "ada" : coin(pair.base),
+    stable: coin(pair.stable),
+    feeAddress: serviceFee.address,
+  };
 }
 
 const dollars = (units: bigint) => `$${amount(units, STABLE_DECIMALS)}`;
+
+/** An amount of the pair's base asset, in words. */
+const baseText = (pair: Pair, units: bigint) =>
+  pair.base === "ADA" ? `${ada(units)} ADA` : `${amount(units, STABLE_DECIMALS)} ${pair.base}`;
+
+/** An amount of the pair's stablecoin, in words. */
+const stableText = (pair: Pair, units: bigint) => `${amount(units, STABLE_DECIMALS)} ${pair.stable}`;
 
 /** A witness's name when the platform lists them, else their address. */
 function witnessName(address: string) {
@@ -63,8 +92,8 @@ function witnessName(address: string) {
 }
 
 /** What an offer sells, in words. */
-function selling(offer: Offer, token: string): string {
-  return offer.side === "sellAda" ? `${ada(offer.give)} ADA` : `${amount(offer.give, STABLE_DECIMALS)} ${token}`;
+function selling(offer: Offer, pair: Pair): string {
+  return offer.side === "sellBase" ? baseText(pair, offer.give) : stableText(pair, offer.give);
 }
 
 /** How the desk compares with the largest OTC desk that quotes ADA. */
@@ -116,16 +145,17 @@ function readQuote(side: Side, size: string, price: string) {
   const giveUnits = toUnits(size, 6);
   const priceUnits = toUnits(price, STABLE_DECIMALS);
   if (giveUnits === null || giveUnits <= 0n || priceUnits === null || priceUnits <= 0n) return null;
-  // Both ADA and the stablecoin have 6 decimal places.
-  const ask = side === "sellAda" ? (giveUnits * priceUnits) / 1_000_000n : (giveUnits * 1_000_000n) / priceUnits;
+  // ADA and both stablecoins have 6 decimal places.
+  const ask = side === "sellBase" ? (giveUnits * priceUnits) / 1_000_000n : (giveUnits * 1_000_000n) / priceUnits;
   if (ask <= 0n) return null;
   return { give: giveUnits, ask };
 }
 
-function PostOffer({ desk, token, onPosted }: { desk: Desk; token: string; onPosted: () => void }) {
+function PostOffer({ desk, pair, onPosted }: { desk: Desk; pair: Pair; onPosted: () => void }) {
   const { wallets, run, send, now } = useApp();
   const wallet = wallets.business;
-  const [side, setSide] = useState<Side>("sellAda");
+  const { base, stable: token } = pair;
+  const [side, setSide] = useState<Side>("sellBase");
   const [size, setSize] = useState("");
   const [price, setPrice] = useState("");
   const [privateTo, setPrivateTo] = useState("");
@@ -176,15 +206,25 @@ function PostOffer({ desk, token, onPosted }: { desk: Desk; token: string; onPos
       <div className="grid">
         <Field label="I want to">
           <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-            <option value="sellAda">Sell ADA for {token}</option>
-            <option value="sellStable">Sell {token} for ADA</option>
+            <option value="sellBase">Sell {base} for {token}</option>
+            <option value="sellStable">Sell {token} for {base}</option>
           </select>
         </Field>
-        <Field label={side === "sellAda" ? "ADA to sell" : `${token} to sell`}>
-          <input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} placeholder={side === "sellAda" ? "50000" : "25000"} />
+        <Field label={side === "sellBase" ? `${base} to sell` : `${token} to sell`}>
+          <input
+            inputMode="decimal"
+            value={size}
+            onChange={(e) => setSize(e.target.value)}
+            placeholder={side === "sellBase" && !twoCoins(pair) ? "50000" : "25000"}
+          />
         </Field>
-        <Field label={`Price, in ${token} per ADA`}>
-          <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.50" />
+        <Field label={`Price, in ${token} per ${base}`}>
+          <input
+            inputMode="decimal"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            placeholder={twoCoins(pair) ? "1.0004" : "0.50"}
+          />
         </Field>
         <Field label="Expires after">
           <select value={expiry ?? ""} onChange={(e) => setExpiry(e.target.value === "" ? null : Number(e.target.value))}>
@@ -235,11 +275,15 @@ function PostOffer({ desk, token, onPosted }: { desk: Desk; token: string; onPos
         <div className="stats">
           <Stat
             label="You receive"
-            value={side === "sellAda" ? `${amount(terms.makerGets, STABLE_DECIMALS)} ${token}` : `${ada(terms.makerGets)} ADA`}
-            note={side === "sellAda" && terms.makerShare > 0n ? `after your half of the witness fee, ${dollars(terms.makerShare)}` : undefined}
+            value={side === "sellBase" ? stableText(pair, terms.makerGets) : baseText(pair, terms.makerGets)}
+            note={side === "sellBase" && terms.makerShare > 0n ? `after your half of the witness fee, ${dollars(terms.makerShare)}` : undefined}
           />
           <Stat label="Trade size" value={dollars(notional)} />
-          <Stat label="Desk fee" value={percent(feeBps(notional))} note={`${dollars(terms.fee)}, paid by the taker`} />
+          <Stat
+            label="Desk fee"
+            value={percent(feeBps(notional))}
+            note={`${dollars(terms.fee)}, paid by the taker${twoCoins(pair) && witness === null ? `, in ${base} or ${token}` : ""}`}
+          />
           {witness !== null && (
             <Stat
               label="Witness fee"
@@ -289,13 +333,13 @@ function PostOffer({ desk, token, onPosted }: { desk: Desk; token: string; onPos
 
 function OfferBook({
   desk,
-  token,
+  pair,
   offers,
   problem,
   onChanged,
 }: {
   desk: Desk;
-  token: string;
+  pair: Pair;
   offers: OfferUtxo[] | null;
   problem: string | null;
   onChanged: () => void;
@@ -303,6 +347,8 @@ function OfferBook({
   const { wallets, run, send, now } = useApp();
   const wallet = wallets.business;
   const mine = wallet?.keyHash ?? null;
+  // Where both sides are stablecoins, the taker chooses which one pays the desk fee.
+  const [feeIn, setFeeIn] = useState<FeeIn>("stable");
 
   // Private offers are shown only to the two parties.
   const visible = (offers ?? []).filter(
@@ -312,6 +358,17 @@ function OfferBook({
   return (
     <Card title="Open offers" tip="Every offer on the desk you can take or cancel. Private offers show only to their two parties.">
       {problem && <p className="warn">{problem}</p>}
+      {twoCoins(pair) && (
+        <Field
+          label="Pay the desk fee in"
+          tip="The desk accepts its fee in either stablecoin. This applies to offers you fill. A witnessed trade's fees are always in the coin the trade is sized in."
+        >
+          <select value={feeIn} onChange={(e) => setFeeIn(e.target.value as FeeIn)}>
+            <option value="stable">{pair.stable}</option>
+            <option value="base">{pair.base}</option>
+          </select>
+        </Field>
+      )}
       {offers === null ? (
         <p className="muted">Reading the desk…</p>
       ) : visible.length === 0 ? (
@@ -333,17 +390,14 @@ function OfferBook({
               const isMine = paymentKeyHash(offer.maker) === mine;
               const left = offer.expiresAt === null ? null : untilText(offer.expiresAt, now);
               const expired = offer.expiresAt !== null && left === null;
-              const terms = fillTerms(offer);
+              const terms = fillTerms(offer, twoCoins(pair) ? feeIn : "stable");
               const witnessed = offer.witness !== null;
               const take = () => {
-                const pays =
-                  offer.side === "sellAda"
-                    ? `${amount(terms.pays, STABLE_DECIMALS)} ${token} (fees included)`
-                    : `${ada(terms.pays)} ADA`;
-                const gets =
-                  offer.side === "sellAda"
-                    ? `${ada(terms.gets)} ADA`
-                    : `${amount(terms.gets, STABLE_DECIMALS)} ${token} (after fees)`;
+                // Fees are on top of what the taker pays, or out of what they get.
+                const paid = terms.pays > offer.ask ? " (fees included)" : "";
+                const got = terms.gets < offer.give ? " (after fees)" : "";
+                const pays = (offer.side === "sellBase" ? stableText(pair, terms.pays) : baseText(pair, terms.pays)) + paid;
+                const gets = (offer.side === "sellBase" ? baseText(pair, terms.gets) : stableText(pair, terms.gets)) + got;
                 const question = witnessed
                   ? `Accept this witnessed trade? You put in ${pays} now. Once the witness approves, you receive ${gets}. If the witness rejects it, or does not decide within ${duration(REVIEW_WINDOW_MS)}, you get your funds back with no fees.`
                   : `Fill this offer? You pay ${pays} and receive ${gets}, in one transaction.`;
@@ -351,15 +405,15 @@ function OfferBook({
                 void run(witnessed ? "Accept trade" : "Fill offer", async (report) => {
                   const built = witnessed
                     ? (await desk.accept(wallet!.wallet, ref)).built
-                    : (await desk.fill(wallet!.wallet, ref)).built;
+                    : (await desk.fill(wallet!.wallet, ref, terms.feeIn)).built;
                   await send(witnessed ? "Accept a witnessed OTC trade" : "Fill an OTC offer", built, [wallet!], report);
                   onChanged();
                 });
               };
               return (
                 <tr key={`${ref.txHash}#${ref.outputIndex}`}>
-                  <td>{selling(offer, token)}</td>
-                  <td className="num">{pricePerAda(offer).toFixed(4)}</td>
+                  <td>{selling(offer, pair)}</td>
+                  <td className="num">{priceOf(offer).toFixed(4)}</td>
                   <td className="num">{dollars(notionalOf(offer))}</td>
                   <td className="num">
                     {dollars(terms.fee + terms.witnessFee)}
@@ -416,12 +470,12 @@ type Part = "witness" | "maker" | "taker";
 /** Witnessed trades the connected wallet is part of: as maker, taker or witness. */
 function WitnessedTrades({
   desk,
-  token,
+  pair,
   escrows,
   onChanged,
 }: {
   desk: Desk;
-  token: string;
+  pair: Pair;
   escrows: EscrowUtxo[] | null;
   onChanged: () => void;
 }) {
@@ -472,7 +526,7 @@ function WitnessedTrades({
             return (
               <tr key={`${ref.txHash}#${ref.outputIndex}`}>
                 <td>
-                  {selling(escrow.offer, token)} at {pricePerAda(escrow.offer).toFixed(4)}
+                  {selling(escrow.offer, pair)} at {priceOf(escrow.offer).toFixed(4)}
                   <div className="fine">Witness {witnessName(escrow.offer.witness!)}</div>
                 </td>
                 <td className="num">{dollars(notionalOf(escrow.offer))}</td>
@@ -533,25 +587,32 @@ function WitnessedTrades({
 export function OtcDeskView() {
   const { chain } = useApp();
   const ready = hasDeskValidator();
-  const desk = useMemo(() => (chain && ready ? new Desk(chain, deskConfig()) : null), [chain, ready]);
-  const token = tokenLabel(demoToken().name);
+  const [pair, setPair] = useState<Pair>(PAIRS[0]!);
+  const desk = useMemo(() => (chain && ready ? new Desk(chain, deskConfig(pair)) : null), [chain, ready, pair]);
   const [offers, setOffers] = useState<OfferUtxo[] | null>(null);
   const [escrows, setEscrows] = useState<EscrowUtxo[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
+  // Only the latest read of the pair on screen is shown.
+  const turn = useRef(0);
   const read = useCallback(async () => {
     if (desk === null) return;
+    const mine = ++turn.current;
     try {
       const found = await desk.read();
+      if (mine !== turn.current) return;
       setOffers(found.offers);
       setEscrows(found.escrows);
       setProblem(null);
     } catch (e) {
-      setProblem(errorText(e));
+      if (mine === turn.current) setProblem(errorText(e));
     }
   }, [desk]);
 
   useEffect(() => {
+    // Another pair is another desk: what the last one held is not shown under its name.
+    setOffers(null);
+    setEscrows(null);
     void read();
     const timer = setInterval(() => {
       if (!document.hidden) void read();
@@ -572,10 +633,20 @@ export function OtcDeskView() {
 
   return (
     <>
-      <WalletCard role="business" tokenName={token} decimals={STABLE_DECIMALS} />
-      <WitnessedTrades desk={desk} token={token} escrows={escrows} onChanged={() => void read()} />
-      <PostOffer desk={desk} token={token} onPosted={() => void read()} />
-      <OfferBook desk={desk} token={token} offers={offers} problem={problem} onChanged={() => void read()} />
+      <nav className="subtabs plain" aria-label="Trading pair">
+        {PAIRS.map((p) => (
+          <button key={p.id} type="button" className={p.id === pair.id ? "subtab on" : "subtab"} onClick={() => setPair(p)}>
+            <span>
+              {p.base} / {p.stable}
+            </span>
+            <small>{twoCoins(p) ? "One stablecoin for the other" : `ADA against ${p.stable}`}</small>
+          </button>
+        ))}
+      </nav>
+      <WalletCard role="business" decimals={STABLE_DECIMALS} />
+      <WitnessedTrades desk={desk} pair={pair} escrows={escrows} onChanged={() => void read()} />
+      <PostOffer key={pair.id} desk={desk} pair={pair} onPosted={() => void read()} />
+      <OfferBook key={`book-${pair.id}`} desk={desk} pair={pair} offers={offers} problem={problem} onChanged={() => void read()} />
       <Compare />
     </>
   );
