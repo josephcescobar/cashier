@@ -99,50 +99,6 @@ function selling(offer: Offer, pair: Pair): string {
   return offer.side === "sellBase" ? baseText(pair, offer.give) : stableText(pair, offer.give);
 }
 
-/** How the desk compares with the largest OTC desk that quotes ADA. */
-function Compare() {
-  return (
-    <Card title="How the desk compares" collapsible tip="Kraken is the largest OTC desk that names ADA. Its figures are from its public pages.">
-      <table>
-        <thead>
-          <tr>
-            <th />
-            <th>Kraken OTC (ADA)</th>
-            <th>Over the Counter</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Minimum trade</td>
-            <td>$100,000 by RFQ, $50,000 by chat</td>
-            <td>{dollars(MIN_NOTIONAL)}</td>
-          </tr>
-          <tr>
-            <td>Cost</td>
-            <td>Spread, not published</td>
-            <td>0.25% below $100K · 0.15% to $1M · 0.10% above</td>
-          </tr>
-          <tr>
-            <td>Settlement</td>
-            <td>Within 24 hours, funds sent to the desk first</td>
-            <td>One atomic transaction on Cardano</td>
-          </tr>
-          <tr>
-            <td>Counterparty risk</td>
-            <td>The desk holds your funds until settlement</td>
-            <td>None: both sides swap, or nothing happens</td>
-          </tr>
-          <tr>
-            <td>Independent review</td>
-            <td>Not offered</td>
-            <td>Optional witness: 0.10% (at least $100), split between both parties</td>
-          </tr>
-        </tbody>
-      </table>
-    </Card>
-  );
-}
-
 /** A quote typed into the form, read into amounts. Null when not yet valid. */
 function readQuote(side: Side, give: bigint, price: bigint) {
   // ADA and both stablecoins have 6 decimal places.
@@ -968,7 +924,6 @@ export function OtcDeskView() {
           />
         </>
       )}
-      <Compare />
     </>
   );
 }

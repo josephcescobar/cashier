@@ -251,8 +251,7 @@ Only on witnessed trades, on top of the desk fee:
   rounded down for the platform.
 - **On a rejection or a refund**: no witness fee and no desk fee. Everyone gets
   back what they put in. The tiers are about half the
-spread the largest desks quote for an altcoin at the same size; see the
-desk's competitive notes in the interface.
+spread the largest desks quote for an altcoin at the same size.
 
 ## Desk policy (off-chain only)
 
