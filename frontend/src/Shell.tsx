@@ -66,7 +66,7 @@ export function Shell() {
                 Over the Counter
               </button>
             </h1>
-            <p>{desk ? SUBTITLES[desk] : "Trade and cash out, over the counter"}</p>
+            <p>{desk ? SUBTITLES[desk] : "Trade, Cash Out or Delegate"}</p>
           </div>
         </div>
       </header>
