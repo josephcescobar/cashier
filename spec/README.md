@@ -23,3 +23,5 @@ against: if the code and the spec disagree, one of them is wrong.
 
 - [`cashier.md`](cashier.md): the Cashier protocol, as implemented in
   `on-chain/` and `off-chain/`.
+- [`otc.md`](otc.md): the OTC Desk protocol, ADA traded against a stablecoin
+  in one atomic transaction.

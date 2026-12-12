@@ -57,7 +57,7 @@ has been removed.
 ```
 cashier/
 ├── Justfile        # build, test, clean
-├── on-chain/       # Aiken: the cashier and vault_admin validators and their tests
+├── on-chain/       # Aiken: the cashier, vault_admin and otc_offer validators and their tests
 ├── off-chain/      # TypeScript (MeshJS): transactions, terminal commands, tests
 ├── frontend/       # TypeScript (Vite + React): the web interface
 ├── devnet/         # Yaci DevKit: a local chain for the end-to-end test
@@ -65,6 +65,17 @@ cashier/
 ├── spec/           # the protocol specification
 └── docs/           # draft terms of service and privacy policy
 ```
+
+## OTC Desk
+
+The platform's second desk trades ADA against a stablecoin (USDCx on mainnet,
+the demo token on test networks) in blocks too large for Cardano's DEX pools.
+A maker posts a firm quote, public or private to one wallet, with an optional
+expiry; a taker fills it whole in one transaction that pays the maker and the
+desk's fee (0.25% below $100,000, 0.15% to $1,000,000, 0.10% above). Nobody
+holds anyone's funds in between. The rules are in
+[`spec/otc.md`](spec/otc.md); the validator is `on-chain/validators/otc_offer.ak`
+and the transactions are in `off-chain/src/otc.ts`.
 
 ## Run the interface
 

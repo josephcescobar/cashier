@@ -6,6 +6,7 @@ import { Landing, type Desk } from "./Landing";
 import { REPO } from "./links";
 import { BusinessView } from "./views/BusinessView";
 import { LearnView } from "./views/LearnView";
+import { OtcDeskView } from "./views/OtcDeskView";
 import { Card, TxLink } from "./views/parts";
 import { VaultView } from "./views/VaultView";
 
@@ -16,10 +17,18 @@ const TABS: [Tab, string, string][] = [
   ["member", "Learn", "all information about our services"],
 ];
 
-/** The desk the address names (#cash-out), or none for the front page. */
+const DESKS: Desk[] = ["cash-out", "otc"];
+
+/** The desk the address names (#cash-out, #otc), or none for the front page. */
 function deskFromHash(): Desk | null {
-  return window.location.hash === "#cash-out" ? "cash-out" : null;
+  const named = window.location.hash.slice(1) as Desk;
+  return DESKS.includes(named) ? named : null;
 }
+
+const SUBTITLES: Record<Desk, string> = {
+  "cash-out": "Cash Out Desk · your dollar backed points cash out solution",
+  otc: "OTC Desk · block trades of ADA, settled on chain",
+};
 
 export function Shell() {
   const { chain, chainError, busy, error, clearError, activity } = useApp();
@@ -50,7 +59,7 @@ export function Shell() {
                 Over the Counter
               </button>
             </h1>
-            <p>{desk === "cash-out" ? "Cash Out Desk · your dollar backed points cash out solution" : "Trade and cash out, over the counter"}</p>
+            <p>{desk ? SUBTITLES[desk] : "Trade and cash out, over the counter"}</p>
           </div>
         </div>
         <div className="top-right">
@@ -81,14 +90,16 @@ export function Shell() {
       ) : (
         <>
           <button type="button" className="link back" onClick={() => setDesk(null)}>← All desks</button>
-          <nav className="tabs" aria-label="Sections">
-            {TABS.map(([id, label, note]) => (
-              <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
-                <span>{label}</span>
-                <small>{note}</small>
-              </button>
-            ))}
-          </nav>
+          {desk === "cash-out" && (
+            <nav className="tabs" aria-label="Sections">
+              {TABS.map(([id, label, note]) => (
+                <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
+                  <span>{label}</span>
+                  <small>{note}</small>
+                </button>
+              ))}
+            </nav>
+          )}
 
           {error && (
             <div className="banner error" role="alert">
@@ -103,11 +114,17 @@ export function Shell() {
             </div>
           )}
 
-          <main>
-            {tab === "vault" && <VaultView />}
-            {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
-            {tab === "member" && <LearnView />}
-          </main>
+          {desk === "otc" ? (
+            <main>
+              <OtcDeskView />
+            </main>
+          ) : (
+            <main>
+              {tab === "vault" && <VaultView />}
+              {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
+              {tab === "member" && <LearnView />}
+            </main>
+          )}
 
           {activity.length > 0 && (
             <Card title="Done in this session">
