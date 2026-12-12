@@ -1,5 +1,4 @@
 import {
-  type DemoCoin,
   Desk,
   type EscrowUtxo,
   feeBps,
@@ -48,7 +47,8 @@ import { WalletCard } from "./WalletCard";
 // witness, through an escrow the witness approves. See spec/otc.md. The pairs
 // are ADA against each stablecoin, and one stablecoin against the other. The
 // page is laid out by what a trader comes to do (ADA to Stable, Stable to
-// ADA, Stable to Stable) and picks the pair from that. On the test networks
+// ADA, Stable to Stable); the pair is picked in the form an offer is posted
+// with, and each way's list holds the offers of all its pairs. On the test networks
 // the stablecoins are tUSDCx and tUSDM, standing in for USDCx and USDM. The
 // first tab, the Global Orderbook, lists every pair's open offers together.
 
@@ -73,7 +73,8 @@ const ANY_WITNESS = config.network !== "mainnet";
 /**
  * What a trader comes to do, which is how the desk is laid out: sell ADA for
  * a stablecoin, sell a stablecoin for ADA, or swap one stablecoin for the
- * other. The first two trade on the ADA pair of the stablecoin chosen.
+ * other. The first two trade on the ADA pairs; which one is chosen in the
+ * form an offer is posted with.
  */
 type Way = "adaToStable" | "stableToAda" | "stableToStable";
 
@@ -83,9 +84,8 @@ const WAYS: [Way, string, string][] = [
   ["stableToStable", "Stable to Stable", "Swap between stablecoins"],
 ];
 
-/** The pair a way trades on, given the stablecoin chosen for the ADA ways. */
-const pairOf = (way: Way, coin: DemoCoin): Pair =>
-  way === "stableToStable" ? PAIRS[2]! : PAIRS.find((p) => p.base === "tADA" && p.stable === coin)!;
+/** Whether a way trades on a pair: the ADA ways on the ADA pairs, a swap on the pair of two stablecoins. */
+const onWay = (way: Way, pair: Pair) => (way === "stableToStable") === twoCoins(pair);
 
 /** The side a trader's own offer takes on a way: fixed on the ADA ways, theirs to choose on a swap. */
 const sideOf = (way: Way): Side | null =>
@@ -110,19 +110,20 @@ function readQuote(side: Side, give: bigint, price: bigint) {
 }
 
 function PostOffer({
-  desk,
-  pair,
+  desks,
   fixedSide,
   onPosted,
 }: {
-  desk: Desk;
-  pair: Pair;
+  /** The pairs an offer can be posted on from here: the trader picks one. */
+  desks: { pair: Pair; desk: Desk }[];
   /** The side every offer posted here takes, or null when the trader chooses it. */
   fixedSide: Side | null;
   onPosted: () => void;
 }) {
   const { wallets, balances, run, send, now } = useApp();
   const wallet = wallets.business;
+  const [pairId, setPairId] = useState(desks[0]!.pair.id);
+  const { pair, desk } = desks.find((d) => d.pair.id === pairId) ?? desks[0]!;
   const { base, stable: token } = pair;
   const [chosenSide, setSide] = useState<Side>("sellBase");
   const side = fixedSide ?? chosenSide;
@@ -207,6 +208,22 @@ function PostOffer({
 
   return (
     <Card title="Post an offer" tip="An offer is a firm quote. It holds what you sell until someone takes it or you cancel it.">
+      <div className="subtabs plain pairs" role="group" aria-label="The pair to trade">
+        {desks.map(({ pair: p }) => (
+          <button
+            key={p.id}
+            type="button"
+            className={p.id === pair.id ? "subtab on" : "subtab"}
+            aria-pressed={p.id === pair.id}
+            onClick={() => setPairId(p.id)}
+          >
+            <span>
+              {p.base} / {p.stable}
+            </span>
+            <small>{twoCoins(p) ? "One stablecoin for the other" : `${p.base} against ${p.stable}`}</small>
+          </button>
+        ))}
+      </div>
       <div className="grid">
         {fixedSide === null && (
           <Field label="I want to">
@@ -430,7 +447,9 @@ function OfferRow({
       ) : (
         <>
           <td>{selling(offer, pair)}</td>
-          <td className="num">{priceOf(offer).toFixed(4)}</td>
+          <td className="num">
+            {priceOf(offer).toFixed(4)} <span className="fine">{pair.stable}</span>
+          </td>
           <td className="num">{dollars(notionalOf(offer))}</td>
           <td className="num">
             {dollars(terms.fee + terms.witnessFee)}
@@ -516,17 +535,14 @@ function OfferHead({ compact = false }: { compact?: boolean }) {
 
 /** The open offers of one way: the ones posted from its tab, by anyone. */
 function OfferBook({
-  desk,
-  pair,
   way,
-  offers,
+  books,
   problem,
   onChanged,
 }: {
-  desk: Desk;
-  pair: Pair;
   way: Way;
-  offers: OfferUtxo[] | null;
+  /** The desks this way trades on, with their offers. Null until they have been read. */
+  books: DeskBook[] | null;
   problem: string | null;
   onChanged: () => void;
 }) {
@@ -535,8 +551,14 @@ function OfferBook({
   // Where both sides are stablecoins, the taker chooses which one pays the desk fee.
   const [feeIn, setFeeIn] = useState<FeeIn>("stable");
 
-  const visible = (offers ?? []).filter(({ offer }) => canSee(offer, mine) && wayOf(offer, pair) === way).sort(bySize);
+  const visible = (books ?? [])
+    .flatMap(({ pair, desk, offers }) =>
+      offers.filter(({ offer }) => canSee(offer, mine) && wayOf(offer, pair) === way).map((entry) => ({ pair, desk, entry })),
+    )
+    .sort((a, b) => bySize(a.entry, b.entry));
   const name = WAY_NAMES[way];
+  // The one pair of two stablecoins, when this is its way.
+  const swap = way === "stableToStable" ? PAIRS.find(twoCoins) : undefined;
 
   return (
     <Card
@@ -544,30 +566,28 @@ function OfferBook({
       tip={`Every open ${name} offer you can take or cancel. Private offers show only to their two parties. Every way's offers are in the Global Orderbook.`}
     >
       {problem && <p className="warn">{problem}</p>}
-      {twoCoins(pair) && (
+      {swap && (
         <Field
           label="Pay the desk fee in"
           tip="The desk accepts its fee in either stablecoin. This applies to offers you fill. A witnessed trade's fees are always in the coin the trade is sized in."
         >
           <select value={feeIn} onChange={(e) => setFeeIn(e.target.value as FeeIn)}>
-            <option value="stable">{pair.stable}</option>
-            <option value="base">{pair.base}</option>
+            <option value="stable">{swap.stable}</option>
+            <option value="base">{swap.base}</option>
           </select>
         </Field>
       )}
-      {offers === null ? (
+      {books === null ? (
         <p className="muted">Reading the desk…</p>
       ) : visible.length === 0 ? (
-        <p className="muted">
-          No open {name} offers{twoCoins(pair) ? "" : ` in ${pair.stable}`} yet. Post one above.
-        </p>
+        <p className="muted">No open {name} offers yet. Post one above.</p>
       ) : (
         <table>
           <OfferHead />
           <tbody>
-            {visible.map((entry) => (
+            {visible.map(({ pair, desk, entry }) => (
               <OfferRow
-                key={`${entry.ref.txHash}#${entry.ref.outputIndex}`}
+                key={`${pair.id}-${entry.ref.txHash}#${entry.ref.outputIndex}`}
                 desk={desk}
                 pair={pair}
                 entry={entry}
@@ -941,16 +961,13 @@ export function OtcDeskView() {
   const ready = hasDeskValidator();
   // Request for quote, the Global Orderbook, or one of the three ways to post a fixed-price offer.
   const [tab, setTab] = useState<Way | "book" | "rfq">("rfq");
-  // The stablecoin the ADA ways trade against.
-  const [coin, setCoin] = useState<DemoCoin>("tUSDCx");
   // Each pair is a desk of its own.
   const desks = useMemo(
     () => (chain && ready ? PAIRS.map((pair) => ({ pair, desk: new Desk(chain, deskConfig(pair)) })) : null),
     [chain, ready],
   );
-  const pair = tab === "book" || tab === "rfq" ? null : pairOf(tab, coin);
-  // What the tab on screen shows: every desk for the orderbook and for quotes, else the one its pair trades on.
-  const shown = useMemo(() => (desks ?? []).filter((d) => pair === null || d.pair === pair), [desks, pair]);
+  // Every tab shows more than one desk, so every desk is read whichever tab is open.
+  const shown = useMemo(() => desks ?? [], [desks]);
   const [found, setFound] = useState<Record<string, { offers: OfferUtxo[]; escrows: EscrowUtxo[] }> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -995,7 +1012,6 @@ export function OtcDeskView() {
   );
 
   useEffect(() => {
-    // Another pair is another desk: what the last one held is not shown under its name.
     onScreen.current = null;
     missed.current = new Set();
     setFound(null);
@@ -1021,7 +1037,6 @@ export function OtcDeskView() {
     );
   }
 
-  const current = pair === null ? null : desks.find((d) => d.pair === pair)!;
   const books =
     found !== null && desks.every((d) => found[d.pair.id] !== undefined)
       ? desks.map((d) => ({ ...d, offers: found[d.pair.id]!.offers }))
@@ -1045,47 +1060,37 @@ export function OtcDeskView() {
           </button>
         ))}
       </nav>
-      {tab !== "book" && tab !== "rfq" && tab !== "stableToStable" && (
-        <div className="row">
-          <span className="field-label">Stablecoin</span>
-          <span className="choices" role="group" aria-label="The stablecoin to trade tADA against">
-            {(["tUSDCx", "tUSDM"] as DemoCoin[]).map((c) => (
-              <button key={c} type="button" className={c === coin ? "choice on" : "choice"} aria-pressed={c === coin} onClick={() => setCoin(c)}>
-                {c}
-              </button>
-            ))}
-          </span>
-        </div>
-      )}
       <WalletCard role="business" decimals={STABLE_DECIMALS} />
       {tab === "rfq" ? (
         <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
-      ) : tab === "book" || current === null ? (
+      ) : tab === "book" ? (
         <>
           <GlobalOrderbook books={books} problem={problem} onChanged={() => void read(true)} />
           <MyOrdersHistory desks={desks} books={books} onChanged={() => void read(true)} />
         </>
       ) : (
         <>
-          <WitnessedTrades
-            desk={current.desk}
-            pair={current.pair}
-            escrows={found?.[current.pair.id]?.escrows ?? null}
-            onChanged={() => void read(true)}
-          />
+          {desks
+            .filter((d) => onWay(tab, d.pair))
+            .map((d) => (
+              <WitnessedTrades
+                key={d.pair.id}
+                desk={d.desk}
+                pair={d.pair}
+                escrows={found?.[d.pair.id]?.escrows ?? null}
+                onChanged={() => void read(true)}
+              />
+            ))}
           <PostOffer
-            key={`${tab}-${current.pair.id}`}
-            desk={current.desk}
-            pair={current.pair}
-            fixedSide={sideOf(tab as Way)}
+            key={tab}
+            desks={desks.filter((d) => onWay(tab, d.pair))}
+            fixedSide={sideOf(tab)}
             onPosted={() => void read(true)}
           />
           <OfferBook
-            key={`book-${tab}-${current.pair.id}`}
-            desk={current.desk}
-            pair={current.pair}
-            way={tab as Way}
-            offers={found?.[current.pair.id]?.offers ?? null}
+            key={`book-${tab}`}
+            way={tab}
+            books={books?.filter((b) => onWay(tab, b.pair)) ?? null}
             problem={problem}
             onChanged={() => void read(true)}
           />
