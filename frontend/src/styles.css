@@ -156,6 +156,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 /* Stays in view while the page is scrolled, so a failed action is never missed. */
 .banner.error { background: var(--danger-soft); color: var(--danger); position: sticky; top: 8px; z-index: 3; box-shadow: 0 2px 10px rgba(27, 31, 28, 0.12); }
 .banner.busy { background: var(--accent-soft); color: var(--accent); justify-content: flex-start; position: sticky; top: 8px; z-index: 2; }
+.refreshing { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

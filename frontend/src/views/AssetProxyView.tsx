@@ -67,6 +67,10 @@ export function AssetProxyView() {
   // What went wrong reading the delegated assets, apart from the wallet's own.
   const [proxiedProblem, setProxiedProblem] = useState<string | null>(null);
 
+  // A reading the user asked for is shown while it runs, and so is when the chain was last read.
+  const [refreshing, setRefreshing] = useState(false);
+  const [readAt, setReadAt] = useState<number | null>(null);
+
   const coldAddress = cold?.address ?? null;
   const coldKey = cold?.keyHash ?? null;
   const coldWallet = cold?.wallet ?? null;
@@ -110,6 +114,7 @@ export function AssetProxyView() {
       if (mine !== turn.current) return;
       setProxied(found);
       setProxiedProblem(null);
+      setReadAt(Date.now());
     } catch (e) {
       if (mine === turn.current) setProxiedProblem(errorText(e));
     }
@@ -119,8 +124,19 @@ export function AssetProxyView() {
     setHoldings(null);
     setProxied(null);
     setProxiedProblem(null);
+    setReadAt(null);
     setChosen({});
     void load();
+  }, [load]);
+
+  /** Read again because the user asked: the page says so while it does, long enough to be seen. */
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([load(), new Promise((done) => setTimeout(done, 700))]);
+    } finally {
+      setRefreshing(false);
+    }
   }, [load]);
 
   // After a transaction the indexer takes a few seconds to show the new outputs.
@@ -220,11 +236,19 @@ export function AssetProxyView() {
           <Part
             title="My Delegated Assets"
             aside={
-              cold && (
-                <button type="button" className="link" onClick={() => void load()}>
-                  Refresh
-                </button>
-              )
+              cold &&
+              (refreshing ? (
+                <span className="refreshing" role="status">
+                  <span className="spinner" aria-hidden="true" /> Refreshing…
+                </span>
+              ) : (
+                <span className="refreshing">
+                  {readAt !== null && <span className="fine">Read at {new Date(readAt).toLocaleTimeString()}</span>}
+                  <button type="button" className="link" onClick={() => void refresh()}>
+                    Refresh
+                  </button>
+                </span>
+              ))
             }
           />
           {!cold ? (
@@ -235,8 +259,8 @@ export function AssetProxyView() {
           ) : proxiedProblem ? (
             <p className="warn">
               Your delegated assets could not be read: {proxiedProblem}.{" "}
-              <button type="button" className="link" onClick={() => void load()}>
-                Try again
+              <button type="button" className="link" disabled={refreshing} onClick={() => void refresh()}>
+                {refreshing ? "Trying…" : "Try again"}
               </button>
             </p>
           ) : proxied === null ? (
@@ -290,8 +314,8 @@ export function AssetProxyView() {
       {tab === "assets" && problem && (
         <div className="banner error" role="alert">
           <span>Your wallet's assets could not be read: {problem}</span>
-          <button type="button" className="link" onClick={() => void load()}>
-            Try again
+          <button type="button" className="link" disabled={refreshing} onClick={() => void refresh()}>
+            {refreshing ? "Trying…" : "Try again"}
           </button>
         </div>
       )}
