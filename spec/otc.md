@@ -43,7 +43,8 @@ two parties agree the price; the desk publishes the fee.
 
 - **ADA**, in lovelace.
 - **Stablecoin**: the one asset a desk trades ADA against, fixed in the
-  validator's parameter. Amounts are in its smallest unit, which stands for a
+  validator's parameter. USDCx on mainnet; tUSDCx, the demo token, on test
+  networks. Amounts are in its smallest unit, which stands for a
   millionth of a dollar (6 decimal places), as USDCx's does. The fee tiers
   depend on that convention.
 
@@ -60,7 +61,7 @@ A spending validator. Every offer on a desk sits at its address.
 | Field | Meaning |
 |---|---|
 | `stable_policy`, `stable_name` | The stablecoin traded against ADA. |
-| `fee_address` | Where fees are paid. |
+| `fee_address` | Where fees are paid. The interface uses the same address as the Cash Out Desk's service fee (`frontend/src/fees.ts`). |
 
 **Datum**: `Offer`, inline.
 

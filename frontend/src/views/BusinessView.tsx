@@ -407,7 +407,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
 export function BusinessView({ onCreated }: { onCreated: () => void }) {
   return (
     <>
-      <WalletCard role="business" tokenName={tokenLabel(demoToken().name)} decimals={STANDARD_UNITS.stableDecimals} collapsible />
+      <WalletCard role="business" tokenName={tokenLabel(demoToken().name)} decimals={STANDARD_UNITS.stableDecimals} collapsible standardToken />
       <CreateVault onDone={onCreated} />
     </>
   );

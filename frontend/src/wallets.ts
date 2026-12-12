@@ -1,5 +1,5 @@
 import { type Signer, TxBuilder, type TxWallet } from "@meshsdk/core";
-import { demoToken, paymentKeyHash } from "cashier-off-chain";
+import { demoToken, LEGACY_DEMO_TOKEN_NAME, paymentKeyHash } from "cashier-off-chain";
 
 import type { Chain } from "./env";
 import { loadExtension, saveExtension } from "./storage";
@@ -83,7 +83,12 @@ export function disconnect(role: Role): void {
   saveExtension(role, null);
 }
 
-export type Balance = { lovelace: bigint; demo: bigint };
+/** `demo` is tUSDCx; `legacyDemo` is tUSD, the token vaults created before the rename pay in. */
+export type Balance = { lovelace: bigint; demo: bigint; legacyDemo: bigint };
+
+/** How much of the demo token with this name (hex) a balance holds. */
+export const demoBalance = (balance: Balance, name: string): bigint =>
+  name === LEGACY_DEMO_TOKEN_NAME ? balance.legacyDemo : balance.demo;
 
 export async function balanceOf(chain: Chain, address: string): Promise<Balance> {
   const utxos = await chain.provider.fetchAddressUTxOs(address);
@@ -92,5 +97,9 @@ export async function balanceOf(chain: Chain, address: string): Promise<Balance>
       .flatMap((u) => u.output.amount)
       .filter((a) => a.unit === unit)
       .reduce((total, a) => total + BigInt(a.quantity), 0n);
-  return { lovelace: sum("lovelace"), demo: sum(demoToken().unit) };
+  return {
+    lovelace: sum("lovelace"),
+    demo: sum(demoToken().unit),
+    legacyDemo: sum(demoToken(LEGACY_DEMO_TOKEN_NAME).unit),
+  };
 }
