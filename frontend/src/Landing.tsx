@@ -48,8 +48,7 @@ export function Landing({ onOpen }: Props) {
           </div>
           <h3>Asset Proxy</h3>
           <p className="muted">
-            Keep assets in cold storage and use them from a hot wallet. The hot wallet counts as the holder, and only
-            the cold wallet can move them.
+            Delegate an Assets utility from a cold storage wallet to a hot wallet. Max utility + Max Security.
           </p>
           <button type="button" className="button primary" onClick={() => onOpen("asset-proxy")}>
             Open Asset Proxy
