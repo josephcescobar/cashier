@@ -122,13 +122,17 @@ It has three parts:
   another rate or address (both are in `frontend/src/fees.ts`), and the Vault
   page says so when an opened vault has others. Once created, the vault opens
   on My Vaults.
-- **Learn**: two guides and a demo, chosen at the top of the tab. The vault
+- **Learn**: two guides, a demo and a simulator, chosen at the top of the tab. The vault
   setup guide goes from no wallet to a funded vault. The platform integration
   guide, which needs that vault, takes a business from its API key to showing
   its vault, submitting claims and paying them from its own server. The demo
   rewards site is an illustration with sample figures of what a business's
   members could see, and says which step of the integration guide builds each
-  part. It connects to no wallet and no vault.
+  part. It connects to no wallet and no vault. The claim simulator is the
+  working version of it: paste a vault's API key and it places real claims on
+  the test network for a made-up member, signed as a business's server would
+  sign them, shows them in the queue, lets the member cancel, and pays the
+  queue. The key is held in the page's memory only.
 
 Each part needs a Cardano wallet installed in the browser as an extension
 (CIP-30), set to preprod and holding test ADA from the
