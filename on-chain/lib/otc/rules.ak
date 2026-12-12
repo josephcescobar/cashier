@@ -1,28 +1,38 @@
-//// OTC Desk — the rules of an offer. See `spec/otc.md`.
+//// OTC Desk — the rules of an offer and of a witnessed trade. See
+//// `spec/otc.md`.
 ////
 //// An offer is one UTxO at the `otc_offer` address. It holds what the maker
-//// gives and, in its datum, what the maker asks for. It leaves the script in
-//// one of two ways: filled whole, in one transaction that pays the maker and
-//// the desk's fee, or cancelled by the maker.
+//// gives and, in its datum, what the maker asks for.
+////
+//// - Without a witness, it is filled whole in one transaction that pays the
+////   maker and the desk's fee, or cancelled by the maker.
+//// - With a witness, the taker's acceptance puts both sides into an escrow
+////   UTxO at the same address. The witness then approves (everyone is paid)
+////   or rejects (everyone gets their own funds back). If the witness does
+////   nothing for 96 hours, either party can take their own funds back.
 
 use aiken/collection/list
 use aiken/interval.{Finite}
-use cardano/address.{VerificationKey}
+use aiken/math
+use cardano/address.{Address, VerificationKey}
 use cardano/assets.{Value}
-use cardano/transaction.{InlineDatum, Output, OutputReference, Transaction}
-use otc/types.{DeskConfig, Offer, SellAda, SellStable}
+use cardano/transaction.{
+  InlineDatum, Input, Output, OutputReference, Transaction,
+}
+use otc/types.{
+  DeskConfig, Escrow, EscrowDatum, Offer, OtcDatum, SellAda, SellStable,
+}
 
 // ------------------------------------------------------------ fees
 
 /// Trade sizes, in the stablecoin's smallest units (6 decimal places), at
-/// which the fee steps down: $100,000 and $1,000,000.
+/// which the desk fee steps down: $100,000 and $1,000,000.
 pub const tier_one_limit = 100_000_000_000
 
 pub const tier_two_limit = 1_000_000_000_000
 
-/// The fee rate, in hundredths of a percent, for a trade worth `notional`
-/// stablecoin units: 0.25% below $100,000, 0.15% below $1,000,000, 0.10%
-/// from there up.
+/// The desk fee rate, in hundredths of a percent, for a trade worth
+/// `notional`: 0.25% below $100,000, 0.15% below $1,000,000, 0.10% from there.
 pub fn fee_bps(notional: Int) -> Int {
   if notional < tier_one_limit {
     25
@@ -33,7 +43,8 @@ pub fn fee_bps(notional: Int) -> Int {
   }
 }
 
-/// The fee for a trade worth `notional` stablecoin units, rounded down.
+/// The desk fee for a trade worth `notional` stablecoin units, rounded down.
+/// The taker pays it.
 pub fn fee(notional: Int) -> Int {
   notional * fee_bps(notional) / 10_000
 }
@@ -46,17 +57,89 @@ pub fn notional(offer: Offer) -> Int {
   }
 }
 
+/// The witness fee rate, in hundredths of a percent: 0.10%.
+pub const witness_bps = 10
+
+/// The smallest witness fee: $100.
+pub const witness_minimum = 100_000_000
+
+/// The platform's share of a witness fee, in percent. The witness gets the rest.
+pub const platform_share = 20
+
+/// How long a witness has to decide, in ms: 96 hours, so a review that falls
+/// on a weekend still has a working day on each side of it.
+pub const review_window = 345_600_000
+
+/// The witness fee for a trade worth `notional`: 0.10%, at least $100.
+pub fn witness_fee(notional: Int) -> Int {
+  math.max(notional * witness_bps / 10_000, witness_minimum)
+}
+
+/// The maker's half of a witness fee, rounded down.
+pub fn maker_half(witness_fee: Int) -> Int {
+  witness_fee / 2
+}
+
+/// The taker's half of a witness fee: the rest of it.
+pub fn taker_half(witness_fee: Int) -> Int {
+  witness_fee - maker_half(witness_fee)
+}
+
+/// The platform's share of a witness fee, rounded down.
+pub fn platform_cut(witness_fee: Int) -> Int {
+  witness_fee * platform_share / 100
+}
+
+// ------------------------------------------------------------ what each side puts in
+
+/// The stablecoin an offer with a witness must hold beside its `give` when it
+/// sells the stablecoin: the maker's half of the witness fee. Zero otherwise.
+pub fn maker_prepaid(offer: Offer) -> Int {
+  when offer.witness is {
+    None -> 0
+    Some(_) ->
+      when offer.side is {
+        SellAda -> 0
+        SellStable -> maker_half(witness_fee(notional(offer)))
+      }
+  }
+}
+
+/// What the escrow must hold from the taker, in the taker's asset: the price,
+/// plus the desk fee and the taker's half of the witness fee when the taker
+/// pays in the stablecoin.
+pub fn taker_contribution(offer: Offer) -> Int {
+  when offer.side is {
+    SellAda ->
+      offer.ask + fee(offer.ask) + taker_half(witness_fee(offer.ask))
+    SellStable -> offer.ask
+  }
+}
+
 // ------------------------------------------------------------ helpers
 
 fn stable_of(value: Value, config: DeskConfig) -> Int {
   assets.quantity_of(value, config.stable_policy, config.stable_name)
 }
 
-/// An output that pays for this one offer: it carries the offer's output
-/// reference as its inline datum, so one payment cannot settle two offers.
+/// An output that pays for one offer or escrow: it carries that UTxO's output
+/// reference as its inline datum, so one payment cannot settle two of them.
 fn tagged(output: Output, own_ref: OutputReference) -> Bool {
   let tag: Data = own_ref
   output.datum == InlineDatum(tag)
+}
+
+/// The output at `index`, paid to `to` and tagged for `own_ref`.
+fn payment(
+  self: Transaction,
+  index: Int,
+  to: Address,
+  own_ref: OutputReference,
+) -> Output {
+  expect Some(output) = list.at(self.outputs, index)
+  expect output.address == to
+  expect tagged(output, own_ref)
+  output
 }
 
 /// Whether the transaction can only be valid at or before `deadline`.
@@ -67,23 +150,32 @@ fn ends_by(self: Transaction, deadline: Int) -> Bool {
   }
 }
 
-// ------------------------------------------------------------ actions
+/// Whether the transaction can only be valid after `deadline`.
+fn starts_after(self: Transaction, deadline: Int) -> Bool {
+  when self.validity_range.lower_bound.bound_type is {
+    Finite(lower) -> lower > deadline
+    _ -> False
+  }
+}
 
-/// The offer is filled whole: the maker gets what they asked for, the desk
-/// gets its fee, and the taker gets the rest.
-pub fn validate_fill(
+fn signed_by_key_of(self: Transaction, address: Address) -> Bool {
+  expect VerificationKey(key) = address.payment_credential
+  list.has(self.extra_signatories, key)
+}
+
+fn own_input(self: Transaction, own_ref: OutputReference) -> Input {
+  expect Some(input) = transaction.find_input(self.inputs, own_ref)
+  input
+}
+
+/// What every taking of an offer checks: it is well-formed, holds what it
+/// says, is open to this taker and has not expired.
+fn can_take(
   config: DeskConfig,
   offer: Offer,
-  own_ref: OutputReference,
-  maker_out: Int,
-  fee_out: Int,
+  held: Value,
   self: Transaction,
 ) -> Bool {
-  expect Some(own_input) = transaction.find_input(self.inputs, own_ref)
-  let held = own_input.output.value
-  let deposit = assets.lovelace_of(held)
-  expect Some(paid) = list.at(self.outputs, maker_out)
-
   let for_taker = when offer.taker is {
     None -> True
     Some(key) -> list.has(self.extra_signatories, key)
@@ -92,42 +184,223 @@ pub fn validate_fill(
     None -> True
     Some(deadline) -> ends_by(self, deadline)
   }
-  // The offer holds what its datum says it gives.
   let holds_give = when offer.side is {
-    SellAda -> deposit >= offer.give
-    SellStable -> stable_of(held, config) >= offer.give
+    SellAda -> assets.lovelace_of(held) >= offer.give
+    SellStable ->
+      stable_of(held, config) >= offer.give + maker_prepaid(offer)
   }
-  // The maker is paid what they asked for. Selling the stablecoin, they also
-  // get back the ADA the offer held beside it.
-  let maker_paid = when offer.side is {
-    SellAda -> stable_of(paid.value, config) >= offer.ask
-    SellStable -> assets.lovelace_of(paid.value) >= offer.ask + deposit
-  }
-  let due = fee(notional(offer))
-  let fee_paid = due == 0 || {
-      expect Some(fee_output) = list.at(self.outputs, fee_out)
-      and {
-        fee_output.address == config.fee_address,
-        stable_of(fee_output.value, config) >= due,
-        tagged(fee_output, own_ref),
-      }
-    }
-
   and {
     offer.give > 0,
     offer.ask > 0,
     for_taker,
     in_time,
     holds_give,
-    paid.address == offer.maker,
+  }
+}
+
+// ------------------------------------------------------------ offers
+
+/// An offer without a witness is filled whole: the maker gets what they asked
+/// for, the desk gets its fee, and the taker gets the rest.
+pub fn validate_fill(
+  config: DeskConfig,
+  offer: Offer,
+  own_ref: OutputReference,
+  maker_out: Int,
+  fee_out: Int,
+  self: Transaction,
+) -> Bool {
+  expect None = offer.witness
+  let held = own_input(self, own_ref).output.value
+  let deposit = assets.lovelace_of(held)
+  let paid = payment(self, maker_out, offer.maker, own_ref)
+
+  // Selling the stablecoin, the maker also gets back the ADA held beside it.
+  let maker_paid = when offer.side is {
+    SellAda -> stable_of(paid.value, config) >= offer.ask
+    SellStable -> assets.lovelace_of(paid.value) >= offer.ask + deposit
+  }
+  let due = fee(notional(offer))
+  let fee_paid = due == 0 || and {
+      fee_out != maker_out,
+      stable_of(
+        payment(self, fee_out, config.fee_address, own_ref).value,
+        config,
+      ) >= due,
+    }
+
+  and {
+    can_take(config, offer, held, self),
     maker_paid,
-    tagged(paid, own_ref),
     fee_paid,
   }
 }
 
-/// The maker takes the offer back. Only the key of the maker's address can.
+/// The maker takes an open offer back. Only the key of the maker's address can.
 pub fn validate_cancel(offer: Offer, self: Transaction) -> Bool {
-  expect VerificationKey(key) = offer.maker.payment_credential
-  list.has(self.extra_signatories, key)
+  signed_by_key_of(self, offer.maker)
+}
+
+/// The taker of an offer with a witness signs the trade. Both sides, the desk
+/// fee and both halves of the witness fee go into one escrow UTxO, at this
+/// script, with a deadline 96 hours from the transaction's start.
+pub fn validate_accept(
+  config: DeskConfig,
+  offer: Offer,
+  own_ref: OutputReference,
+  escrow_out: Int,
+  self: Transaction,
+) -> Bool {
+  expect Some(_) = offer.witness
+  let input = own_input(self, own_ref)
+  let held = input.output.value
+  let deposit = assets.lovelace_of(held)
+
+  expect Some(output) = list.at(self.outputs, escrow_out)
+  expect InlineDatum(raw) = output.datum
+  expect EscrowDatum { escrow }: OtcDatum = raw
+  expect Finite(start) = self.validity_range.lower_bound.bound_type
+
+  // Both sides and the fees, in the escrow.
+  let funded = when offer.side is {
+    SellAda -> and {
+        assets.lovelace_of(output.value) >= offer.give,
+        stable_of(output.value, config) >= taker_contribution(offer),
+      }
+    SellStable -> and {
+        stable_of(output.value, config) >= offer.give + maker_prepaid(offer),
+        assets.lovelace_of(output.value) >= taker_contribution(offer) + deposit,
+      }
+  }
+  let size = notional(offer)
+
+  and {
+    can_take(config, offer, held, self),
+    // A trade must be worth more than what is taken out of it.
+    size > fee(size) + witness_fee(size),
+    output.address == input.output.address,
+    output.reference_script == None,
+    escrow.offer == offer,
+    escrow.offer_ref == own_ref,
+    escrow.deposit == deposit,
+    escrow.deadline == start + review_window,
+    signed_by_key_of(self, escrow.taker),
+    funded,
+  }
+}
+
+// ------------------------------------------------------------ escrows
+
+/// Each party gets back exactly what they put in, tagged for this escrow.
+fn refunded(
+  config: DeskConfig,
+  escrow: Escrow,
+  own_ref: OutputReference,
+  maker_out: Int,
+  taker_out: Int,
+  self: Transaction,
+) -> Bool {
+  let offer = escrow.offer
+  let to_maker = payment(self, maker_out, offer.maker, own_ref).value
+  let to_taker = payment(self, taker_out, escrow.taker, own_ref).value
+  let maker_back = when offer.side is {
+    SellAda -> assets.lovelace_of(to_maker) >= offer.give
+    SellStable -> and {
+        stable_of(to_maker, config) >= offer.give + maker_prepaid(offer),
+        assets.lovelace_of(to_maker) >= escrow.deposit,
+      }
+  }
+  let taker_back = when offer.side is {
+    SellAda -> stable_of(to_taker, config) >= taker_contribution(offer)
+    SellStable -> assets.lovelace_of(to_taker) >= taker_contribution(offer)
+  }
+  and {
+    maker_out != taker_out,
+    maker_back,
+    taker_back,
+  }
+}
+
+/// The witness approves before the deadline. The maker gets their price less
+/// their half of the witness fee, the taker gets what the offer held less the
+/// desk fee and their half when they are paid in the stablecoin, the desk
+/// gets its fee and its share of the witness fee, and the witness the rest.
+pub fn validate_approve(
+  config: DeskConfig,
+  escrow: Escrow,
+  own_ref: OutputReference,
+  maker_out: Int,
+  taker_out: Int,
+  fee_out: Int,
+  witness_out: Int,
+  self: Transaction,
+) -> Bool {
+  let offer = escrow.offer
+  expect Some(witness) = offer.witness
+  let size = notional(offer)
+  let desk_fee = fee(size)
+  let w_fee = witness_fee(size)
+  let cut = platform_cut(w_fee)
+
+  let to_maker = payment(self, maker_out, offer.maker, own_ref).value
+  let to_taker = payment(self, taker_out, escrow.taker, own_ref).value
+  let to_desk = payment(self, fee_out, config.fee_address, own_ref).value
+  let to_witness = payment(self, witness_out, witness, own_ref).value
+
+  let parties_paid = when offer.side is {
+    SellAda -> and {
+        stable_of(to_maker, config) >= offer.ask - maker_half(w_fee),
+        assets.lovelace_of(to_taker) >= offer.give,
+      }
+    SellStable -> and {
+        assets.lovelace_of(to_maker) >= offer.ask + escrow.deposit,
+        stable_of(to_taker, config) >= offer.give - desk_fee - taker_half(
+          w_fee,
+        ),
+      }
+  }
+
+  and {
+    signed_by_key_of(self, witness),
+    ends_by(self, escrow.deadline),
+    // Four different outputs, so one cannot count twice.
+    list.unique([maker_out, taker_out, fee_out, witness_out]) == [
+      maker_out, taker_out, fee_out, witness_out,
+    ],
+    parties_paid,
+    stable_of(to_desk, config) >= desk_fee + cut,
+    stable_of(to_witness, config) >= w_fee - cut,
+  }
+}
+
+/// The witness rejects: no trade, no fees.
+pub fn validate_reject(
+  config: DeskConfig,
+  escrow: Escrow,
+  own_ref: OutputReference,
+  maker_out: Int,
+  taker_out: Int,
+  self: Transaction,
+) -> Bool {
+  expect Some(witness) = escrow.offer.witness
+  and {
+    signed_by_key_of(self, witness),
+    refunded(config, escrow, own_ref, maker_out, taker_out, self),
+  }
+}
+
+/// The deadline has passed with no decision: no trade, no fees. Anyone may
+/// submit it, since the funds can only go back where they came from.
+pub fn validate_refund(
+  config: DeskConfig,
+  escrow: Escrow,
+  own_ref: OutputReference,
+  maker_out: Int,
+  taker_out: Int,
+  self: Transaction,
+) -> Bool {
+  and {
+    starts_after(self, escrow.deadline),
+    refunded(config, escrow, own_ref, maker_out, taker_out, self),
+  }
 }

@@ -73,7 +73,14 @@ the demo token on test networks) in blocks too large for Cardano's DEX pools.
 A maker posts a firm quote, public or private to one wallet, with an optional
 expiry; a taker fills it whole in one transaction that pays the maker and the
 desk's fee (0.25% below $100,000, 0.15% to $1,000,000, 0.10% above). Nobody
-holds anyone's funds in between. The rules are in
+holds anyone's funds in between.
+
+A trade can optionally name a **witness**, a security specialist the platform
+lists, for an extra 0.10% (at least $100), split half and half between maker
+and taker, 80% to the witness and 20% to the platform. Both parties sign, the
+funds wait in escrow, and the witness approves or rejects by hand. With no
+decision within 96 hours, each party takes their own funds back, with no fees.
+The list of witnesses is `frontend/src/witnesses.ts`. The rules are in
 [`spec/otc.md`](spec/otc.md); the validator is `on-chain/validators/otc_offer.ak`
 and the transactions are in `off-chain/src/otc.ts`.
 

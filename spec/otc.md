@@ -1,6 +1,6 @@
 # OTC Desk protocol
 
-> Status: MVP. The `otc_offer` validator and its unit tests, the off-chain
+> Status: MVP, with optional witnessed trades. The `otc_offer` validator and its unit tests, the off-chain
 > builders and the interface are written. Nothing has been run on a devnet or
 > on preprod yet. This document is updated in the same change as the code it
 > describes.
@@ -30,13 +30,30 @@ The protocol guarantees:
 It does not guarantee that an offer is filled, or that its price is fair. The
 two parties agree the price; the desk publishes the fee.
 
+### Witnessed trades (optional)
+
+A maker can require a **witness**: a security specialist the platform lists,
+who reviews the trade and signs it by hand before it settles. Then:
+
+1. The maker posts the offer naming the witness (the maker's signature).
+2. The taker accepts it (the taker's signature). Both sides, the desk fee and
+   the witness fee go into one **escrow** UTxO at the desk's address. From
+   here neither party can pull out on their own.
+3. The witness either **approves** (everyone is paid in one transaction) or
+   **rejects** (each party gets back exactly what they put in, and no fee is
+   charged).
+4. If the witness does nothing for **96 hours** after the acceptance, anyone
+   can submit the **refund**: each party gets back what they put in, with no
+   fee. 96 hours leaves a working day on each side of a weekend.
+
 ## Actors
 
 | Actor | Role |
 |---|---|
 | Maker | Posts an offer, and may cancel it at any time before it is filled. Is paid at the address on the offer. |
 | Taker | Fills an offer whole. For a private offer, must be the key the offer names. |
-| Desk | Receives the fee at the **fee address**. Holds no key to any offer. |
+| Desk | Receives the fee, and its share of witness fees, at the **fee address**. Holds no key to any offer. |
+| Witness | Optional, named in the offer. Approves or rejects a witnessed trade by signing with the key of their address, where they are paid. Holds no other power: they cannot send funds anywhere but to the two parties, the desk and themselves, in the amounts below. |
 | Anyone | May read every open offer. |
 
 ## Assets
@@ -63,7 +80,10 @@ A spending validator. Every offer on a desk sits at its address.
 | `stable_policy`, `stable_name` | The stablecoin traded against ADA. |
 | `fee_address` | Where fees are paid. The interface uses the same address as the Cash Out Desk's service fee (`frontend/src/fees.ts`). |
 
-**Datum**: `Offer`, inline.
+**Datum**: `OtcDatum`, inline: `OfferDatum { offer: Offer }` for an open
+offer, `EscrowDatum { escrow: Escrow }` for a witnessed trade under review.
+
+`Offer`:
 
 | Field | Meaning |
 |---|---|
@@ -73,22 +93,41 @@ A spending validator. Every offer on a desk sits at its address.
 | `ask` | What the maker is paid: stablecoin units for `SellAda`, lovelace for `SellStable`. |
 | `taker` | `Some(key)`: only this key may fill the offer (a private deal). `None`: anyone may. |
 | `expires_at` | `Some(ms)`: the offer cannot be filled after this POSIX time. `None`: no expiry. |
+| `witness` | `Some(address)`: the trade needs this witness's approval; its payment key signs and it is paid there. `None`: no witness. |
+
+`Escrow`:
+
+| Field | Meaning |
+|---|---|
+| `offer` | The offer as posted. |
+| `offer_ref` | The offer UTxO the escrow came from. |
+| `taker` | Where the taker is paid; its payment key signed the acceptance. |
+| `deposit` | The lovelace the offer held, which goes back to the maker. |
+| `deadline` | The acceptance's start plus 96 hours (POSIX ms). |
 
 An offer selling the stablecoin also holds some ADA beside it, as every UTxO
 holding a token must. That ADA is the maker's **deposit** and goes back to the
 maker when the offer is filled or cancelled.
 
-**Redeemer**: `OfferRedeemer`.
+**Redeemer**: `OtcRedeemer`. `Fill`, `Cancel` and `Accept` spend an open
+offer; `Approve`, `Reject` and `Refund` spend an escrow. Any other pairing
+fails.
+
+Every payment output below must carry the spent UTxO's output reference as its
+inline datum (its **tag**), so one payment cannot settle two offers or
+escrows in one transaction (double satisfaction).
 
 #### `Fill { maker_out, fee_out }`
 
-Requires all of:
+Only for an offer with no witness. Requires all of:
 
 1. `give > 0` and `ask > 0`.
 2. If `taker` is `Some(key)`, `key` signed the transaction.
 3. If `expires_at` is `Some(t)`, the transaction's validity range has a finite
    upper bound, at or before `t`.
-4. The offer UTxO holds at least `give` of what it gives.
+4. The offer UTxO holds at least `give` of what it gives (plus, for a
+   witnessed offer selling the stablecoin, the maker's half of the witness
+   fee).
 5. Output `maker_out` is at the `maker` address, carries the offer's output
    reference as its inline datum, and holds at least `ask` stablecoin units
    (`SellAda`) or at least `ask` lovelace plus the offer's deposit
@@ -103,7 +142,49 @@ tag is what keeps one payment from settling two offers in one transaction
 
 #### `Cancel`
 
-Requires the key of the `maker` address's payment part to sign.
+Requires the key of the `maker` address's payment part to sign. Only an open
+offer can be cancelled; an escrow cannot.
+
+#### `Accept { escrow_out }`
+
+Only for an offer with a witness. Requires rules 1 to 4 of `Fill`, and:
+
+- The trade's notional is larger than its desk fee plus its witness fee.
+- Output `escrow_out` is at the offer's own address, with no reference script,
+  and its datum is `EscrowDatum` with the same `offer`, `offer_ref` = the
+  offer's output reference, `deposit` = the offer's lovelace, and `deadline` =
+  the transaction's validity lower bound plus 96 hours.
+- The key of `escrow.taker` signed.
+- The escrow holds both sides: for `SellAda`, at least `give` lovelace and at
+  least `ask + desk fee + taker's half` of the stablecoin; for `SellStable`,
+  at least `give + maker's half` of the stablecoin and at least `ask +
+  deposit` lovelace.
+
+#### `Approve { maker_out, taker_out, fee_out, witness_out }`
+
+Requires the witness's key to sign, the validity upper bound to be at or
+before `deadline`, the four indices to be different, and these tagged outputs:
+
+| Output | `SellAda` | `SellStable` |
+|---|---|---|
+| `maker_out`, at `maker` | ≥ `ask − maker's half` stablecoin | ≥ `ask + deposit` lovelace |
+| `taker_out`, at `taker` | ≥ `give` lovelace | ≥ `give − desk fee − taker's half` stablecoin |
+| `fee_out`, at `fee_address` | ≥ desk fee + platform's share, in the stablecoin | same |
+| `witness_out`, at the witness | ≥ witness fee − platform's share, in the stablecoin | same |
+
+#### `Reject { maker_out, taker_out }`
+
+Requires the witness's key to sign, and the tagged refunds below. No fee.
+
+#### `Refund { maker_out, taker_out }`
+
+Requires the validity lower bound to be after `deadline`; anyone may submit
+it. The tagged refunds:
+
+| Output | `SellAda` | `SellStable` |
+|---|---|---|
+| `maker_out`, at `maker` | ≥ `give` lovelace | ≥ `give + maker's half` stablecoin and ≥ `deposit` lovelace |
+| `taker_out`, at `taker` | ≥ `ask + desk fee + taker's half` stablecoin | ≥ `ask` lovelace |
 
 ## Fees
 
@@ -118,7 +199,22 @@ the stablecoin.
 | $100,000 to below $1,000,000 | 0.15% (15 bps) |
 | $1,000,000 and up | 0.10% (10 bps) |
 
-`fee = notional * bps / 10_000`, rounded down. The tiers are about half the
+`fee = notional * bps / 10_000`, rounded down.
+
+### Witness fee
+
+Only on witnessed trades, on top of the desk fee:
+
+- **Size**: 0.10% of the notional, at least $100.
+- **Who pays**: half each, rounded down for the maker; the taker pays the
+  rest. The maker's half comes out of the stablecoin they receive (`SellAda`)
+  or is locked in the offer beside `give` (`SellStable`). The taker's half is
+  paid into the escrow with the price (`SellAda`) or comes out of the
+  stablecoin they receive (`SellStable`).
+- **Who gets it**: the witness 80%, the platform 20% (at the fee address),
+  rounded down for the platform.
+- **On a rejection or a refund**: no witness fee and no desk fee. Everyone gets
+  back what they put in. The tiers are about half the
 spread the largest desks quote for an altcoin at the same size; see the
 desk's competitive notes in the interface.
 
@@ -139,6 +235,14 @@ another interface could ignore them without putting anyone's funds at risk.
 | Post an offer | Maker's UTxOs | The offer, at the script, with its datum | Maker |
 | Fill | The offer (redeemer `Fill`), taker's UTxOs | Maker's payment (tagged), fee (tagged), taker's change | Taker |
 | Cancel | The offer (redeemer `Cancel`) | Back to the maker | Maker |
+| Accept (witnessed) | The offer (`Accept`), taker's UTxOs | The escrow | Taker |
+| Approve | The escrow (`Approve`), witness's UTxOs for the network fee | Maker, taker, fee, witness (all tagged) | Witness |
+| Reject | The escrow (`Reject`) | Maker and taker refunds (tagged) | Witness |
+| Refund | The escrow (`Refund`) | Maker and taker refunds (tagged) | Anyone, after the deadline |
+
+The taker also puts 5 ADA into the escrow beside the trade. It pays for the
+ADA every output holding the stablecoin must carry when the escrow is settled
+or refunded; the contract does not count it.
 
 ## Invariants
 
@@ -148,6 +252,11 @@ another interface could ignore them without putting anyone's funds at risk.
 - `Fill` pays the fee address at least `fee(notional)`.
 - A private offer is filled only by a transaction signed by its `taker`.
 - `Cancel` is signed by the maker's payment key.
+- An offer with a witness is never filled directly; it settles only through an
+  escrow its witness approved.
+- An escrow's value leaves only to its maker, its taker, the fee address and
+  its witness on `Approve`, and only to its maker and taker otherwise.
+- A witness who does nothing cannot hold the funds past 96 hours.
 
 ## Threat model
 
@@ -162,4 +271,9 @@ another interface could ignore them without putting anyone's funds at risk.
   posts one.
 - **Rounding.** The fee rounds down, in the taker's favour, by less than one
   smallest unit.
+- **A witness who colludes with one party.** A witness can only approve the
+  trade as quoted or refund it; it cannot redirect funds. It can delay a
+  trade by up to 96 hours.
+- **A witness who disappears.** The refund opens after 96 hours, and anyone
+  can submit it.
 - **Not audited.** This is a prototype for test networks.
