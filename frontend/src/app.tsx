@@ -25,7 +25,7 @@ import {
 } from "react";
 
 import { nextAutoJob } from "./autofill";
-import { type Chain, getChain, hasChain, isDevnet, networkId } from "./env";
+import { type Chain, getChain, hasChain, isDevnet, networkId, POLL_MS } from "./env";
 import { errorText } from "./format";
 import {
   closeSavedVault,
@@ -139,7 +139,6 @@ export function useApp(): App {
   return app;
 }
 
-const POLL_MS = isDevnet ? 5_000 : 30_000;
 /** Coming back to the page reads again, unless the last reading is this fresh. */
 const WAKE_MS = 3_000;
 /** A public network's indexer can trail a new transaction: read once more after this. */

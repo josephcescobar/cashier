@@ -1,8 +1,20 @@
-import { type DemoCoin, demoToken, type DeskConfig, STABLE_DECIMALS, toUnits } from "cashier-off-chain";
+import {
+  type DemoCoin,
+  demoToken,
+  type Desk,
+  type DeskConfig,
+  notionalOf,
+  type Offer,
+  type OfferUtxo,
+  paymentKeyHash,
+  type Side,
+  STABLE_DECIMALS,
+  toUnits,
+} from "cashier-off-chain";
 
-import { serviceFee } from "../fees";
-import { ada, amount } from "../format";
-import { type Balance, heldOf } from "../wallets";
+import { serviceFee } from "../../fees";
+import { ada, amount } from "../../format";
+import { type Balance, heldOf } from "../../wallets";
 
 // What the OTC Desk's screens share: its pairs, how their amounts are
 // written, and how what is typed into a form is read.
@@ -43,7 +55,7 @@ export const baseText = (pair: Pair, units: bigint) =>
 export const stableText = (pair: Pair, units: bigint) => `${amount(units, STABLE_DECIMALS)} ${pair.stable}`;
 
 /** tADA a wallet keeps back for the network fee and the change a transaction leaves. */
-export const FEE_ROOM = 5_000_000n;
+const FEE_ROOM = 5_000_000n;
 
 /**
  * What a wallet holds of one side of a pair when that is less than the
@@ -76,4 +88,58 @@ export function readNumber(text: string, what: string, example: string): { units
       : { problem: `${what} must be a number, like ${example}` };
   }
   return units > 0n ? { units } : { problem: `${what} must be above zero` };
+}
+
+/** A desk of the OTC Desk: a pair, and the contract it trades on. */
+export type DeskOf = { pair: Pair; desk: Desk };
+
+/** A desk with the open offers last read from it. */
+export type BookOf = DeskOf & { offers: OfferUtxo[] };
+
+/** What names a UTxO at a desk: its output reference, as text. */
+export const refKey = (entry: { ref: { txHash: string; outputIndex: number } }) => `${entry.ref.txHash}#${entry.ref.outputIndex}`;
+
+/**
+ * What a trader comes to do, which is how the desk is laid out: sell ADA for
+ * a stablecoin, sell a stablecoin for ADA, or swap one stablecoin for the
+ * other. The first two trade on the ADA pairs; which one is chosen in the
+ * form an offer is posted with.
+ */
+export type Way = "adaToStable" | "stableToAda" | "stableToStable";
+
+export const WAYS: [Way, string, string][] = [
+  ["adaToStable", "tADA to Stable", "Sell tADA for a stablecoin"],
+  ["stableToAda", "Stable to tADA", "Sell a stablecoin for tADA"],
+  ["stableToStable", "Stable to Stable", "Swap between stablecoins"],
+];
+
+/** Whether a way trades on a pair: the ADA ways on the ADA pairs, a swap on the pair of two stablecoins. */
+export const onWay = (way: Way, pair: Pair) => (way === "stableToStable") === twoCoins(pair);
+
+/** The side a trader's own offer takes on a way: fixed on the ADA ways, theirs to choose on a swap. */
+export const sideOf = (way: Way): Side | null =>
+  way === "adaToStable" ? "sellBase" : way === "stableToAda" ? "sellStable" : null;
+
+/** The way an offer trades, as the tab it is posted from names it. */
+export const wayOf = (offer: Offer, pair: Pair): Way =>
+  twoCoins(pair) ? "stableToStable" : offer.side === "sellBase" ? "adaToStable" : "stableToAda";
+
+export const WAY_NAMES: Record<Way, string> = Object.fromEntries(WAYS.map(([id, label]) => [id, label])) as Record<Way, string>;
+
+/** Orders offers the largest first, by what the trade is worth. */
+export const bySize = (a: OfferUtxo, b: OfferUtxo) => {
+  const [x, y] = [notionalOf(a.offer), notionalOf(b.offer)];
+  return x === y ? 0 : x > y ? -1 : 1;
+};
+
+/** Whether an offer has run out. Its funds stay in it until its maker takes them back. */
+export const isExpired = (offer: Offer, now: number) => offer.expiresAt !== null && offer.expiresAt <= now;
+
+/** Whether the connected wallet may see an offer: a private one shows only to its two parties. */
+export const canSee = (offer: Offer, mine: string | null) =>
+  offer.taker === null || offer.taker === mine || paymentKeyHash(offer.maker) === mine;
+
+/** What an offer sells, in words. */
+export function selling(offer: Offer, pair: Pair): string {
+  return offer.side === "sellBase" ? baseText(pair, offer.give) : stableText(pair, offer.give);
 }

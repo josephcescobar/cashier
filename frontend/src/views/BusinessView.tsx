@@ -21,12 +21,11 @@ import { useState } from "react";
 import { type Report, useApp } from "../app";
 import { CREATION_STEPS, creationProgress, PHASE_TEXT, type Stage, stepsDone } from "../creation";
 import { serviceFee } from "../fees";
-import { amount, percent, tokenLabel } from "../format";
+import { amount, MINUTE, percent, tokenLabel } from "../format";
 import { clearSetup, loadSetup, saveSetup, type Setup } from "../storage";
 import { Action, Card, Field, Ident, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
-const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const PERIODS: [number, string][] = [
   [MINUTE, "1 minute (for trying it out)"],

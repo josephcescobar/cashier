@@ -1,12 +1,10 @@
 import {
   closeQuoteRequest,
   closeRequestPart,
-  type Desk,
   feeBps,
   fillTerms,
   findQuoteRequests,
   type FoundRequest,
-  type OfferUtxo,
   paymentKeyHash,
   priceOf,
   quoteFor,
@@ -14,15 +12,27 @@ import {
   requestQuote,
   STABLE_DECIMALS,
 } from "cashier-off-chain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
-import { useApp } from "../app";
-import { isDevnet } from "../env";
-import { errorText, percent, untilText } from "../format";
-import { steady } from "../steady";
-import { baseText, dollars, lacks, type Pair, readNumber, stableText, twoCoins } from "./otcShared";
-import { Action, Card, Field, Ident, Part } from "./parts";
-import { WalletCard } from "./WalletCard";
+import { useApp } from "../../app";
+import { isDevnet } from "../../env";
+import { MINUTE, percent, untilText } from "../../format";
+import { steady } from "../../steady";
+import { useReading } from "../../useReading";
+import {
+  baseText,
+  type BookOf,
+  type DeskOf,
+  dollars,
+  isExpired,
+  lacks,
+  type Pair,
+  readNumber,
+  stableText,
+  twoCoins,
+} from "./shared";
+import { Action, Card, Field, Ident, Part } from "../parts";
+import { WalletCard } from "../WalletCard";
 
 // Request for quote: the OTC Desk as a traditional desk trades. A client says
 // what they sell and how much; market makers answer with firm prices, good
@@ -33,7 +43,6 @@ import { WalletCard } from "./WalletCard";
 // offer on the pair's desk, so everything about it (the fee, the expiry, the
 // atomic fill) is the desk's own.
 
-const MINUTE = 60_000;
 
 /** How long a client may leave a request open. */
 const REQUEST_LIFETIMES: [number, string][] = [
@@ -48,14 +57,6 @@ const QUOTE_LIFETIMES: [number, string][] = [
   [15 * MINUTE, "15 minutes"],
   [60 * MINUTE, "1 hour"],
 ];
-
-const POLL_MS = isDevnet ? 5_000 : 30_000;
-/** How soon the requests are read again when a reading left out one that is on screen. */
-const RECHECK_MS = isDevnet ? 2_000 : 6_000;
-
-/** A desk of the OTC Desk, and what was last read from it. */
-export type DeskOf = { pair: Pair; desk: Desk };
-export type BookOf = DeskOf & { offers: OfferUtxo[] };
 
 /** What a client can ask for: one side of a pair, sold for the other. */
 type Intent = { pair: Pair; sells: "base" | "stable" };
@@ -174,7 +175,7 @@ function MyRequest({ request, book, onChanged }: { request: FoundRequest; book: 
   const { chain, wallets, balances, run, send, now } = useApp();
   const wallet = wallets.business!;
   const intent: Intent = { pair: book.pair, sells: request.sells };
-  const quotes = quotesFor(request, book.offers).filter(({ offer }) => offer.expiresAt === null || offer.expiresAt > now);
+  const quotes = quotesFor(request, book.offers).filter(({ offer }) => !isExpired(offer, now));
 
   return (
     <div className="proxy-group">
@@ -270,7 +271,7 @@ function QuoteARequest({ request, book, onChanged }: { request: FoundRequest; bo
   // The quote this wallet already has on the request, if it has one that is still good.
   const mine = wallet
     ? quotesFor(request, book.offers).find(
-        ({ offer }) => paymentKeyHash(offer.maker) === wallet.keyHash && (offer.expiresAt === null || offer.expiresAt > now),
+        ({ offer }) => paymentKeyHash(offer.maker) === wallet.keyHash && !isExpired(offer, now),
       )
     : undefined;
 
@@ -385,53 +386,21 @@ export function QuoteDesk({
 }) {
   const { chain, wallets, busy } = useApp();
   const mine = wallets.business?.keyHash ?? null;
-  const [requests, setRequests] = useState<FoundRequest[] | null>(null);
-  const [readProblem, setReadProblem] = useState<string | null>(null);
-
-  const turn = useRef(0);
-  // What is on screen, and what the last reading left out of it (see ../steady).
-  const onScreen = useRef<FoundRequest[] | undefined>(undefined);
-  const missed = useRef(new Set<string>());
-  const recheck = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // As on the desk itself: a reading made after this page's own transaction is
-  // `sure`; any other may be short, so a request it leaves out stays until a
-  // second reading leaves it out too.
-  const load = useCallback(
-    async (sure = false) => {
-      if (chain === null) return;
-      const now = ++turn.current;
-      try {
-        const found = await findQuoteRequests(chain, Date.now());
-        if (now !== turn.current) return;
-        // A request that has run out is gone whatever a reading says.
-        const before = sure ? undefined : onScreen.current?.filter((r) => r.expiresAt > Date.now());
-        const { list, held } = steady(before, found, missed.current, (r) => r.id);
-        missed.current = held;
-        onScreen.current = list;
-        setRequests(list);
-        setReadProblem(null);
-        if (recheck.current !== null) clearTimeout(recheck.current);
-        recheck.current = held.size > 0 ? setTimeout(() => void load(), RECHECK_MS) : null;
-      } catch (e) {
-        if (now === turn.current) setReadProblem(errorText(e));
-      }
+  const readRequests = useMemo(() => (chain === null ? null : () => findQuoteRequests(chain, Date.now())), [chain]);
+  // A request on screen stays through one reading that leaves it out (see ../steady), unless it has run out.
+  const {
+    shown: requests,
+    problem: readProblem,
+    reload: load,
+  } = useReading<FoundRequest[]>(
+    readRequests,
+    (before, reading, missed) => {
+      const { list, held } = steady(before?.filter((r) => r.expiresAt > Date.now()), reading, missed, (r) => r.id);
+      return { next: list, held };
     },
-    [chain],
+    // An action in flight is about to change what there is to read.
+    busy !== null,
   );
-
-  // Read now, again whenever an action finishes, and on a timer while the page is visible.
-  useEffect(() => {
-    if (busy !== null) return;
-    void load();
-    const timer = setInterval(() => {
-      if (!document.hidden) void load();
-    }, POLL_MS);
-    return () => {
-      clearInterval(timer);
-      if (recheck.current !== null) clearTimeout(recheck.current);
-      recheck.current = null;
-    };
-  }, [load, busy]);
 
   // A public indexer lists a new record a few seconds after its transaction confirms.
   const changed = () => {

@@ -612,9 +612,6 @@ export const DEMO_TOKEN_NAMES: Record<DemoCoin, string> = {
   tUSDM: "745553444d",
 };
 
-/** "tUSDCx" in hex: the demo token used where none is named. */
-export const DEMO_TOKEN_NAME = DEMO_TOKEN_NAMES.tUSDCx;
-
 /** A freely mintable demo stablecoin: tUSDCx unless tUSDM is asked for. */
 export function demoToken(coin: DemoCoin = "tUSDCx"): { policyId: string; name: string; unit: string } {
   const policyId = resolveNativeScriptHash(DEMO_TOKEN_SCRIPT);

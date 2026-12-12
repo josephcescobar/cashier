@@ -25,6 +25,9 @@ export const short = (text: string, keep = 8) =>
 export const dateTime = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
+/** A minute, in milliseconds. */
+export const MINUTE = 60_000;
+
 /** A length of time in the largest unit that reads naturally. */
 export function duration(ms: number): string {
   const units: [number, string][] = [

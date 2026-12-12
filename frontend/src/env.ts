@@ -20,6 +20,12 @@ export const hasChain = config.source !== "none";
 
 export const networkName = isDevnet ? "local devnet" : config.network;
 
+/** How often a screen reads the chain again while it is open: a devnet makes a block every second, a public network every 20 or so. */
+export const POLL_MS = isDevnet ? 5_000 : 30_000;
+
+/** How soon a list is read again when a reading left out something that is on screen (see ./steady). */
+export const RECHECK_MS = isDevnet ? 2_000 : 6_000;
+
 /** Test networks only: this prototype must never hold funds with value. */
 export const networkId = 0 as const;
 

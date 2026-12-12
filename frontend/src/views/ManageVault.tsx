@@ -8,7 +8,6 @@ import {
   TICKET_DEPOSIT,
   toUnits,
   unitsOf,
-  Vault,
   vaultStatus,
   waitUntil,
 } from "cashier-off-chain";

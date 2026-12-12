@@ -1,7 +1,6 @@
 import {
   claimAmount,
   claimLimit,
-  fromUnits,
   openApiKey,
   payFee,
   paymentKeyHash,
@@ -16,7 +15,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { useApp } from "../app";
-import { isDevnet, networkId } from "../env";
+import { networkId, POLL_MS } from "../env";
 import { ada, amount, errorText, short, tokenLabel } from "../format";
 import type { Connected } from "../wallets";
 import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
@@ -53,8 +52,6 @@ const TOP_UP_POINTS = 1_000n;
 
 /** The key's wallet needs about this much ADA to place a claim: the ticket's deposit and the network fee. */
 const LOW_LOVELACE = 5_000_000n;
-
-const POLL_MS = isDevnet ? 5_000 : 30_000;
 
 type Reading = { pool: Pool; terms: Terms; tickets: TicketUtxo[]; lovelace: bigint };
 
