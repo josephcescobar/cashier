@@ -86,7 +86,12 @@ function VaultHistory() {
   const creator = wallets.business?.keyHash ?? null;
   const closed = closedVaults(creator);
   return (
-    <Card collapsible title="Vault History" aside={closed.length > 0 ? <span className="chip">{closed.length}</span> : undefined}>
+    <Card
+      collapsible
+      title="Vault History"
+      tip="This is where you see your vaults that have closed and have nothing left in them."
+      aside={closed.length > 0 ? <span className="chip">{closed.length}</span> : undefined}
+    >
       {creator === null ? (
         <p className="muted">Connect the wallet that created your vaults, under <strong>My Wallet</strong> above, to see their history.</p>
       ) : closed.length === 0 ? (
@@ -263,7 +268,11 @@ function VaultDetails() {
       <>
       {/* Each vault gets fresh forms: nothing typed for another one carries over. */}
       {admin && <ManageVault key={scripts.cashier.hash} />}
-      <Card title="Vault Details" collapsible={admin}>
+      <Card
+        title="Vault Details"
+        tip="This is where you see what anyone can check about the vault: its claims queue, its terms and any announced change, and its addresses and policy ids."
+        collapsible={admin}
+      >
         <h3>Claims on Queue</h3>
         <p className="fine">Paid strictly in this order, each in full.</p>
         {tickets.length === 0 ? (
