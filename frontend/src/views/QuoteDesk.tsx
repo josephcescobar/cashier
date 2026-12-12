@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../app";
 import { isDevnet } from "../env";
 import { errorText, percent, untilText } from "../format";
+import { steady } from "../steady";
 import { baseText, dollars, lacks, type Pair, readNumber, stableText, twoCoins } from "./otcShared";
 import { Action, Card, Field, Ident } from "./parts";
 
@@ -47,6 +48,8 @@ const QUOTE_LIFETIMES: [number, string][] = [
 ];
 
 const POLL_MS = isDevnet ? 5_000 : 30_000;
+/** How soon the requests are read again when a reading left out one that is on screen. */
+const RECHECK_MS = isDevnet ? 2_000 : 6_000;
 
 /** A desk of the OTC Desk, and what was last read from it. */
 export type DeskOf = { pair: Pair; desk: Desk };
@@ -384,18 +387,35 @@ export function QuoteDesk({
   const [readProblem, setReadProblem] = useState<string | null>(null);
 
   const turn = useRef(0);
-  const load = useCallback(async () => {
-    if (chain === null) return;
-    const now = ++turn.current;
-    try {
-      const found = await findQuoteRequests(chain, Date.now());
-      if (now !== turn.current) return;
-      setRequests(found);
-      setReadProblem(null);
-    } catch (e) {
-      if (now === turn.current) setReadProblem(errorText(e));
-    }
-  }, [chain]);
+  // What is on screen, and what the last reading left out of it (see ../steady).
+  const onScreen = useRef<FoundRequest[] | undefined>(undefined);
+  const missed = useRef(new Set<string>());
+  const recheck = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // As on the desk itself: a reading made after this page's own transaction is
+  // `sure`; any other may be short, so a request it leaves out stays until a
+  // second reading leaves it out too.
+  const load = useCallback(
+    async (sure = false) => {
+      if (chain === null) return;
+      const now = ++turn.current;
+      try {
+        const found = await findQuoteRequests(chain, Date.now());
+        if (now !== turn.current) return;
+        // A request that has run out is gone whatever a reading says.
+        const before = sure ? undefined : onScreen.current?.filter((r) => r.expiresAt > Date.now());
+        const { list, held } = steady(before, found, missed.current, (r) => r.id);
+        missed.current = held;
+        onScreen.current = list;
+        setRequests(list);
+        setReadProblem(null);
+        if (recheck.current !== null) clearTimeout(recheck.current);
+        recheck.current = held.size > 0 ? setTimeout(() => void load(), RECHECK_MS) : null;
+      } catch (e) {
+        if (now === turn.current) setReadProblem(errorText(e));
+      }
+    },
+    [chain],
+  );
 
   // Read now, again whenever an action finishes, and on a timer while the page is visible.
   useEffect(() => {
@@ -404,13 +424,17 @@ export function QuoteDesk({
     const timer = setInterval(() => {
       if (!document.hidden) void load();
     }, POLL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (recheck.current !== null) clearTimeout(recheck.current);
+      recheck.current = null;
+    };
   }, [load, busy]);
 
   // A public indexer lists a new record a few seconds after its transaction confirms.
   const changed = () => {
     onChanged();
-    void load();
+    void load(true);
     if (!isDevnet) setTimeout(() => void load(), 8_000);
   };
 

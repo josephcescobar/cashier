@@ -37,6 +37,7 @@ import {
   stableText,
   twoCoins,
 } from "./otcShared";
+import { steady } from "../steady";
 import { QuoteDesk } from "./QuoteDesk";
 import { WalletCard } from "./WalletCard";
 
@@ -58,6 +59,10 @@ const EXPIRIES: [number | null, string][] = [
 ];
 
 const POLL_MS = isDevnet ? 5_000 : 30_000;
+/** How soon the desk is read again when a reading left out something that is on screen. */
+const RECHECK_MS = isDevnet ? 2_000 : 6_000;
+
+const refKey = (entry: { ref: { txHash: string; outputIndex: number } }) => `${entry.ref.txHash}#${entry.ref.outputIndex}`;
 
 /** On a test network a trader may name any address as the witness, to try the flow. */
 const ANY_WITNESS = config.network !== "mainnet";
@@ -831,27 +836,58 @@ export function OtcDeskView() {
 
   // Only the latest read of what is on screen is shown.
   const turn = useRef(0);
-  const read = useCallback(async () => {
-    if (shown.length === 0) return;
-    const mine = ++turn.current;
-    try {
-      const all = await Promise.all(shown.map((d) => d.desk.read()));
-      if (mine !== turn.current) return;
-      setFound(Object.fromEntries(shown.map((d, i) => [d.pair.id, all[i]!])));
-      setProblem(null);
-    } catch (e) {
-      if (mine === turn.current) setProblem(errorText(e));
-    }
-  }, [shown]);
+  // What is on screen, and what the last reading left out of it (see ../steady).
+  const onScreen = useRef(found);
+  const missed = useRef(new Set<string>());
+  const recheck = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A reading made right after one of this page's own transactions confirmed is
+  // `sure`: what it leaves out was filled or cancelled, and goes at once. Any
+  // other reading may come from a server that is behind, so what it leaves out
+  // stays until a second reading, made a few seconds later, leaves it out too.
+  const read = useCallback(
+    async (sure = false) => {
+      if (shown.length === 0) return;
+      const mine = ++turn.current;
+      try {
+        const all = await Promise.all(shown.map((d) => d.desk.read()));
+        if (mine !== turn.current) return;
+        const before = sure ? null : onScreen.current;
+        const held = new Set<string>();
+        const next = Object.fromEntries(
+          shown.map((d, i) => {
+            const offers = steady(before?.[d.pair.id]?.offers, all[i]!.offers, missed.current, refKey);
+            const escrows = steady(before?.[d.pair.id]?.escrows, all[i]!.escrows, missed.current, refKey);
+            for (const key of [...offers.held, ...escrows.held]) held.add(key);
+            return [d.pair.id, { offers: offers.list, escrows: escrows.list }];
+          }),
+        );
+        missed.current = held;
+        onScreen.current = next;
+        setFound(next);
+        setProblem(null);
+        if (recheck.current !== null) clearTimeout(recheck.current);
+        recheck.current = held.size > 0 ? setTimeout(() => void read(), RECHECK_MS) : null;
+      } catch (e) {
+        if (mine === turn.current) setProblem(errorText(e));
+      }
+    },
+    [shown],
+  );
 
   useEffect(() => {
     // Another pair is another desk: what the last one held is not shown under its name.
+    onScreen.current = null;
+    missed.current = new Set();
     setFound(null);
     void read();
     const timer = setInterval(() => {
       if (!document.hidden) void read();
     }, POLL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (recheck.current !== null) clearTimeout(recheck.current);
+      recheck.current = null;
+    };
   }, [read]);
 
   if (!ready || desks === null) {
@@ -903,23 +939,23 @@ export function OtcDeskView() {
       )}
       <WalletCard role="business" decimals={STABLE_DECIMALS} />
       {tab === "rfq" ? (
-        <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read()} />
+        <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
       ) : tab === "book" || current === null ? (
-        <GlobalOrderbook books={books} problem={problem} onChanged={() => void read()} />
+        <GlobalOrderbook books={books} problem={problem} onChanged={() => void read(true)} />
       ) : (
         <>
           <WitnessedTrades
             desk={current.desk}
             pair={current.pair}
             escrows={found?.[current.pair.id]?.escrows ?? null}
-            onChanged={() => void read()}
+            onChanged={() => void read(true)}
           />
           <PostOffer
             key={`${tab}-${current.pair.id}`}
             desk={current.desk}
             pair={current.pair}
             fixedSide={sideOf(tab as Way)}
-            onPosted={() => void read()}
+            onPosted={() => void read(true)}
           />
           <OfferBook
             key={`book-${tab}-${current.pair.id}`}
@@ -928,7 +964,7 @@ export function OtcDeskView() {
             way={tab as Way}
             offers={found?.[current.pair.id]?.offers ?? null}
             problem={problem}
-            onChanged={() => void read()}
+            onChanged={() => void read(true)}
           />
         </>
       )}
