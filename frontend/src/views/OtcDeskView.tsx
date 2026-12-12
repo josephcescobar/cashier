@@ -186,14 +186,27 @@ function Compare() {
 }
 
 /** A quote typed into the form, read into amounts. Null when not yet valid. */
-function readQuote(side: Side, size: string, price: string) {
-  const giveUnits = toUnits(size, 6);
-  const priceUnits = toUnits(price, STABLE_DECIMALS);
-  if (giveUnits === null || giveUnits <= 0n || priceUnits === null || priceUnits <= 0n) return null;
+function readQuote(side: Side, give: bigint, price: bigint) {
   // ADA and both stablecoins have 6 decimal places.
-  const ask = side === "sellBase" ? (giveUnits * priceUnits) / 1_000_000n : (giveUnits * 1_000_000n) / priceUnits;
-  if (ask <= 0n) return null;
-  return { give: giveUnits, ask };
+  const ask = side === "sellBase" ? (give * price) / 1_000_000n : (give * 1_000_000n) / price;
+  return ask <= 0n ? null : { give, ask };
+}
+
+/**
+ * A number as people type one into the form: "19,000", "$19000", ".15". Null
+ * for nothing typed; otherwise its value in millionths, or what is wrong with
+ * it, in words, so the form can say which field to fix.
+ */
+function readNumber(text: string, what: string, example: string): { units: bigint } | { problem: string } | null {
+  const typed = text.trim().replace(/^\$/, "").replace(/[,\s]/g, "");
+  if (typed === "") return null;
+  const units = toUnits(typed, 6);
+  if (units === null) {
+    return /^\d*\.\d{7,}$/.test(typed)
+      ? { problem: `${what} can have at most 6 decimal places` }
+      : { problem: `${what} must be a number, like ${example}` };
+  }
+  return units > 0n ? { units } : { problem: `${what} must be above zero` };
 }
 
 function PostOffer({
@@ -221,7 +234,19 @@ function PostOffer({
   const [witnessChoice, setWitnessChoice] = useState("none");
   const [otherWitness, setOtherWitness] = useState("");
 
-  const quote = readQuote(side, size, price);
+  // What the offer sells and what it buys, by name.
+  const sells = side === "sellBase" ? base : token;
+  const buys = side === "sellBase" ? token : base;
+  const sizeExample = sells === "tADA" ? "20000" : "10000";
+  const priceExample = twoCoins(pair) ? "1.0004" : "0.50";
+  const sizeRead = readNumber(size, "The amount", sizeExample);
+  const priceRead = readNumber(price, "The price", priceExample);
+  const sizeProblem = sizeRead !== null && "problem" in sizeRead ? sizeRead.problem : null;
+  const priceProblem = priceRead !== null && "problem" in priceRead ? priceRead.problem : null;
+  const quote =
+    sizeRead !== null && "units" in sizeRead && priceRead !== null && "units" in priceRead
+      ? readQuote(side, sizeRead.units, priceRead.units)
+      : null;
   const notional = quote ? notionalOf({ side, ...quote }) : null;
 
   let takerKey: string | null = null;
@@ -260,11 +285,21 @@ function PostOffer({
           quote.give + makerPrepaid({ side, ...quote, witness }),
         );
 
+  // The first thing still missing, said plainly, so the button never sits disabled without a reason.
+  const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
   const why = !wallet
     ? "connect your wallet first"
-    : quote === null
-      ? "enter an amount and a price"
-      : (takerProblem ??
+    : sizeRead === null
+      ? `enter how much ${sells} to sell`
+      : sizeProblem
+        ? lower(sizeProblem)
+        : priceRead === null
+          ? `enter the price: how many ${token} per ${base}`
+          : priceProblem
+            ? lower(priceProblem)
+            : quote === null
+              ? `at that price the offer buys less than the smallest unit of ${buys}: sell more, or change the price`
+              : (takerProblem ??
         (short ? `your wallet holds ${short.held} ${short.name}: enter a smaller amount, or add ${short.name} to it` : null) ??
         witnessProblem ??
         (tooSmallForWitness ? "too small for a witness" : null) ??
@@ -276,26 +311,16 @@ function PostOffer({
         {fixedSide === null && (
           <Field label="I want to">
             <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-              <option value="sellBase">Sell {base} for {token}</option>
-              <option value="sellStable">Sell {token} for {base}</option>
+              <option value="sellBase">Sell {base}, buy {token}</option>
+              <option value="sellStable">Sell {token}, buy {base}</option>
             </select>
           </Field>
         )}
-        <Field label={side === "sellBase" ? `${base} to sell` : `${token} to sell`}>
-          <input
-            inputMode="decimal"
-            value={size}
-            onChange={(e) => setSize(e.target.value)}
-            placeholder={side === "sellBase" && !twoCoins(pair) ? "20000" : "10000"}
-          />
+        <Field label={`Sell ${sells}`} hint={`How much ${sells} you are selling`} problem={sizeProblem}>
+          <input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} placeholder={sizeExample} />
         </Field>
-        <Field label={`Price, in ${token} per ${base}`}>
-          <input
-            inputMode="decimal"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder={twoCoins(pair) ? "1.0004" : "0.50"}
-          />
+        <Field label={`Buy ${buys} at`} hint={`Your price: ${token} per 1 ${base}`} problem={priceProblem}>
+          <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={priceExample} />
         </Field>
         <Field label="Expires after">
           <select value={expiry ?? ""} onChange={(e) => setExpiry(e.target.value === "" ? null : Number(e.target.value))}>
@@ -342,6 +367,14 @@ function PostOffer({
         </p>
       )}
 
+      {quote && notional !== null && terms && (
+        <p className="offer-summary">
+          You sell{" "}
+          <strong>{side === "sellBase" ? baseText(pair, quote.give) : stableText(pair, quote.give)}</strong> and buy{" "}
+          <strong>{side === "sellBase" ? stableText(pair, quote.ask) : baseText(pair, quote.ask)}</strong>, at{" "}
+          {priceOf({ side, ...quote }).toFixed(4)} {token} per {base}.
+        </p>
+      )}
       {quote && notional !== null && terms && (
         <div className="stats">
           <Stat

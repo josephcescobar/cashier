@@ -187,8 +187,11 @@ export function Field({
   label,
   tip,
   hint,
+  problem,
   children,
 }: {
+  /** What is wrong with what was typed. Shown in place of the hint, so it is seen. */
+  problem?: string | null;
   label: string;
   /** A short explanation shown beside the label. */
   tip?: string;
@@ -202,7 +205,13 @@ export function Field({
         {tip && <Tip text={tip} />}
       </span>
       {children}
-      {hint && <span className="field-hint">{hint}</span>}
+      {problem ? (
+        <span className="field-hint field-problem" role="alert">
+          {problem}
+        </span>
+      ) : (
+        hint && <span className="field-hint">{hint}</span>
+      )}
     </label>
   );
 }

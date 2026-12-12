@@ -103,6 +103,7 @@ describe("units", () => {
     expect(toUnits("10", 2)).toBe(1_000n);
     expect(toUnits(" 0.000001 ", 6)).toBe(1n);
     expect(toUnits("25.", 6)).toBe(25_000_000n);
+    expect(toUnits(".15", 6)).toBe(150_000n);
     expect(toUnits("7", 0)).toBe(7n);
     expect(fromUnits(1_500_000n, 6)).toBe("1.5");
     expect(fromUnits(1n, 6)).toBe("0.000001");
@@ -117,6 +118,7 @@ describe("units", () => {
     expect(toUnits("1,000", 6)).toBeNull();
     expect(toUnits("-1", 6)).toBeNull();
     expect(toUnits("", 6)).toBeNull();
+    expect(toUnits(".", 6)).toBeNull();
   });
 
   it("make rounding a claim down cost less than a millionth of a coin", () => {

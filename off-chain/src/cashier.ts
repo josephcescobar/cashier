@@ -201,11 +201,12 @@ export function unitsOf(deployment: Pick<VaultDeployment, "units">): Units {
  * than the unit holds, so nothing is ever rounded without being said.
  */
 export function toUnits(text: string, decimals: number): bigint | null {
-  const match = /^(\d+)(?:\.(\d*))?$/.exec(text.trim());
+  // A leading zero may be left out, as in ".15", but there must be a digit.
+  const match = /^(?=.*\d)(\d*)(?:\.(\d*))?$/.exec(text.trim());
   if (!match) return null;
   const fraction = match[2] ?? "";
   if (fraction.length > decimals) return null;
-  return BigInt(match[1]! + fraction.padEnd(decimals, "0"));
+  return BigInt((match[1] || "0") + fraction.padEnd(decimals, "0"));
 }
 
 /** Smallest units as a plain number: 1500000n with 6 decimals is "1.5". */
