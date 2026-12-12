@@ -283,7 +283,7 @@ export function AssetProxyView() {
             <p className="muted">Looking on chain…</p>
           ) : proxied.length === 0 ? (
             <p className="muted">
-              This wallet has nothing delegated yet. Assets you delegate are listed here.
+              Assets you have delegated to other wallets are listed here.
             </p>
           ) : (
             proxied.map((p) => {
