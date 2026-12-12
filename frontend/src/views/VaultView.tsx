@@ -9,7 +9,7 @@ import { ManageVault } from "./ManageVault";
 import { Card, Ident, IntakeStatus, intakeOf, Part, Stat } from "./parts";
 import { WalletCard } from "./WalletCard";
 
-export function termsLines(terms: Terms, token: string, units: Units): string[] {
+function termsLines(terms: Terms, token: string, units: Units): string[] {
   const coin = (value: bigint) => amount(value, units.stableDecimals);
   return [
     `${amount(terms.rateDen, units.pointDecimals)} points are worth ${coin(terms.rateNum)} ${token}.`,

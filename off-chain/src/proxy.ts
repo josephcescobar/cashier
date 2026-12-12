@@ -170,6 +170,17 @@ export function hasForeignStake(coldAddress: string, address: string): boolean {
   }
 }
 
+/** What a set of outputs holds: its tokens by unit, and its ADA. */
+function heldIn(utxos: UTxO[]): { assets: Record<string, bigint>; lovelace: bigint } {
+  const assets: Record<string, bigint> = {};
+  let lovelace = 0n;
+  for (const { unit, quantity } of utxos.flatMap((u) => u.output.amount)) {
+    if (unit === "lovelace") lovelace += BigInt(quantity);
+    else assets[unit] = (assets[unit] ?? 0n) + BigInt(quantity);
+  }
+  return { assets, lovelace };
+}
+
 /**
  * Everything a wallet holds at proxy addresses, read from the chain. The
  * wallet is known by `coldAddress`, an address of its own (the one it takes
@@ -248,12 +259,7 @@ export async function findProxied(
   for (const [address, stakeKeyHash] of addresses) {
     const utxos = await chain.provider.fetchAddressUTxOs(address);
     if (utxos.length === 0) continue;
-    const assets: Record<string, bigint> = {};
-    let lovelace = 0n;
-    for (const { unit, quantity } of utxos.flatMap((u) => u.output.amount)) {
-      if (unit === "lovelace") lovelace += BigInt(quantity);
-      else assets[unit] = (assets[unit] ?? 0n) + BigInt(quantity);
-    }
+    const { assets, lovelace } = heldIn(utxos);
     found.push({
       address,
       holder: { stakeKeyHash, stakeAddress: serializeRewardAddress(stakeKeyHash, false, networkId) },
@@ -322,12 +328,7 @@ export async function findReceived(chain: Chain, hotAddress: string, listed: str
   const found: Received[] = [];
   for (const [address, from] of candidates) {
     const utxos = await chain.provider.fetchAddressUTxOs(address);
-    const assets: Record<string, bigint> = {};
-    let lovelace = 0n;
-    for (const { unit, quantity } of utxos.flatMap((u) => u.output.amount)) {
-      if (unit === "lovelace") lovelace += BigInt(quantity);
-      else assets[unit] = (assets[unit] ?? 0n) + BigInt(quantity);
-    }
+    const { assets, lovelace } = heldIn(utxos);
     // An address of the wallet's own that holds only ADA, or nothing, is not a delegation.
     if (Object.keys(assets).length === 0) continue;
     found.push({ address, from, fromAddress: serializeAddressObj(pubKeyAddress(from), networkId), utxos, assets, lovelace });

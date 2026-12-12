@@ -12,9 +12,7 @@ import {
   networkConfig,
   type NetworkInput,
   output,
-  pubKeyAddress,
   resolveScriptHash,
-  serializeAddressObj,
   serializePlutusScript,
   spend,
   TxBuilder,
@@ -26,6 +24,7 @@ import { addressToData, outputRefToData } from "@contracts-library/meshjs";
 
 import { bundledBlueprint, findValidator } from "./blueprint.js";
 import { type CashierProvider, chainTime, type OutRef, paymentKeyHash, TX_TTL_MS } from "./cashier.js";
+import { bytes, constr, decodeKeyAddress, decodeOption, int, type Json } from "./data.js";
 
 // OTC Desk, off-chain: posts, fills and cancels offers, and runs witnessed
 // trades through their escrow. See ../spec/otc.md.
@@ -348,52 +347,6 @@ export const otcRedeemer = {
   reject: (makerOut: number, takerOut: number): Data => mConStr(4, [makerOut, takerOut]),
   refund: (makerOut: number, takerOut: number): Data => mConStr(5, [makerOut, takerOut]),
 };
-
-type Json = { constructor?: number | bigint; fields?: Json[]; int?: number | bigint; bytes?: string };
-
-function constr(value: Json | undefined, what: string): { index: number; fields: Json[] } {
-  const index = value?.constructor;
-  if ((typeof index !== "number" && typeof index !== "bigint") || !value?.fields) {
-    throw new Error(`${what} is not a constructor`);
-  }
-  return { index: Number(index), fields: value.fields };
-}
-
-function int(value: Json | undefined, what: string): bigint {
-  if (value?.int === undefined) throw new Error(`${what} is not an integer`);
-  return BigInt(value.int);
-}
-
-function bytes(value: Json | undefined, what: string): string {
-  if (typeof value?.bytes !== "string") throw new Error(`${what} is not a byte string`);
-  return value.bytes;
-}
-
-function decodeOption(value: Json | undefined, what: string): Json | null {
-  const o = constr(value, what);
-  return o.index === 0 ? (o.fields[0] ?? null) : null;
-}
-
-/** An address whose payment part is a key, decoded. */
-function decodeKeyAddress(value: Json | undefined, networkId: number, what: string): string {
-  const { fields } = constr(value, what);
-  const payment = constr(fields[0], "payment credential");
-  if (payment.index !== 0) throw new Error(`${what} is not a key address`);
-  const stake = constr(fields[1], "stake credential");
-  let stakeHash: string | undefined;
-  let stakeIsScript = false;
-  if (stake.index === 0) {
-    const inline = constr(stake.fields[0], "stake reference");
-    if (inline.index !== 0) throw new Error("pointer addresses are not supported");
-    const credential = constr(inline.fields[0], "stake credential");
-    stakeHash = bytes(credential.fields[0], "stake hash");
-    stakeIsScript = credential.index === 1;
-  }
-  return serializeAddressObj(
-    pubKeyAddress(bytes(payment.fields[0], "payment hash"), stakeHash, stakeIsScript),
-    networkId,
-  );
-}
 
 function decodeOfferFields(value: Json | undefined, networkId: number): Offer {
   const { fields } = constr(value, "offer");

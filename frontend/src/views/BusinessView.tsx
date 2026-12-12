@@ -84,7 +84,7 @@ export const termsHelp = (units: Units) =>
     : `every term must be a number above zero: amounts with up to ${units.stableDecimals} decimal places, points with up to ${units.pointDecimals}`;
 
 /** The terms a form holds, said in one go. */
-export function termsSentence(terms: Terms, token: string, units: Units): string {
+function termsSentence(terms: Terms, token: string, units: Units): string {
   const plural = (n: bigint, word: string) => `${amount(n)} ${word}${n === 1n ? "" : "s"}`;
   const coin = (n: bigint) => amount(n, units.stableDecimals);
   const points = `${amount(terms.rateDen, units.pointDecimals)} point${terms.rateDen === 10n ** BigInt(units.pointDecimals) ? "" : "s"}`;

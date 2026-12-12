@@ -74,11 +74,7 @@ export function Shell() {
             {desk && <p>{SUBTITLES[desk]}</p>}
           </div>
         </div>
-        {!desk && (
-          <div className="hero">
-            <h2 className="hero-line">Trade, Cash Out or Delegate</h2>
-          </div>
-        )}
+        {!desk && <h2 className="hero-line">Trade, Cash Out or Delegate</h2>}
       </header>
 
       {desk === null ? (

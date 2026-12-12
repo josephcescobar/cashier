@@ -18,11 +18,9 @@ import {
   networkConfig,
   type NetworkInput,
   output,
-  pubKeyAddress,
   referenceInput,
   resolveNativeScriptHash,
   resolveScriptHash,
-  serializeAddressObj,
   serializePlutusScript,
   spend,
   toMeshUtxo,
@@ -56,6 +54,7 @@ import {
 } from "@contracts-library/meshjs";
 
 import { bundledBlueprint, findValidator } from "./blueprint.js";
+import { bytes, constr, decodeKeyAddress, decodeOption, int, type Json } from "./data.js";
 import { vaultRecordPart } from "./registry.js";
 
 // Cashier, off-chain: builds the transactions of a vault. See ../spec/cashier.md.
@@ -296,33 +295,6 @@ export function ticketName(number: bigint): string {
   return number.toString(16).padStart(16, "0");
 }
 
-type Json = {
-  constructor?: number | bigint;
-  fields?: Json[];
-  int?: number | bigint;
-  bytes?: string;
-  map?: { k: Json; v: Json }[];
-  list?: Json[];
-};
-
-function constr(value: Json | undefined, what: string): { index: number; fields: Json[] } {
-  const index = value?.constructor;
-  if ((typeof index !== "number" && typeof index !== "bigint") || !value?.fields) {
-    throw new Error(`${what} is not a constructor`);
-  }
-  return { index: Number(index), fields: value.fields };
-}
-
-function int(value: Json | undefined, what: string): bigint {
-  if (value?.int === undefined) throw new Error(`${what} is not an integer`);
-  return BigInt(value.int);
-}
-
-function bytes(value: Json | undefined, what: string): string {
-  if (typeof value?.bytes !== "string") throw new Error(`${what} is not a byte string`);
-  return value.bytes;
-}
-
 function decodeState(value: Json | undefined): VaultState {
   const { fields } = constr(value, "vault state");
   const closing = constr(fields[5], "closing_since");
@@ -348,42 +320,16 @@ function decodeTerms(value: Json | undefined): Terms {
   };
 }
 
-function decodeAddress(value: Json | undefined, networkId: number): string {
-  const { fields } = constr(value, "address");
-  const payment = constr(fields[0], "payment credential");
-  if (payment.index !== 0) throw new Error("payout address is not a key address");
-  const stake = constr(fields[1], "stake credential");
-  let stakeHash: string | undefined;
-  let stakeIsScript = false;
-  if (stake.index === 0) {
-    const inline = constr(stake.fields[0], "stake reference");
-    if (inline.index !== 0) throw new Error("pointer addresses are not supported");
-    const credential = constr(inline.fields[0], "stake credential");
-    stakeHash = bytes(credential.fields[0], "stake hash");
-    stakeIsScript = credential.index === 1;
-  }
-  return serializeAddressObj(
-    pubKeyAddress(bytes(payment.fields[0], "payment hash"), stakeHash, stakeIsScript),
-    networkId,
-  );
-}
-
 function decodeTicket(value: Json | undefined, networkId: number): Ticket {
   const { fields } = constr(value, "ticket");
   return {
     number: int(fields[0], "number"),
-    payout: decodeAddress(fields[1], networkId),
+    payout: decodeKeyAddress(fields[1], networkId, "payout address"),
     amount: int(fields[2], "amount"),
     points: int(fields[3], "points"),
     memberRef: bytes(fields[4], "member_ref"),
     status: constr(fields[5], "status").index === 0 ? "waiting" : "cancelled",
   };
-}
-
-/** Plutus `Option`: `Constr 0 [x]` is Some(x), `Constr 1 []` is None. */
-function decodeOption(value: Json | undefined): Json | null {
-  const option = constr(value, "option");
-  return option.index === 0 ? (option.fields[0] ?? null) : null;
 }
 
 /** A Settings datum: the current value, and a pending one with its apply time. */
