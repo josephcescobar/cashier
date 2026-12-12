@@ -313,7 +313,7 @@ a.wallet-option { text-decoration: none; box-sizing: border-box; }
 .demo-input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; min-height: 38px; overflow-wrap: anywhere; }
 .demo-button { cursor: default; user-select: none; }
 
-/* The Delegate Desk (first named Asset Proxy, which its class names keep). */
+/* The Delegation Desk (first named Asset Proxy, which its class names keep). */
 .desk-mark-proxy::after { content: ""; position: absolute; left: 7px; right: 7px; top: 19px; height: 3px; border-radius: 2px; background: var(--accent-ink); opacity: 0.6; }
 .desk-mark-proxy::before { top: 9px; }
 .proxy-assets td:first-child, .proxy-assets th:first-child { width: 28px; }

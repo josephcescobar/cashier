@@ -1,10 +1,10 @@
-# Delegate Desk
+# Delegation Desk
 
-> First named Asset Proxy. The interface now says Delegate Desk, and speaks
+> First named Asset Proxy. The interface now says Delegation Desk, and speaks
 > of delegating assets, delegated assets and the delegation address; this
 > document and the code keep "proxy" for the same things.
 
-The Delegate Desk lets a holder keep an asset in one wallet (the cold wallet) and
+The Delegation Desk lets a holder keep an asset in one wallet (the cold wallet) and
 have it count as held by another (the hot wallet), without the hot wallet ever
 being able to move it. It is a desk of Over the Counter beside the Cash Out
 Desk. It uses no validator: the arrangement is an address.

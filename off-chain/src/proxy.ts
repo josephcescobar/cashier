@@ -19,7 +19,7 @@ import {
 import type { CashierProvider } from "./cashier.js";
 import { isNotFound } from "./registry.js";
 
-// The Delegate Desk (first named Asset Proxy, which the names in this file
+// The Delegation Desk (first named Asset Proxy, which the names in this file
 // keep): a holder keeps an asset under one wallet's payment key and another
 // wallet's stake key.
 //
@@ -307,7 +307,7 @@ export async function mintTestNfts(
         name: `Test NFT ${id}`,
         image: pieces(testNftImage(id)),
         mediaType: "image/svg+xml",
-        description: "A test NFT with no value, for trying the Delegate Desk.",
+        description: "A test NFT with no value, for trying the Delegation Desk.",
       },
     ]),
   );

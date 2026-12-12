@@ -28,7 +28,7 @@ in [`spec/cashier.md`](spec/cashier.md).
 > Cashier is a prototype for test networks. It has not been audited. Do not use
 > it with funds that have value.
 
-The **Delegate Desk**, a third desk of Over the Counter (first named Asset
+The **Delegation Desk**, a third desk of Over the Counter (first named Asset
 Proxy, which the file and function names keep), lets a holder keep assets
 in a cold wallet and have a hot wallet count as their holder: the assets sit
 at an address with the cold wallet's payment key and the hot wallet's stake

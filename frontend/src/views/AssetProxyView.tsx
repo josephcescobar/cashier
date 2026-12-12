@@ -18,7 +18,7 @@ import { ada, amount, errorText, short, tokenLabel } from "../format";
 import { Action, Card, Field, Ident } from "./parts";
 import { WalletCard } from "./WalletCard";
 
-// The Delegate Desk (first named Asset Proxy, which the names in the
+// The Delegation Desk (first named Asset Proxy, which the names in the
 // code keep): a cold wallet keeps its assets and lends their use to a hot
 // wallet, by holding them at an address with its own payment key and the hot
 // wallet's stake key (see proxy.ts in the off-chain library).
@@ -186,7 +186,7 @@ export function AssetProxyView() {
         ))}
       </nav>
       <p className="fine center">
-        The Delegate Desk is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
+        The Delegation Desk is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
         assets that have real value.
       </p>
 
@@ -377,7 +377,7 @@ export function AssetProxyView() {
       {tab === "how" && (
         <Card title="How it works">
           <p>
-            Keep your assets in cold storage and still use them from a hot wallet. The Delegate Desk lets a hot wallet count as
+            Keep your assets in cold storage and still use them from a hot wallet. The Delegation Desk lets a hot wallet count as
             the holder of assets that only your cold wallet can move.
           </p>
           <ol className="howto">

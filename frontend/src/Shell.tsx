@@ -18,23 +18,23 @@ const TABS: [Tab, string, string][] = [
   ["member", "Learn", "all information about our services"],
 ];
 
-const DESKS: Desk[] = ["cash-out", "otc", "delegate"];
+const DESKS: Desk[] = ["cash-out", "otc", "delegation"];
 
 /**
- * The desk the address names (#cash-out, #otc, #delegate), or none
- * for the front page. The Delegate Desk was first Asset Proxy, and a link
- * saved under that name still opens it.
+ * The desk the address names (#cash-out, #otc, #delegation), or none for the
+ * front page. The Delegation Desk was first Asset Proxy and then the
+ * Delegate Desk, and a link saved under either name still opens it.
  */
 function deskFromHash(): Desk | null {
   const hash = window.location.hash.slice(1);
-  const named = (hash === "asset-proxy" ? "delegate" : hash) as Desk;
+  const named = (hash === "asset-proxy" || hash === "delegate" ? "delegation" : hash) as Desk;
   return DESKS.includes(named) ? named : null;
 }
 
 const SUBTITLES: Record<Desk, string> = {
   "cash-out": "Cash Out Desk · your dollar backed points cash out solution",
   otc: "OTC Desk · block trades of tADA and stablecoins, settled on chain",
-  "delegate": "Delegate Desk · cold storage assets, hot wallet utility",
+  delegation: "Delegation Desk · cold storage assets, hot wallet utility",
 };
 
 export function Shell() {
@@ -125,7 +125,7 @@ export function Shell() {
             <main>
               <OtcDeskView />
             </main>
-          ) : desk === "delegate" ? (
+          ) : desk === "delegation" ? (
             <main>
               <AssetProxyView />
             </main>
