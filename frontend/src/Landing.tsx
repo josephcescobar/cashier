@@ -1,3 +1,5 @@
+import { networkName } from "./env";
+
 /** The Over the Counter front page: the platform's desks, one card each. */
 
 export type Desk = "cash-out" | "otc" | "delegation";
@@ -15,7 +17,7 @@ export function Landing({ onOpen }: Props) {
         <article className="desk desk-live">
           <div className="desk-head">
             <span className="desk-mark" aria-hidden="true" />
-            <span className="chip chip-ok">Testnet preview</span>
+            <span className="chip chip-ok">Live on {networkName}</span>
           </div>
           <h3>OTC Desk</h3>
           <p className="muted">
@@ -29,7 +31,7 @@ export function Landing({ onOpen }: Props) {
         <article className="desk desk-live">
           <div className="desk-head">
             <span className="desk-mark" aria-hidden="true" />
-            <span className="chip chip-ok">Live on testnet</span>
+            <span className="chip chip-ok">Live on {networkName}</span>
           </div>
           <h3>Cash Out Desk</h3>
           <p className="muted">
@@ -44,7 +46,7 @@ export function Landing({ onOpen }: Props) {
         <article className="desk desk-live">
           <div className="desk-head">
             <span className="desk-mark desk-mark-proxy" aria-hidden="true" />
-            <span className="chip chip-ok">Prototype on testnet</span>
+            <span className="chip chip-ok">Live on {networkName}</span>
           </div>
           <h3>Delegation Desk</h3>
           <p className="muted">
