@@ -505,13 +505,43 @@ export class Desk {
       : quantity(utxo, this.stableUnit) >= offer.give + makerPrepaid(offer);
   }
 
-  /** The open offers that can be taken as they say, and the trades under review. */
+  /**
+   * Whether an escrow's UTxO holds both sides of its trade, as the contract
+   * requires of the transaction that accepts an offer (`validate_accept`).
+   *
+   * Anyone can send a UTxO to the desk's address with an escrow datum of their
+   * own making. The contract checks what a settlement pays out, not what the
+   * escrow held, so whoever settled an escrow that holds less than it says
+   * would make up the difference from their own wallet. Such an escrow is not
+   * a trade: it is never listed, and never settled.
+   */
+  escrowFunded(utxo: UTxO, escrow: Escrow): boolean {
+    const { offer } = escrow;
+    if (offer.witness === null || offer.give <= 0n || offer.ask <= 0n || escrow.deposit < 0n) return false;
+    const size = notionalOf(offer);
+    if (size <= otcFee(size) + witnessFee(size)) return false;
+    const lovelace = quantity(utxo, "lovelace");
+    // The base asset beside a deposit: on an ADA desk the two are one asset and add up.
+    const holdsBase = (amount: bigint, deposit: bigint) =>
+      this.baseIsAda
+        ? lovelace >= amount + deposit
+        : quantity(utxo, this.baseUnit) >= amount && lovelace >= deposit;
+    return offer.side === "sellBase"
+      ? holdsBase(offer.give, this.baseIsAda ? 0n : escrow.deposit) &&
+          quantity(utxo, this.stableUnit) >= takerContribution(offer)
+      : quantity(utxo, this.stableUnit) >= offer.give + makerPrepaid(offer) &&
+          holdsBase(takerContribution(offer), escrow.deposit);
+  }
+
+  /** The open offers that can be taken as they say, and the trades under review that hold what they say. */
   async read(): Promise<{ offers: OfferUtxo[]; escrows: EscrowUtxo[] }> {
     const utxos = await this.chain.provider.fetchAddressUTxOs(this.script.address);
     const offers: OfferUtxo[] = [];
     const escrows: EscrowUtxo[] = [];
     for (const utxo of utxos) {
       if (utxo.output.plutusData === undefined) continue;
+      // A script stored on the UTxO makes whoever spends it pay for its size. The desk never stores one.
+      if (utxo.output.scriptRef) continue;
       try {
         const datum = decodeOtcDatum(utxo.output.plutusData, this.networkId);
         if (datum.kind === "offer") {
@@ -519,6 +549,7 @@ export class Desk {
           if (offer.give <= 0n || offer.ask <= 0n || !this.holdsGive(utxo, offer)) continue;
           offers.push({ utxo, ref: refOf(utxo), offer });
         } else {
+          if (!this.escrowFunded(utxo, datum.escrow)) continue;
           escrows.push({ utxo, ref: refOf(utxo), escrow: datum.escrow });
         }
       } catch {

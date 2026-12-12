@@ -306,8 +306,9 @@ already has.
   the client's payment key hash and `data` is the request as JSON (`baseUnit`,
   `stableUnit`, `sells`: `"base"` or `"stable"`, `amount`, `requester`: the
   client's address, `expiresAt`). It locks nothing up. A record is believed
-  only when an input of its transaction belongs to the key it names, so
-  nobody can ask in another wallet's name. A request lasts at most 7 days.
+  only when its transaction spends an input of the key it names, so nobody
+  can ask in another wallet's name. A reference input does not count: it is
+  only read, and needs no signature. A request lasts at most 7 days.
 - A **quote** is an ordinary offer on the pair's desk: private to the client
   (`taker` is the client's key), asking for exactly the amount the client
   sells, with an expiry no later than the request's, and no witness. The
@@ -379,6 +380,15 @@ or refunded; the contract does not count it.
   be filled (rule 4); its maker can still cancel it. An offer whose `maker` has
   a script payment part can be filled but not cancelled; the interface never
   posts one.
+- **An escrow nobody accepted.** Anyone can send a UTxO to the desk's address
+  with an escrow datum of their own making. The contract checks what a
+  settlement pays out, not what the escrow held, so whoever settled an escrow
+  holding less than its datum says would make up the difference from their
+  own wallet. The off-chain library therefore reads an escrow only when its
+  UTxO holds both sides as `Accept` requires, names a witness, and is worth
+  more than its fees; it never lists or settles any other. The same reading
+  passes over any UTxO that carries a reference script, which its spender
+  would pay for.
 - **Rounding.** The fee rounds down, in the taker's favour, by less than one
   smallest unit.
 - **A witness who colludes with one party.** A witness can only approve the

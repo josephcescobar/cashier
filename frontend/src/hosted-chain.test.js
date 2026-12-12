@@ -48,6 +48,15 @@ describe("the hosted /chain function", () => {
     }
   });
 
+  it("forwards reads of the chain, and nothing else the provider offers", () => {
+    for (const path of ["txs/abc/utxos", "accounts/stake_test1x/addresses", "metadata/txs/labels/61212", "epochs/latest/parameters"]) {
+      expect(route(get(`https://site/api/chain?path=${path}`), demeter).url, path).toContain(`/api/v0/${path}`);
+    }
+    for (const path of ["metrics", "metrics/endpoints", "health", "ipfs/gateway/abc", "tx/submit", "utils/txs/evaluate"]) {
+      expect(route(get(`https://site/api/chain?path=${path}`), demeter).refusal?.status, path).toBe(403);
+    }
+  });
+
   it("lets only transactions be sent", () => {
     expect(route(post("https://site/api/chain?path=tx/submit"), demeter).url).toMatch(/\/tx\/submit$/);
     expect(route(post("https://site/api/chain?path=utils/txs/evaluate/utxos"), demeter).url).toMatch(

@@ -172,10 +172,16 @@ export function isNotFound(error: unknown): boolean {
   }
 }
 
-/** Whether an input of the transaction is at an address of the payment key `creator`. */
+/** Whether the transaction spends an input at an address of the payment key `creator`, which that key must have signed. */
 export async function paidBy(chain: Chain, txHash: string, creator: string): Promise<boolean> {
-  const utxos = (await chain.provider.get(`txs/${txHash}/utxos`)) as { inputs?: { address: string }[] };
+  const utxos = (await chain.provider.get(`txs/${txHash}/utxos`)) as {
+    inputs?: { address: string; reference?: boolean }[];
+  };
   return (utxos.inputs ?? []).some((input) => {
+    // A reference input is only read: anyone can name anyone's UTxO as one,
+    // with no signature. Only an input the transaction spends, or puts up as
+    // collateral, shows that its key signed.
+    if (input.reference) return false;
     try {
       return paymentKeyHash(input.address) === creator;
     } catch {

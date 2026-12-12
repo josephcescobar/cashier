@@ -117,7 +117,11 @@ describe("requests on chain", () => {
         get: async (url: string) => {
           if (url.startsWith(`metadata/txs/labels/${QUOTE_REQUEST_LABEL}`)) return url.includes("page=1") ? entries : [];
           const tx = /^txs\/([0-9a-f]+)\/utxos$/.exec(url)?.[1];
-          if (tx !== undefined) return { inputs: [{ address: payers[tx] ?? MAKER }] };
+          // Someone else's transaction can still name a UTxO of the client's as a reference input.
+          if (tx !== undefined) {
+            const payer = payers[tx] ?? MAKER;
+            return { inputs: [{ address: payer }, ...(payer === CLIENT ? [] : [{ address: CLIENT, reference: true }])] };
+          }
           throw JSON.stringify({ status: 404 });
         },
       },

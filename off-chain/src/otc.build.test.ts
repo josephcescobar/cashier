@@ -290,6 +290,67 @@ describe.skipIf(!hasDeskValidator())("a witnessed trade", () => {
   });
 });
 
+// Anyone can send a UTxO to the desk's address, with any datum. The contract
+// checks what a settlement pays, not what the escrow held, so an escrow that
+// holds less than it says would be settled out of the settler's own wallet.
+describe.skipIf(!hasDeskValidator())("an escrow nobody accepted", () => {
+  const config = PAIRS[0]![1];
+  const offer: Offer = {
+    maker: MAKER,
+    side: "sellBase",
+    give: 50_000n * ADA,
+    ask: 25_000n * USD,
+    taker: null,
+    expiresAt: null,
+    witness: WITNESS,
+  };
+
+  /** A desk with one escrow sent straight to its address, holding `value`. */
+  const sent = (value: Record<string, bigint>, with_: Partial<UTxO["output"]> = {}) => {
+    const w = world(config);
+    const escrow = {
+      offer,
+      offerRef: { txHash: "ee".repeat(32), outputIndex: 0 },
+      taker: TAKER,
+      deposit: offer.give,
+      deadline: NOW + 96 * 60 * 60 * 1000,
+    };
+    const placed = w.land({ outputs: [{ address: w.desk.script.address, value }] }, otcDatum.escrow(escrow));
+    Object.assign(placed.output, with_);
+    return { ...w, ref: refOf(placed) };
+  };
+  const full = { lovelace: offer.give + 5n * ADA, [usdcx.unit]: takerContribution(offer) };
+
+  it("is a trade when it holds both sides", async () => {
+    const { desk, wallet, ref } = sent(full);
+    expect(await desk.escrows()).toHaveLength(1);
+    await expect(desk.approve(wallet(WITNESS, { lovelace: 20n * ADA }), ref)).resolves.toBeDefined();
+  });
+
+  it("is not listed, approved, rejected or refunded when it holds less than it says", async () => {
+    for (const value of [
+      { lovelace: 5n * ADA },
+      { lovelace: offer.give + 5n * ADA },
+      { lovelace: 5n * ADA, [usdcx.unit]: takerContribution(offer) },
+      { lovelace: offer.give + 5n * ADA, [usdcx.unit]: takerContribution(offer) - 1n },
+    ]) {
+      const { desk, wallet, ref, pass } = sent(value);
+      expect(await desk.escrows()).toHaveLength(0);
+      // The witness holds enough to pay everyone out of their own pocket: they are never asked to.
+      const witness = wallet(WITNESS, rich);
+      await expect(desk.approve(witness, ref)).rejects.toThrow("no longer under review");
+      await expect(desk.reject(witness, ref)).rejects.toThrow("no longer under review");
+      pass(97 * 60 * 60 * 1000);
+      await expect(desk.refund(wallet(TAKER, rich), ref)).rejects.toThrow("no longer under review");
+    }
+  });
+
+  it("is not listed when it carries a script for its settler to pay for", async () => {
+    const { desk } = sent(full, { scriptRef: "82025901" });
+    expect(await desk.escrows()).toHaveLength(0);
+  });
+});
+
 // The history is read from transactions as a provider serves them. The ones
 // here are the ones the desk really builds, put in the provider's form.
 describe.skipIf(!hasDeskValidator())("the history of a wallet's orders", () => {

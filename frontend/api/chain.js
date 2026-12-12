@@ -12,6 +12,10 @@ const NETWORKS = ["preprod", "preview"];
 // or one to have its script costs worked out.
 const POSTS = ["tx/submit", "utils/txs/evaluate", "utils/txs/evaluate/utxos"];
 
+// What the page reads: the chain. A path that starts with anything else (the
+// key's own usage figures, the provider's other services) is not forwarded.
+const READS = ["accounts", "addresses", "assets", "blocks", "epochs", "genesis", "governance", "metadata", "network", "scripts", "txs"];
+
 const MAX_BODY_BYTES = 200_000;
 
 function provider(env) {
@@ -36,7 +40,7 @@ function provider(env) {
 const refuse = (status, message) =>
   new Response(JSON.stringify({ status_code: status, message }), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
   });
 
 /** Where a request goes, or the reason it goes nowhere. */
@@ -55,6 +59,9 @@ export function route(request, env = process.env) {
   }
   if (request.method === "POST" && !POSTS.includes(path)) {
     return { refusal: refuse(405, "Only transactions can be sent") };
+  }
+  if (request.method !== "POST" && !READS.includes(segments[0])) {
+    return { refusal: refuse(403, "Not something the page reads") };
   }
   const query = url.searchParams.toString();
   return { url: `${to.base}/${path}${query ? `?${query}` : ""}`, headers: to.headers };
@@ -84,6 +91,8 @@ async function forward(request) {
     headers: {
       "content-type": answer.headers.get("content-type") ?? "application/json",
       "cache-control": "no-store",
+      // What the provider says is data, whatever it calls itself: never a page to run.
+      "x-content-type-options": "nosniff",
     },
   });
 }
