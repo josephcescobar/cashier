@@ -10,7 +10,7 @@ const deployment: VaultDeployment = {
   seedUtxo: { txHash: "cc".repeat(32), outputIndex: 2 },
   keys: { ...settings, applyDelay: 0 },
   terms: settings,
-  stable: { policyId: "dd".repeat(28), name: "74555344" },
+  stable: { policyId: "dd".repeat(28), name: "745553444378" },
   creatorKeyHash: "bb".repeat(28),
   closingPeriod: 60_000,
   feeAddress: "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp",
@@ -45,7 +45,7 @@ describe("a vault's figures", () => {
     const info = summarizeVault(deployment, { pool: pool(), terms, tickets }, 1_000, "Rewards");
     expect(info).toEqual({
       name: "Rewards",
-      token: "tUSD",
+      token: "tUSDCx",
       vaultBalance: "10000",
       available: "9848.5",
       // Above the low balance level the limit is the same share of what is available: 1%.

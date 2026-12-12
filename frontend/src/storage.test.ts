@@ -10,7 +10,7 @@ const deployment: VaultDeployment = {
   seedUtxo: { txHash: "cc".repeat(32), outputIndex: 0 },
   keys: { ...record, applyDelay: 0 },
   terms: record,
-  stable: { policyId: "dd".repeat(28), name: "74555344" },
+  stable: { policyId: "dd".repeat(28), name: "745553444378" },
   creatorKeyHash: "bb".repeat(28),
   closingPeriod: 60_000,
   feeAddress: "addr_test1example",
@@ -41,7 +41,7 @@ describe("formatting", () => {
   });
 
   it("names a token by its text when it has one", () => {
-    expect(tokenLabel("74555344")).toBe("tUSD");
+    expect(tokenLabel("745553444378")).toBe("tUSDCx");
     expect(tokenLabel("00ff")).toBe("00ff");
     expect(tokenLabel("")).toBe("tokens");
   });

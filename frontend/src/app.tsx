@@ -304,7 +304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (walletsRef.current[w.role]?.address !== w.address) return;
         if (turn < (shown.current.balances[w.role] ?? 0)) return;
         shown.current.balances[w.role] = turn;
-        setBalances((b) => ({ ...b, [w.role]: balance ?? b[w.role] ?? { lovelace: 0n, demo: 0n, legacyDemo: 0n } }));
+        setBalances((b) => ({ ...b, [w.role]: balance ?? b[w.role] ?? { lovelace: 0n, demo: 0n } }));
       }),
     );
     if (current !== null) {

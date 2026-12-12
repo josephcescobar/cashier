@@ -19,7 +19,6 @@ import { networkId } from "../env";
 import { AUTO_SEND_FEES_FROM, paysServiceFee } from "../fees";
 import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
 import { apiKeyAddress, saveApiKeyAddress } from "../storage";
-import { demoBalance } from "../wallets";
 import { parseTerms, termsHelp, TermsFields, type TermsText, toText } from "./BusinessView";
 import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Switch, Tip } from "./parts";
 
@@ -148,8 +147,7 @@ export function ManageVault() {
   const { pool, terms, pending, tickets, keys } = data;
   const { state } = pool;
   const token = tokenLabel(deployment.stable.name);
-  // The vault's own stablecoin: tUSDCx, or tUSD for a vault created before the rename.
-  const held = balances.business ? demoBalance(balances.business, deployment.stable.name) : 0n;
+  const held = balances.business?.demo ?? 0n;
   const units = unitsOf(deployment);
   const coin = (value: bigint) => amount(value, units.stableDecimals);
   const key = business?.keyHash ?? "";

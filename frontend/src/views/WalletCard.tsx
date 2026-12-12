@@ -1,10 +1,10 @@
-import { DEMO_TOKEN_NAME, isDemoToken, mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
+import { mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
 import { useState } from "react";
 
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
 import { ada, amount, errorText } from "../format";
-import { demoBalance, installedWallets, type Role, WALLET_PARTNERS } from "../wallets";
+import { installedWallets, type Role, WALLET_PARTNERS } from "../wallets";
 import { Action, Card, Ident, Modal } from "./parts";
 
 const TITLES: Record<Role, string> = {
@@ -95,12 +95,9 @@ export function WalletCard({
   tokenName,
   decimals,
   collapsible = false,
-  standardToken = false,
 }: {
   role: Role;
   tokenName: string;
-  /** Show and mint tUSDCx whatever vault is open: for creating a new vault, and on the OTC Desk. */
-  standardToken?: boolean;
   /** The demo token's decimal places. By default those of the open vault, else a new vault's. */
   decimals?: number;
   collapsible?: boolean;
@@ -108,10 +105,6 @@ export function WalletCard({
   const { chain, vault, wallets, balances, disconnectRole, run, send } = useApp();
   const [picking, setPicking] = useState(false);
   const places = decimals ?? (vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals;
-  // The demo token shown and minted: the open vault's when it pays in one
-  // (tUSD for a vault created before the rename), else tUSDCx.
-  const stable = vault?.deployment.stable;
-  const tokenHex = !standardToken && stable && isDemoToken(stable) ? stable.name : DEMO_TOKEN_NAME;
   const wallet = wallets[role];
   const balance = balances[role];
 
@@ -158,7 +151,7 @@ export function WalletCard({
           <strong>{balance ? ada(lovelace) : "…"}</strong> test ADA
         </span>
         <span>
-          <strong>{balance ? amount(demoBalance(balance, tokenHex), places) : "…"}</strong> {tokenName}
+          <strong>{balance ? amount(balance.demo, places) : "…"}</strong> {tokenName}
         </span>
       </div>
       <div className="row">
@@ -177,7 +170,7 @@ export function WalletCard({
             why={lovelace < 2_000_000n ? "needs test ADA first" : null}
             onClick={() =>
               void run("Mint demo tokens", async (report) => {
-                await send("Mint 10,000 demo tokens", await mintDemoToken(chain!, wallet.wallet, 10_000n * 10n ** BigInt(places), tokenHex), [wallet], report);
+                await send("Mint 10,000 demo tokens", await mintDemoToken(chain!, wallet.wallet, 10_000n * 10n ** BigInt(places)), [wallet], report);
               })
             }
           >

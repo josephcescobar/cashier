@@ -572,7 +572,7 @@ export function OtcDeskView() {
 
   return (
     <>
-      <WalletCard role="business" tokenName={token} decimals={STABLE_DECIMALS} standardToken />
+      <WalletCard role="business" tokenName={token} decimals={STABLE_DECIMALS} />
       <WitnessedTrades desk={desk} token={token} escrows={escrows} onChanged={() => void read()} />
       <PostOffer desk={desk} token={token} onPosted={() => void read()} />
       <OfferBook desk={desk} token={token} offers={offers} problem={problem} onChanged={() => void read()} />

@@ -320,11 +320,9 @@ decimals, so its amounts and points are whole numbers.
 | The approval keys (contracts-library Settings) | `addr_test1wrucl5ua9rrtqdc3hqxm4scm9amr6xykjq3tkwyyc84hxrs45w3kh` | `f98fd39d28c6b03711b80dbac31b2f763d18969022bb3884c1eb730e` |
 | The demo stablecoin, tUSD (a native script anyone can mint) | | `d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf` |
 
-This demo vault pays in **tUSD**, the demo token's name before it was renamed
-**tUSDCx** to match USDCx. Both are under the same policy and anyone can mint
-either. New vaults and the OTC Desk use tUSDCx; a vault created with tUSD keeps
-paying in it, and the interface mints and shows tUSD while such a vault is
-open.
+This demo vault was created with **tUSD**, the demo token's name before it
+was renamed **tUSDCx** to match USDCx, and is being retired. The interface now
+mints and shows tUSDCx only, on both desks.
 
 Its life so far, on chain:
 

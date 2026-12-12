@@ -8,7 +8,7 @@ const deployment: VaultDeployment = {
   seedUtxo: { txHash: "cc".repeat(32), outputIndex: 0 },
   keys: { ...record, applyDelay: 0 },
   terms: record,
-  stable: { policyId: "dd".repeat(28), name: "74555344" },
+  stable: { policyId: "dd".repeat(28), name: "745553444378" },
   creatorKeyHash: "bb".repeat(28),
   closingPeriod: 60_000,
   feeAddress: "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp",

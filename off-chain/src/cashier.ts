@@ -565,21 +565,10 @@ const DEMO_TOKEN_SCRIPT: NativeScript = { type: "all", scripts: [] };
 /** "tUSDCx" in hex: the demo token stands in for USDCx, on both desks. */
 export const DEMO_TOKEN_NAME = "745553444378";
 
-/**
- * "tUSD" in hex: the demo token's name before it was renamed tUSDCx. Same
- * policy, so it is still mintable; vaults created with it keep paying in it.
- */
-export const LEGACY_DEMO_TOKEN_NAME = "74555344";
-
-/** The freely mintable demo token: tUSDCx, or another name under its policy. */
-export function demoToken(name = DEMO_TOKEN_NAME): { policyId: string; name: string; unit: string } {
+/** The freely mintable demo token, tUSDCx. */
+export function demoToken(): { policyId: string; name: string; unit: string } {
   const policyId = resolveNativeScriptHash(DEMO_TOKEN_SCRIPT);
-  return { policyId, name, unit: policyId + name };
-}
-
-/** Whether an asset is one of the demo tokens: anything under the demo policy. */
-export function isDemoToken(asset: { policyId: string }): boolean {
-  return asset.policyId === demoToken().policyId;
+  return { policyId, name: DEMO_TOKEN_NAME, unit: policyId + DEMO_TOKEN_NAME };
 }
 
 // ------------------------------------------------------------------ helpers
@@ -1553,20 +1542,11 @@ function jsonToData(value: Json): Data {
   return mConStr(index, fields.map(jsonToData));
 }
 
-/**
- * Build the transaction that mints `amount` of the demo token to the payer:
- * tUSDCx, or, with `name`, another token under its policy (tUSD, for a vault
- * created before the rename).
- */
-export async function mintDemoToken(
-  chain: Chain,
-  payer: TxWallet,
-  amount: bigint,
-  name = DEMO_TOKEN_NAME,
-): Promise<BuiltTx> {
+/** Build the transaction that mints `amount` of the demo token, tUSDCx, to the payer. */
+export async function mintDemoToken(chain: Chain, payer: TxWallet, amount: bigint): Promise<BuiltTx> {
   const builder = new TxBuilder(chain);
   const parts = [
-    mint.native({ script: DEMO_TOKEN_SCRIPT, assets: { [name]: amount } }),
+    mint.native({ script: DEMO_TOKEN_SCRIPT, assets: { [DEMO_TOKEN_NAME]: amount } }),
   ];
   return builder.build(parts, { payer });
 }
