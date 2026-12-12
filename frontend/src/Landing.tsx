@@ -1,6 +1,6 @@
 /** The Over the Counter front page: the platform's desks, one card each. */
 
-export type Desk = "cash-out";
+export type Desk = "cash-out" | "asset-proxy";
 
 type Props = { onOpen: (desk: Desk) => void };
 
@@ -36,6 +36,21 @@ export function Landing({ onOpen }: Props) {
           </p>
           <button type="button" className="button primary" onClick={() => onOpen("cash-out")}>
             Open Cash Out Desk
+          </button>
+        </article>
+
+        <article className="desk desk-live">
+          <div className="desk-head">
+            <span className="desk-mark desk-mark-proxy" aria-hidden="true" />
+            <span className="chip chip-ok">Prototype on testnet</span>
+          </div>
+          <h3>Asset Proxy</h3>
+          <p className="muted">
+            Keep assets in cold storage and use them from a hot wallet. The hot wallet counts as the holder, and only
+            the cold wallet can move them.
+          </p>
+          <button type="button" className="button primary" onClick={() => onOpen("asset-proxy")}>
+            Open Asset Proxy
           </button>
         </article>
       </div>

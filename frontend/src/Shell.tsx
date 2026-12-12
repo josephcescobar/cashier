@@ -4,6 +4,7 @@ import { useApp } from "./app";
 import { config, hasChain, isDevnet, networkName } from "./env";
 import { Landing, type Desk } from "./Landing";
 import { REPO } from "./links";
+import { AssetProxyView } from "./views/AssetProxyView";
 import { BusinessView } from "./views/BusinessView";
 import { LearnView } from "./views/LearnView";
 import { Card, TxLink } from "./views/parts";
@@ -18,7 +19,8 @@ const TABS: [Tab, string, string][] = [
 
 /** The desk the address names (#cash-out), or none for the front page. */
 function deskFromHash(): Desk | null {
-  return window.location.hash === "#cash-out" ? "cash-out" : null;
+  const { hash } = window.location;
+  return hash === "#cash-out" ? "cash-out" : hash === "#asset-proxy" ? "asset-proxy" : null;
 }
 
 export function Shell() {
@@ -50,7 +52,13 @@ export function Shell() {
                 Over the Counter
               </button>
             </h1>
-            <p>{desk === "cash-out" ? "Cash Out Desk · your dollar backed points cash out solution" : "Trade and cash out, over the counter"}</p>
+            <p>
+              {desk === "cash-out"
+                ? "Cash Out Desk · your dollar backed points cash out solution"
+                : desk === "asset-proxy"
+                  ? "Asset Proxy · cold storage assets, hot wallet utility"
+                  : "Trade and cash out, over the counter"}
+            </p>
           </div>
         </div>
         <div className="top-right">
@@ -81,14 +89,16 @@ export function Shell() {
       ) : (
         <>
           <button type="button" className="link back" onClick={() => setDesk(null)}>← All desks</button>
-          <nav className="tabs" aria-label="Sections">
-            {TABS.map(([id, label, note]) => (
-              <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
-                <span>{label}</span>
-                <small>{note}</small>
-              </button>
-            ))}
-          </nav>
+          {desk === "cash-out" && (
+            <nav className="tabs" aria-label="Sections">
+              {TABS.map(([id, label, note]) => (
+                <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
+                  <span>{label}</span>
+                  <small>{note}</small>
+                </button>
+              ))}
+            </nav>
+          )}
 
           {error && (
             <div className="banner error" role="alert">
@@ -103,11 +113,17 @@ export function Shell() {
             </div>
           )}
 
-          <main>
-            {tab === "vault" && <VaultView />}
-            {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
-            {tab === "member" && <LearnView />}
-          </main>
+          {desk === "asset-proxy" ? (
+            <main>
+              <AssetProxyView />
+            </main>
+          ) : (
+            <main>
+              {tab === "vault" && <VaultView />}
+              {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
+              {tab === "member" && <LearnView />}
+            </main>
+          )}
 
           {activity.length > 0 && (
             <Card title="Done in this session">

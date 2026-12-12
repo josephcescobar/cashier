@@ -223,7 +223,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .landing { gap: 20px; }
 .landing-hero { display: flex; flex-direction: column; gap: 6px; padding-top: 24px; }
 .landing-hero h2 { font-size: 26px; letter-spacing: -0.01em; }
-.desks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.desks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .desk { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; gap: 10px; }
 .desk h3 { font-size: 19px; }
 .desk p { flex: 1; }
@@ -292,3 +292,14 @@ a.wallet-option { text-decoration: none; box-sizing: border-box; }
 @media (max-width: 640px) { .demo-activity li { grid-template-columns: 1fr auto; } .demo-activity time { grid-column: 1 / -1; } .demo-body { padding: 14px; } }
 .demo-input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; min-height: 38px; overflow-wrap: anywhere; }
 .demo-button { cursor: default; user-select: none; }
+
+/* The Asset Proxy desk. */
+.desk-mark-proxy::after { content: ""; position: absolute; left: 7px; right: 7px; top: 19px; height: 3px; border-radius: 2px; background: var(--accent-ink); opacity: 0.6; }
+.desk-mark-proxy::before { top: 9px; }
+.proxy-assets td:first-child, .proxy-assets th:first-child { width: 28px; }
+.proxy-assets input.qty { width: 110px; text-align: right; }
+.proxy-group { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.proxy-group:first-of-type { border-top: 0; padding-top: 0; }
+.row.between { justify-content: space-between; align-items: center; }
+.hint, .fine { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .proxy-assets input.qty { width: 84px; } .proxy-assets th, .proxy-assets td { padding-left: 4px; padding-right: 4px; } }

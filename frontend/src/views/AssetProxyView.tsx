@@ -1,0 +1,375 @@
+import { TxBuilder } from "@meshsdk/core";
+import {
+  findProxied,
+  MAX_PROXY_ASSETS,
+  type Proxied,
+  proxyAddress,
+  proxyAssets,
+  returnAssets,
+  stakeHolder,
+  type StakeHolder,
+} from "cashier-off-chain";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { useApp } from "../app";
+import { isDevnet, networkId } from "../env";
+import { ada, amount, errorText, short, tokenLabel } from "../format";
+import { Action, Card, Field, Ident } from "./parts";
+import { WalletCard } from "./WalletCard";
+
+// The Asset Proxy desk: a cold wallet keeps its assets and lends their use to
+// a hot wallet, by holding them at an address with its own payment key and the
+// hot wallet's stake key (see proxy.ts in the off-chain library).
+//
+// Nothing is kept in this browser. What the connected wallet has proxied is
+// read from the chain by its payment key, so it is the same wherever the
+// wallet connects.
+
+/** An asset's name as people write it, and its policy. */
+function assetName(unit: string): { name: string; policy: string } {
+  const policy = unit.slice(0, 56);
+  const name = unit.length > 56 ? tokenLabel(unit.slice(56)) : "(no name)";
+  return { name, policy };
+}
+
+/** What the connected wallet holds that could be proxied, and what the wallet itself reports. */
+type Holdings = {
+  /** Tokens at the wallet's own addresses, by unit. */
+  assets: Record<string, bigint>;
+  /** The wallet's addresses that hold something. */
+  addresses: string[];
+  /** The outputs the wallet lists as its own, as `txHash#index`. */
+  listed: Set<string>;
+};
+
+export function AssetProxyView() {
+  const { chain, wallets, run, send } = useApp();
+  const cold = wallets.business;
+  const [hotText, setHotText] = useState("");
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [holdings, setHoldings] = useState<Holdings | null>(null);
+  const [proxied, setProxied] = useState<Proxied[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const coldAddress = cold?.address ?? null;
+  const coldWallet = cold?.wallet ?? null;
+
+  // What the wallet holds is asked of the wallet; what it has proxied is read
+  // from the chain, since a wallet may not list outputs at a proxy address.
+  const turn = useRef(0);
+  const load = useCallback(async () => {
+    if (chain === null || coldAddress === null || coldWallet === null) return;
+    // Only the latest read is shown: an earlier one may finish after it.
+    const mine = ++turn.current;
+    try {
+      const { utxos } = await new TxBuilder(chain).readPayer(coldWallet);
+      const addresses = [...new Set([coldAddress, ...utxos.map((u) => u.address)])].slice(0, 10);
+      const found = await findProxied(chain, addresses, networkId);
+      const proxies = new Set(found.map((p) => p.address));
+      const assets: Record<string, bigint> = {};
+      for (const u of utxos) {
+        if (proxies.has(u.address)) continue;
+        for (const [unit, quantity] of Object.entries(u.value)) {
+          if (unit !== "lovelace") assets[unit] = (assets[unit] ?? 0n) + quantity;
+        }
+      }
+      if (mine !== turn.current) return;
+      setHoldings({ assets, addresses, listed: new Set(utxos.map((u) => `${u.txHash}#${u.outputIndex}`)) });
+      setProxied(found);
+      setProblem(null);
+    } catch (e) {
+      if (mine === turn.current) setProblem(errorText(e));
+    }
+  }, [chain, coldAddress, coldWallet]);
+
+  useEffect(() => {
+    setHoldings(null);
+    setProxied(null);
+    setChosen({});
+    void load();
+  }, [load]);
+
+  // After a transaction the indexer takes a few seconds to show the new outputs.
+  const reloadSoon = () => {
+    void load();
+    if (!isDevnet) setTimeout(() => void load(), 8_000);
+  };
+
+  let hot: StakeHolder | null = null;
+  let target: string | null = null;
+  let hotProblem: string | null = null;
+  if (hotText.trim() !== "") {
+    try {
+      hot = stakeHolder(hotText, networkId);
+      if (coldAddress !== null) target = proxyAddress(coldAddress, hot, networkId);
+    } catch (e) {
+      hotProblem = errorText(e);
+    }
+  }
+
+  const available = holdings ? Object.entries(holdings.assets).sort(([a], [b]) => a.localeCompare(b)) : [];
+  const picked: Record<string, bigint> = {};
+  let pickProblem: string | null = null;
+  for (const [unit, text] of Object.entries(chosen)) {
+    const have = holdings?.assets[unit] ?? 0n;
+    if (!/^\d+$/.test(text.trim()) || BigInt(text.trim()) === 0n) pickProblem = "enter a whole quantity above zero for each chosen asset";
+    else if (BigInt(text.trim()) > have) pickProblem = `the wallet holds ${amount(have)} of ${assetName(unit).name}`;
+    else picked[unit] = BigInt(text.trim());
+  }
+  const count = Object.keys(chosen).length;
+
+  const why = !cold
+    ? "connect the cold wallet first"
+    : hotText.trim() === ""
+      ? "enter the hot wallet's stake address"
+      : hotProblem
+        ? hotProblem.charAt(0).toLowerCase() + hotProblem.slice(1)
+        : count === 0
+          ? "choose at least one asset"
+          : count > MAX_PROXY_ASSETS
+            ? `choose at most ${MAX_PROXY_ASSETS} assets at a time`
+            : pickProblem;
+
+  const proxy = () =>
+    void run("Proxy assets", async (report) => {
+      const built = await proxyAssets(chain!, cold!.wallet, target!, picked);
+      await send(`${count} asset${count === 1 ? "" : "s"} proxied to ${short(hot!.stakeAddress, 8)}`, built, [cold!], report);
+      setChosen({});
+      reloadSoon();
+    });
+
+  const bringBack = (p: Proxied) =>
+    void run("Bring assets back", async (report) => {
+      const built = await returnAssets(chain!, cold!.wallet, p.utxos);
+      try {
+        await send(`Assets brought back from ${short(p.holder.stakeAddress, 8)}`, built, [cold!], report);
+      } catch (e) {
+        // The wallet was asked and gave no signature for the proxy address's key.
+        if ((e as { code?: string }).code === "MISSING_SIGNATURES") {
+          throw new Error(
+            "your wallet did not sign for the proxy address. The assets are safe and still yours: only this wallet's key can move them. Tell us which wallet you use so we can add support for it",
+          );
+        }
+        throw e;
+      }
+      reloadSoon();
+    });
+
+  return (
+    <>
+      <Card title="Asset Proxy">
+        <p>
+          Keep your assets in cold storage and still use them from a hot wallet. Asset Proxy lets a hot wallet count as
+          the holder of assets that only your cold wallet can move.
+        </p>
+        <h3>How it works</h3>
+        <ol className="howto">
+          <li>
+            <strong>Connect your cold wallet</strong>, the one that holds the assets, and enter your hot wallet's
+            stake address.
+          </li>
+          <li>
+            <strong>Proxy the assets.</strong> Your cold wallet sends them to a proxy address made of two parts: your
+            cold wallet's spending key and your hot wallet's stake key.
+          </li>
+          <li>
+            <strong>Use them from the hot wallet.</strong> Apps that look up holdings by stake key, such as token-gated
+            access, holder checks and snapshots, now see the hot wallet as the holder.
+          </li>
+          <li>
+            <strong>Bring them back at any time.</strong> One signature from the cold wallet returns them to its own
+            address.
+          </li>
+        </ol>
+        <h3>Good to know</h3>
+        <ul className="plain">
+          <li>
+            <strong>Only the cold wallet can move the assets.</strong> The hot wallet cannot send, sell or list them,
+            even if it is compromised.
+          </li>
+          <li>
+            <strong>It works with apps that check by stake key.</strong> An app that needs the asset inside the
+            connected wallet, to list it or deposit it, will not see it.
+          </li>
+          <li>
+            <strong>ADA at the proxy address is staked by the hot wallet,</strong> which also receives its rewards. The
+            desk sends only the small amount of ADA that must travel with the assets.
+          </li>
+          <li>
+            <strong>The hot wallet is not asked.</strong> A proxy address can name any stake key, so check the stake
+            address before you sign.
+          </li>
+        </ul>
+        <p className="fine">
+          Asset Proxy is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
+          assets that have real value.
+        </p>
+      </Card>
+
+      <WalletCard role="business" tokenName="tUSD" />
+      {!cold && <p className="fine center">Connect your cold wallet, the one that holds the assets.</p>}
+
+      {problem && (
+        <div className="banner error" role="alert">
+          <span>Your wallet's assets could not be read: {problem}</span>
+          <button type="button" className="link" onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {cold && (
+        <Card title="Proxy assets">
+          <Field
+            label="Hot wallet"
+            hint={
+              hotProblem ??
+              (hot ? `Stake key: ${hot.stakeAddress}` : "Paste the hot wallet's stake address, or any of its addresses")
+            }
+          >
+            <input
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="stake_test1… or addr_test1…"
+              value={hotText}
+              onChange={(e) => setHotText(e.target.value)}
+            />
+          </Field>
+
+          <h3>Assets to proxy</h3>
+          {holdings === null ? (
+            <p className="muted">Reading your wallet…</p>
+          ) : available.length === 0 ? (
+            <p className="muted">This wallet holds no tokens or NFTs to proxy.</p>
+          ) : (
+            <table className="proxy-assets">
+              <thead>
+                <tr>
+                  <th />
+                  <th>Asset</th>
+                  <th className="num">In wallet</th>
+                  <th className="num">To proxy</th>
+                </tr>
+              </thead>
+              <tbody>
+                {available.map(([unit, have]) => {
+                  const { name, policy } = assetName(unit);
+                  const on = unit in chosen;
+                  return (
+                    <tr key={unit}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Proxy ${name}`}
+                          checked={on}
+                          onChange={() =>
+                            setChosen((c) => {
+                              const next = { ...c };
+                              if (on) delete next[unit];
+                              else next[unit] = have.toString();
+                              return next;
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <strong>{name}</strong>
+                        <br />
+                        <code className="fine" title={policy}>
+                          {short(policy, 6)}
+                        </code>
+                      </td>
+                      <td className="num">{amount(have)}</td>
+                      <td className="num">
+                        {on && (
+                          <input
+                            className="qty"
+                            inputMode="numeric"
+                            aria-label={`Quantity of ${name}`}
+                            value={chosen[unit]}
+                            onChange={(e) => setChosen((c) => ({ ...c, [unit]: e.target.value }))}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+
+          {target && (
+            <p className="fine">
+              Proxy address: <Ident value={target} keep={12} /> · spent only by this wallet, counted under the hot
+              wallet's stake key.
+            </p>
+          )}
+          <div className="row">
+            <Action onClick={proxy} why={why}>
+              {count > 0 ? `Proxy ${count} asset${count === 1 ? "" : "s"}` : "Proxy assets"}
+            </Action>
+          </div>
+          <p className="fine">
+            One signature from your cold wallet. Quantities are in the asset's smallest unit. A little ADA travels with
+            the assets, as every Cardano output needs, and comes back with them.
+          </p>
+        </Card>
+      )}
+
+      {cold && (
+        <Card
+          title="Proxied assets"
+          aside={
+            <button type="button" className="link" onClick={() => void load()}>
+              Refresh
+            </button>
+          }
+        >
+          {proxied === null ? (
+            <p className="muted">Looking on chain…</p>
+          ) : proxied.length === 0 ? (
+            <p className="muted">This wallet has nothing proxied. Assets you proxy are listed here, wherever you connect this wallet.</p>
+          ) : (
+            proxied.map((p) => {
+              const shown = p.utxos.every((u) => holdings?.listed.has(`${u.input.txHash}#${u.input.outputIndex}`));
+              return (
+                <div className="proxy-group" key={p.address}>
+                  <div className="row between">
+                    <div>
+                      <strong>Hot wallet</strong> <Ident value={p.holder.stakeAddress} keep={12} />
+                    </div>
+                    <Action kind="plain" onClick={() => bringBack(p)}>
+                      Bring back
+                    </Action>
+                  </div>
+                  <table>
+                    <tbody>
+                      {Object.entries(p.assets).map(([unit, quantity]) => {
+                        const { name, policy } = assetName(unit);
+                        return (
+                          <tr key={unit}>
+                            <td>
+                              <strong>{name}</strong>{" "}
+                              <code className="fine" title={policy}>
+                                {short(policy, 6)}
+                              </code>
+                            </td>
+                            <td className="num">{amount(quantity)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <p className="fine">
+                    {ada(p.lovelace)} ADA travels with them · proxy address <Ident value={p.address} keep={10} /> ·{" "}
+                    {shown ? "your wallet lists these assets" : "your wallet does not list these assets. They are still yours: only this wallet's key can move them"}
+                  </p>
+                </div>
+              );
+            })
+          )}
+        </Card>
+      )}
+    </>
+  );
+}
