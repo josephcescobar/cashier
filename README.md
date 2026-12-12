@@ -27,6 +27,11 @@ in [`spec/cashier.md`](spec/cashier.md).
 > Cashier is a prototype for test networks. It has not been audited. Do not use
 > it with funds that have value.
 
+**Asset Proxy**, a third desk of Over the Counter, lets a holder keep assets
+in a cold wallet and have a hot wallet count as their holder: the assets sit
+at an address with the cold wallet's payment key and the hot wallet's stake
+key. It uses no validator. See [`spec/asset-proxy.md`](spec/asset-proxy.md).
+
 ## Team
 
 Solo entry: [josephcescobar](https://github.com/josephcescobar).

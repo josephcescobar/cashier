@@ -1,0 +1,140 @@
+import { DEFAULT_PROTOCOL_PARAMETERS } from "@meshsdk/core";
+import { describe, expect, it } from "vitest";
+
+import { findProxied, paymentCredential, proxyAddress, proxyAssets, returnAssets, stakeHolder } from "./proxy.js";
+
+// Two unrelated preprod wallets: the cold one keeps the assets, the hot one gets their utility.
+const cold = "addr_test1qr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d40ksknpvvzn2patw6hekf73pr08evsy47k6gsfhqekrcq8qq9e58g";
+const hot = "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp";
+const coldPayment = "d57e9e526018b98448d2e6ad6c71ac5ebcdfd17cae5c381933fba6d5";
+const coldStake = "stake_test1urmgtfskxpf4q74hdtumylgs3hnukgz2ltdygymsvmpuqrswsudpd";
+const proxy = "addr_test1qr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d4fjcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwqq9k4rl";
+
+describe("the hot wallet's stake key", () => {
+  it("is read from one of its addresses or from its stake address, the same either way", () => {
+    const fromAddress = stakeHolder(` ${hot}\n`, 0);
+    expect(fromAddress.stakeAddress.startsWith("stake_test1")).toBe(true);
+    expect(stakeHolder(fromAddress.stakeAddress, 0)).toEqual(fromAddress);
+  });
+
+  it("is refused, with the reason, when it cannot be used", () => {
+    expect(() => stakeHolder("", 0)).toThrow("Enter the hot wallet's");
+    expect(() => stakeHolder("hello", 0)).toThrow("not a Cardano address");
+    expect(() => stakeHolder("addr_test1notanaddress", 0)).toThrow("not a valid Cardano address");
+    expect(() => stakeHolder(hot, 1)).toThrow("for a test network");
+    expect(() => stakeHolder("addr1qx2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwqfjkjv7", 0)).toThrow(
+      "for the main network",
+    );
+    // An enterprise address has no stake part.
+    expect(() => stakeHolder("addr_test1vr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d4gj5gvrg", 0)).toThrow("no stake part");
+  });
+});
+
+describe("the proxy address", () => {
+  it("has the cold wallet's payment key and the hot wallet's stake key", () => {
+    expect(proxyAddress(cold, stakeHolder(hot, 0), 0)).toBe(proxy);
+  });
+
+  it("is refused for the cold wallet's own stake key", () => {
+    expect(() => proxyAddress(cold, stakeHolder(coldStake, 0), 0)).toThrow("own stake key");
+  });
+});
+
+describe("a payment key, as an indexer takes it", () => {
+  it("is bech32 under addr_vkh", () => {
+    expect(paymentCredential(coldPayment)).toBe("addr_vkh164lfu5nqrzucgjxju6kkcudvt67dl5tu4ewrsxfnlwnd2sedssn");
+  });
+});
+
+describe("finding what a wallet has proxied", () => {
+  const nft = "ab".repeat(28) + "4e4654";
+  const utxo = (address: string, amount: { unit: string; quantity: string }[], index = 0) => ({
+    input: { txHash: "f1".repeat(32), outputIndex: index },
+    output: { address, amount },
+  });
+  const chainOf = (outputs: { address: string }[], at: Record<string, unknown[]>) =>
+    ({
+      network: "preprod",
+      provider: {
+        get: async (url: string) => {
+          if (url.startsWith(`addresses/${paymentCredential(coldPayment)}/utxos`)) return outputs;
+          throw JSON.stringify({ status: 404 });
+        },
+        fetchAddressUTxOs: async (address: string) => at[address] ?? [],
+      },
+    }) as never;
+
+  it("lists the outputs under its payment key whose stake key is another wallet's", async () => {
+    const found = await findProxied(
+      chainOf([{ address: cold }, { address: proxy }, { address: proxy }], {
+        [proxy]: [
+          utxo(proxy, [{ unit: "lovelace", quantity: "1500000" }, { unit: nft, quantity: "1" }]),
+          utxo(proxy, [{ unit: "lovelace", quantity: "1200000" }, { unit: nft, quantity: "2" }], 1),
+        ],
+      }),
+      [cold],
+      0,
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ address: proxy, holder: stakeHolder(hot, 0), assets: { [nft]: 3n }, lovelace: 2_700_000n });
+    expect(found[0]!.utxos).toHaveLength(2);
+  });
+
+  it("finds nothing for a wallet with no proxy, or a key nothing was sent to", async () => {
+    expect(await findProxied(chainOf([{ address: cold }], {}), [cold], 0)).toEqual([]);
+    expect(await findProxied(chainOf([], {}), [hot], 0)).toEqual([]);
+  });
+});
+
+describe("what is refused before a transaction is built", () => {
+  const chain = { network: "preprod", provider: {} } as never;
+  it("an empty choice, too many assets, and ADA", async () => {
+    await expect(proxyAssets(chain, {} as never, proxy, {})).rejects.toThrow("at least one asset");
+    await expect(proxyAssets(chain, {} as never, proxy, { lovelace: 5n })).rejects.toThrow("ADA is not proxied");
+    const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`${"ab".repeat(28)}${i.toString(16).padStart(2, "0")}`, 1n]));
+    await expect(proxyAssets(chain, {} as never, proxy, many)).rejects.toThrow("at most 20");
+    await expect(returnAssets(chain, {} as never, [])).rejects.toThrow("nothing to bring back");
+  });
+});
+
+describe("the two transactions", () => {
+  const nft = "ab".repeat(28) + "4e4654";
+  const chain = {
+    network: "preprod",
+    provider: {
+      fetchProtocolParameters: async () => DEFAULT_PROTOCOL_PARAMETERS,
+      fetchUTxOs: async () => [],
+      get: async () => ({ time: 1_700_000_000, slot: 100 }),
+    },
+  } as never;
+  const utxo = (address: string, index: number, amount: { unit: string; quantity: string }[]) => ({
+    input: { txHash: "f1".repeat(32), outputIndex: index },
+    output: { address, amount },
+  });
+  type Out = { address: string; value: Record<string, bigint>; change?: boolean };
+  const outputsOf = (built: unknown) => (built as { outputs: Out[] }).outputs;
+
+  it("proxying sends the chosen assets to the proxy address with the least ADA they need", async () => {
+    const payer = { changeAddress: cold, utxos: [utxo(cold, 0, [{ unit: "lovelace", quantity: "50000000" }, { unit: nft, quantity: "3" }])] };
+    const built = await proxyAssets(chain, payer as never, proxy, { [nft]: 2n });
+    const [sent, change] = outputsOf(built);
+    expect(sent!.address).toBe(proxy);
+    expect(sent!.value[nft]).toBe(2n);
+    expect(sent!.value.lovelace).toBeGreaterThan(900_000n);
+    expect(sent!.value.lovelace).toBeLessThan(2_000_000n);
+    // What was not chosen stays with the cold wallet.
+    expect(change).toMatchObject({ address: cold, change: true });
+    expect(change!.value[nft]).toBe(1n);
+  });
+
+  it("bringing back sends everything to the cold wallet, on the cold wallet's signature alone", async () => {
+    const payer = { changeAddress: cold, utxos: [utxo(cold, 5, [{ unit: "lovelace", quantity: "10000000" }])] };
+    const held = utxo(proxy, 1, [{ unit: "lovelace", quantity: "1300000" }, { unit: nft, quantity: "2" }]);
+    const built = await returnAssets(chain, payer as never, [held] as never);
+    const outputs = outputsOf(built);
+    expect(outputs).toHaveLength(1);
+    expect(outputs[0]).toMatchObject({ address: cold, change: true });
+    expect(outputs[0]!.value[nft]).toBe(2n);
+    expect(built.missing.map((k) => k.keyHash)).toEqual([coldPayment]);
+  });
+});

@@ -4,6 +4,7 @@ import { useApp } from "./app";
 import { config, hasChain, isDevnet, networkName } from "./env";
 import { Landing, type Desk } from "./Landing";
 import { REPO } from "./links";
+import { AssetProxyView } from "./views/AssetProxyView";
 import { BusinessView } from "./views/BusinessView";
 import { LearnView } from "./views/LearnView";
 import { OtcDeskView } from "./views/OtcDeskView";
@@ -17,9 +18,9 @@ const TABS: [Tab, string, string][] = [
   ["member", "Learn", "all information about our services"],
 ];
 
-const DESKS: Desk[] = ["cash-out", "otc"];
+const DESKS: Desk[] = ["cash-out", "otc", "asset-proxy"];
 
-/** The desk the address names (#cash-out, #otc), or none for the front page. */
+/** The desk the address names (#cash-out, #otc, #asset-proxy), or none for the front page. */
 function deskFromHash(): Desk | null {
   const named = window.location.hash.slice(1) as Desk;
   return DESKS.includes(named) ? named : null;
@@ -28,6 +29,7 @@ function deskFromHash(): Desk | null {
 const SUBTITLES: Record<Desk, string> = {
   "cash-out": "Cash Out Desk · your dollar backed points cash out solution",
   otc: "OTC Desk · block trades of ADA and stablecoins, settled on chain",
+  "asset-proxy": "Asset Proxy · cold storage assets, hot wallet utility",
 };
 
 export function Shell() {
@@ -117,6 +119,10 @@ export function Shell() {
           {desk === "otc" ? (
             <main>
               <OtcDeskView />
+            </main>
+          ) : desk === "asset-proxy" ? (
+            <main>
+              <AssetProxyView />
             </main>
           ) : (
             <main>

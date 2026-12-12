@@ -97,6 +97,8 @@ The gift-card example the project was generated with has been replaced by **Cash
 
 This project was generated with `--contracts-library` (**beta**), and Cashier is built on it. The pool is the library's **Smart Wallet**, used as shipped, with `cashier` as its only rule script. Two instances of the library's **Settings** sit beside each vault: one holds the approval keys, the other the terms, with a notice period. On-chain, `cashier` uses the `input-output-hk/contracts-library-aiken` package to read them; off-chain, `@contracts-library/meshjs` supplies the scripts, data encoders and Settings builders. The Smart Wallet and Settings validators are **not** in `blueprint/plutus.json`: they ship precompiled in `@contracts-library/meshjs`, so don't look for them in (or add them to) the on-chain component. The library is pre-release and not audited; keep the Aiken and npm package versions pinned and bump them together, and expect breaking changes between v0.x releases.
 
+**Asset Proxy** is a third desk, with no validator of its own: a cold wallet holds assets at an address made of its payment key and a hot wallet's stake key, so the hot wallet counts as their holder and only the cold wallet can move them. Its specification is [`spec/asset-proxy.md`](spec/asset-proxy.md), its address, reading and transactions are in `off-chain/src/proxy.ts`, and its screen is `frontend/src/views/AssetProxyView.tsx`.
+
 A rule changed in `rules.ak` usually needs the same change in three more places: its tests, the matching arithmetic or transaction in `src/cashier.ts`, and `spec/cashier.md`.
 
 ## Cardano knowledge: use cardano-dev-skills
