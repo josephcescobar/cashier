@@ -1,12 +1,12 @@
 import { claimLimit, recordVault, STANDARD_UNITS, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useApp } from "../app";
 import { ada, amount, dateTime, duration, percent, tokenLabel, untilText } from "../format";
 import { serviceFee } from "../fees";
 import { closedVaults, createdBy, forgetVault, savedVaults } from "../storage";
 import { ManageVault } from "./ManageVault";
-import { Card, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
+import { Card, Ident, IntakeStatus, intakeOf, Part, Stat } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 export function termsLines(terms: Terms, token: string, units: Units): string[] {
@@ -18,20 +18,28 @@ export function termsLines(terms: Terms, token: string, units: Units): string[] 
   ];
 }
 
+/** The business's wallet, with the section that is about it under it in the same card: the vault in use. */
+function VaultWallet({ children }: { children: ReactNode }) {
+  const { vault } = useApp();
+  return (
+    <WalletCard
+      role="business"
+      stable={vault?.deployment.stable}
+      decimals={(vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals}
+    >
+      {children}
+    </WalletCard>
+  );
+}
+
 /**
- * The business's wallet, the vault in use with everything to run it, and
- * below it the vaults that have closed.
+ * The business's wallet and the vault in use, with everything to run it, and
+ * below them the vaults that have closed.
  */
 export function VaultView() {
-  const { lookupError, findMyVaults, vault, earlierVaults } = useApp();
+  const { lookupError, findMyVaults, earlierVaults } = useApp();
   return (
     <>
-      <WalletCard
-        role="business"
-        stable={vault?.deployment.stable}
-        decimals={(vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals}
-        collapsible
-      />
       {lookupError && (
         <div className="banner error" role="alert">
           <span>Your vaults could not be looked up on chain: {lookupError}</span>
@@ -186,20 +194,21 @@ function VaultDetails() {
   if (!saved || !vault) {
     if (!wallets.business) {
       return (
-        <Card title="No wallet connected">
+        <VaultWallet>
+          <Part title="My Vaults" />
           <p className="muted">
-            Your vaults are the ones your wallet created. Connect it under <strong>My Wallet</strong> above to see and
-            manage them.
+            Your vaults are the ones your wallet created. They show here, to see and manage, once it is connected.
           </p>
-        </Card>
+        </VaultWallet>
       );
     }
     return (
-      <Card title="No vault open">
+      <VaultWallet>
+        <Part title="My Vaults" />
         <p className="muted">
           This wallet has no vault yet. Create one on the <strong>Create Vaults</strong> tab.
         </p>
-      </Card>
+      </VaultWallet>
     );
   }
   const { deployment, scripts } = vault;
@@ -207,7 +216,8 @@ function VaultDetails() {
 
   if (!data) {
     return (
-      <Card title={saved.name}>
+      <VaultWallet>
+        <Part title={saved.name} />
         {dataError ? (
           <p className="warn">
             This vault could not be read: {dataError}. If the local devnet was restarted, the vault is gone:{" "}
@@ -219,7 +229,7 @@ function VaultDetails() {
         ) : (
           <p className="muted">Reading the vault from the chain…</p>
         )}
-      </Card>
+      </VaultWallet>
     );
   }
 
@@ -238,10 +248,8 @@ function VaultDetails() {
 
   return (
     <>
-      <Card
-        title={saved.name}
-        aside={<IntakeStatus intake={intakeOf(state.paused, closingEnds, now)} />}
-      >
+      <VaultWallet>
+        <Part title={saved.name} aside={<IntakeStatus intake={intakeOf(state.paused, closingEnds, now)} />} />
         <div className="stats">
           <Stat label="Vault Balance" value={coin(pool.balance)} note={token} />
           <Stat label="Available" value={coin(pool.available)} note="not owed to waiting claims or service fees" />
@@ -270,7 +278,7 @@ function VaultDetails() {
           </button>
         </div>
         <RecordOnChain />
-      </Card>
+      </VaultWallet>
 
       {more && (
       <>

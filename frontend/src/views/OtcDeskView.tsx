@@ -28,7 +28,7 @@ import { useApp } from "../app";
 import { config, isDevnet } from "../env";
 import { dateTime, duration, errorText, percent, untilText } from "../format";
 import { WITNESSES } from "../witnesses";
-import { Action, Card, Field, Ident, Stat, Tip } from "./parts";
+import { Action, Card, Field, Ident, Part, Stat } from "./parts";
 import {
   baseText,
   deskConfig,
@@ -826,17 +826,11 @@ function MyOrdersHistory({
 
   return (
     <WalletCard role="business" decimals={STABLE_DECIMALS}>
-      <div className="card-head card-part">
-        <div className="card-title">
-          <h2>My Orders History</h2>
-          <Tip text="Your orders that are no longer open: expired, filled or cancelled, as their maker or as their taker. An expired order still holds what you put in it until you take it back. Past orders are read from your wallet's last 50 transactions." />
-        </div>
-        {wallet && !reading && (
-          <div className="card-aside">
-            <span className="chip">{count}</span>
-          </div>
-        )}
-      </div>
+      <Part
+        title="My Orders History"
+        tip="Your orders that are no longer open: expired, filled or cancelled, as their maker or as their taker. An expired order still holds what you put in it until you take it back. Past orders are read from your wallet's last 50 transactions."
+        aside={wallet && !reading ? <span className="chip">{count}</span> : undefined}
+      />
       {problem && <p className="warn">{problem}</p>}
       {!wallet ? (
         <p className="muted">Your orders show here once your wallet is connected.</p>
@@ -1131,8 +1125,8 @@ export function OtcDeskView() {
           </button>
         ))}
       </nav>
-      {/* On the Global Orderbook the wallet is in one card with its orders, under the book. */}
-      {tab !== "book" && <WalletCard role="business" decimals={STABLE_DECIMALS} />}
+      {/* On the Global Orderbook the wallet is in one card with its orders, and on Request a Quote with its requests. */}
+      {tab !== "book" && tab !== "rfq" && <WalletCard role="business" decimals={STABLE_DECIMALS} />}
       {tab === "rfq" ? (
         <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
       ) : tab === "book" ? (

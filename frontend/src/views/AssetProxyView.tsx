@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../app";
 import { isDevnet, networkId } from "../env";
 import { ada, amount, errorText, short, tokenLabel } from "../format";
-import { Action, Card, Field, Ident } from "./parts";
+import { Action, Card, Field, Ident, Part } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 // The Delegation Desk (first named Asset Proxy, which the names in the
@@ -191,18 +191,22 @@ export function AssetProxyView() {
       </p>
 
       {tab === "assets" && (
-        <Card
-          title="My Delegated Assets"
-          aside={
-            cold && (
-              <button type="button" className="link" onClick={() => void load()}>
-                Refresh
-              </button>
-            )
-          }
-        >
+        <WalletCard role="business">
+          <Part
+            title="My Delegated Assets"
+            aside={
+              cold && (
+                <button type="button" className="link" onClick={() => void load()}>
+                  Refresh
+                </button>
+              )
+            }
+          />
           {!cold ? (
-            <p className="muted">Connect your cold wallet, below, to see the assets you have delegated.</p>
+            <p className="muted">
+              Connect your cold wallet, the one that holds the assets. The assets you have delegated show here once it is
+              connected.
+            </p>
           ) : proxied === null ? (
             <p className="muted">Looking on chain…</p>
           ) : proxied.length === 0 ? (
@@ -249,11 +253,8 @@ export function AssetProxyView() {
               );
             })
           )}
-        </Card>
+        </WalletCard>
       )}
-
-      {tab === "assets" && <WalletCard role="business" />}
-      {tab === "assets" && !cold && <p className="fine center">Connect your cold wallet, the one that holds the assets.</p>}
 
       {tab === "assets" && problem && (
         <div className="banner error" role="alert">

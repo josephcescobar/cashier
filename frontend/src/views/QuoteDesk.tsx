@@ -12,6 +12,7 @@ import {
   quoteFor,
   quotesFor,
   requestQuote,
+  STABLE_DECIMALS,
 } from "cashier-off-chain";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -20,7 +21,8 @@ import { isDevnet } from "../env";
 import { errorText, percent, untilText } from "../format";
 import { steady } from "../steady";
 import { baseText, dollars, lacks, type Pair, readNumber, stableText, twoCoins } from "./otcShared";
-import { Action, Card, Field, Ident } from "./parts";
+import { Action, Card, Field, Ident, Part } from "./parts";
+import { WalletCard } from "./WalletCard";
 
 // Request for quote: the OTC Desk as a traditional desk trades. A client says
 // what they sell and how much; market makers answer with firm prices, good
@@ -448,15 +450,24 @@ export function QuoteDesk({
 
   return (
     <>
-      <AskForQuotes desks={desks} onAsked={changed} />
+      <WalletCard role="business" decimals={STABLE_DECIMALS}>
+        <Part
+          title="My requests"
+          tip="The quotes your requests have drawn, the best first. Accepting one settles the trade and closes the request."
+          aside={mine !== null && !reading ? <span className="chip">{own.length}</span> : undefined}
+        />
+        {mine === null ? (
+          <p className="muted">Your requests, and the quotes they draw, show here once your wallet is connected.</p>
+        ) : reading ? (
+          <p className="muted">Reading your requests…</p>
+        ) : own.length === 0 ? (
+          <p className="muted">You have no open requests. Ask for quotes below.</p>
+        ) : (
+          own.map((r) => <MyRequest key={r.id} request={r} book={bookOf(r)!} onChanged={changed} />)
+        )}
+      </WalletCard>
 
-      {own.length > 0 && (
-        <Card title="My requests" tip="The quotes your requests have drawn, the best first. Accepting one settles the trade and closes the request.">
-          {own.map((r) => (
-            <MyRequest key={r.id} request={r} book={bookOf(r)!} onChanged={changed} />
-          ))}
-        </Card>
-      )}
+      <AskForQuotes desks={desks} onAsked={changed} />
 
       <Card
         title="Open requests"

@@ -117,6 +117,23 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /**
+ * The heading of a second section inside a card, under a rule: the wallet's
+ * card carries the section that is about that wallet (its vaults, its orders,
+ * its delegated assets) this way.
+ */
+export function Part({ title, tip, aside }: { title: string; tip?: string; aside?: ReactNode }) {
+  return (
+    <div className="card-head card-part">
+      <div className="card-title">
+        <h2>{title}</h2>
+        {tip && <Tip text={tip} />}
+      </div>
+      {aside && <div className="card-aside">{aside}</div>}
+    </div>
+  );
+}
+
+/**
  * A section of a page. A collapsible one shows only its heading until it is
  * opened; what is inside stays as it was left when it is closed again.
  */
