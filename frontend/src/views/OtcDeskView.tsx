@@ -1,0 +1,582 @@
+import {
+  demoToken,
+  Desk,
+  type DeskConfig,
+  type EscrowUtxo,
+  feeBps,
+  fillTerms,
+  hasDeskValidator,
+  MIN_NOTIONAL,
+  notionalOf,
+  type Offer,
+  type OfferUtxo,
+  paymentKeyHash,
+  PLATFORM_SHARE,
+  platformCut,
+  pricePerAda,
+  REVIEW_WINDOW_MS,
+  type Side,
+  STABLE_DECIMALS,
+  toUnits,
+} from "cashier-off-chain";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { useApp } from "../app";
+import { config, isDevnet } from "../env";
+import { serviceFee } from "../fees";
+import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
+import { WITNESSES } from "../witnesses";
+import { Action, Card, Field, Ident, Stat } from "./parts";
+import { WalletCard } from "./WalletCard";
+
+// The OTC Desk: ADA traded against a stablecoin in one atomic transaction,
+// or, with a witness, through an escrow the witness approves. See
+// spec/otc.md. On the test networks the stablecoin is tUSDCx, standing in for
+// USDCx.
+
+const MINUTE = 60_000;
+const EXPIRIES: [number | null, string][] = [
+  [15 * MINUTE, "15 minutes"],
+  [60 * MINUTE, "1 hour"],
+  [24 * 60 * MINUTE, "24 hours"],
+  [7 * 24 * 60 * MINUTE, "7 days"],
+  [null, "No expiry"],
+];
+
+const POLL_MS = isDevnet ? 5_000 : 30_000;
+
+/** On a test network a trader may name any address as the witness, to try the flow. */
+const ANY_WITNESS = config.network !== "mainnet";
+
+/** The desk this copy of the page trades on: tUSDCx, and the service's fee address. */
+function deskConfig(): DeskConfig {
+  const { policyId, name } = demoToken();
+  return { stable: { policyId, name }, feeAddress: serviceFee.address };
+}
+
+const dollars = (units: bigint) => `$${amount(units, STABLE_DECIMALS)}`;
+
+/** A witness's name when the platform lists them, else their address. */
+function witnessName(address: string) {
+  const listed = WITNESSES.find((w) => w.address === address);
+  return listed ? listed.name : <Ident value={address} keep={6} />;
+}
+
+/** What an offer sells, in words. */
+function selling(offer: Offer, token: string): string {
+  return offer.side === "sellAda" ? `${ada(offer.give)} ADA` : `${amount(offer.give, STABLE_DECIMALS)} ${token}`;
+}
+
+/** How the desk compares with the largest OTC desk that quotes ADA. */
+function Compare() {
+  return (
+    <Card title="How the desk compares" collapsible tip="Kraken is the largest OTC desk that names ADA. Its figures are from its public pages.">
+      <table>
+        <thead>
+          <tr>
+            <th />
+            <th>Kraken OTC (ADA)</th>
+            <th>Over the Counter</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Minimum trade</td>
+            <td>$100,000 by RFQ, $50,000 by chat</td>
+            <td>$25,000</td>
+          </tr>
+          <tr>
+            <td>Cost</td>
+            <td>Spread, not published</td>
+            <td>0.25% below $100K · 0.15% to $1M · 0.10% above</td>
+          </tr>
+          <tr>
+            <td>Settlement</td>
+            <td>Within 24 hours, funds sent to the desk first</td>
+            <td>One atomic transaction on Cardano</td>
+          </tr>
+          <tr>
+            <td>Counterparty risk</td>
+            <td>The desk holds your funds until settlement</td>
+            <td>None: both sides swap, or nothing happens</td>
+          </tr>
+          <tr>
+            <td>Independent review</td>
+            <td>Not offered</td>
+            <td>Optional witness: 0.10% (at least $100), split between both parties</td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+/** A quote typed into the form, read into amounts. Null when not yet valid. */
+function readQuote(side: Side, size: string, price: string) {
+  const giveUnits = toUnits(size, 6);
+  const priceUnits = toUnits(price, STABLE_DECIMALS);
+  if (giveUnits === null || giveUnits <= 0n || priceUnits === null || priceUnits <= 0n) return null;
+  // Both ADA and the stablecoin have 6 decimal places.
+  const ask = side === "sellAda" ? (giveUnits * priceUnits) / 1_000_000n : (giveUnits * 1_000_000n) / priceUnits;
+  if (ask <= 0n) return null;
+  return { give: giveUnits, ask };
+}
+
+function PostOffer({ desk, token, onPosted }: { desk: Desk; token: string; onPosted: () => void }) {
+  const { wallets, run, send, now } = useApp();
+  const wallet = wallets.business;
+  const [side, setSide] = useState<Side>("sellAda");
+  const [size, setSize] = useState("");
+  const [price, setPrice] = useState("");
+  const [privateTo, setPrivateTo] = useState("");
+  const [expiry, setExpiry] = useState<number | null>(60 * MINUTE);
+  // "none", a listed witness's address, or "other" for one typed in.
+  const [witnessChoice, setWitnessChoice] = useState("none");
+  const [otherWitness, setOtherWitness] = useState("");
+
+  const quote = readQuote(side, size, price);
+  const notional = quote ? notionalOf({ side, ...quote }) : null;
+
+  let takerKey: string | null = null;
+  let takerProblem: string | null = null;
+  if (privateTo.trim() !== "") {
+    try {
+      takerKey = paymentKeyHash(privateTo.trim());
+    } catch {
+      takerProblem = "that is not a Cardano address with a payment key";
+    }
+  }
+
+  const witness: string | null =
+    witnessChoice === "none" ? null : witnessChoice === "other" ? otherWitness.trim() : witnessChoice;
+  let witnessProblem: string | null = null;
+  if (witnessChoice === "other") {
+    try {
+      paymentKeyHash(otherWitness.trim());
+    } catch {
+      witnessProblem = "enter the witness's wallet address";
+    }
+  }
+
+  const terms = quote ? fillTerms({ side, ...quote, witness }) : null;
+  const belowMinimum = notional !== null && notional < MIN_NOTIONAL;
+  const tooSmallForWitness = witness !== null && terms !== null && notional !== null && notional <= terms.fee + terms.witnessFee;
+
+  const why = !wallet
+    ? "connect your wallet first"
+    : quote === null
+      ? "enter an amount and a price"
+      : (takerProblem ??
+        witnessProblem ??
+        (tooSmallForWitness ? "too small for a witness" : null) ??
+        (belowMinimum && config.network === "mainnet" ? "below the desk minimum" : null));
+
+  return (
+    <Card title="Post an offer" tip="An offer is a firm quote. It holds what you sell until someone takes it or you cancel it.">
+      <div className="grid">
+        <Field label="I want to">
+          <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
+            <option value="sellAda">Sell ADA for {token}</option>
+            <option value="sellStable">Sell {token} for ADA</option>
+          </select>
+        </Field>
+        <Field label={side === "sellAda" ? "ADA to sell" : `${token} to sell`}>
+          <input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} placeholder={side === "sellAda" ? "50000" : "25000"} />
+        </Field>
+        <Field label={`Price, in ${token} per ADA`}>
+          <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.50" />
+        </Field>
+        <Field label="Expires after">
+          <select value={expiry ?? ""} onChange={(e) => setExpiry(e.target.value === "" ? null : Number(e.target.value))}>
+            {EXPIRIES.map(([ms, label]) => (
+              <option key={label} value={ms ?? ""}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <Field
+        label="Private to (optional)"
+        tip="Paste your counterparty's wallet address to make this a private deal. Only that wallet can take it. Leave it empty to show the offer to everyone."
+        hint={takerProblem ?? undefined}
+      >
+        <input value={privateTo} onChange={(e) => setPrivateTo(e.target.value)} placeholder="addr_test1…" />
+      </Field>
+
+      <Field
+        label="Witness (optional)"
+        tip={`A security specialist who reviews the trade and signs it by hand before it settles. After both of you sign, the funds wait in escrow for up to ${duration(REVIEW_WINDOW_MS)}. With no decision by then, each of you can take your own funds back, with no fees.`}
+        hint={witnessProblem ?? undefined}
+      >
+        <select value={witnessChoice} onChange={(e) => setWitnessChoice(e.target.value)}>
+          <option value="none">No witness</option>
+          {WITNESSES.map((w) => (
+            <option key={w.address} value={w.address}>
+              {w.name} · {w.about}
+            </option>
+          ))}
+          {ANY_WITNESS && <option value="other">Another wallet (test networks only)</option>}
+        </select>
+      </Field>
+      {witnessChoice === "other" && (
+        <Field label="Witness's wallet address">
+          <input value={otherWitness} onChange={(e) => setOtherWitness(e.target.value)} placeholder="addr_test1…" />
+        </Field>
+      )}
+      {WITNESSES.length === 0 && (
+        <p className="fine">
+          The platform's witnesses are being signed on.
+          {ANY_WITNESS ? " Until then, on this test network you can name any wallet as the witness." : ""}
+        </p>
+      )}
+
+      {quote && notional !== null && terms && (
+        <div className="stats">
+          <Stat
+            label="You receive"
+            value={side === "sellAda" ? `${amount(terms.makerGets, STABLE_DECIMALS)} ${token}` : `${ada(terms.makerGets)} ADA`}
+            note={side === "sellAda" && terms.makerShare > 0n ? `after your half of the witness fee, ${dollars(terms.makerShare)}` : undefined}
+          />
+          <Stat label="Trade size" value={dollars(notional)} />
+          <Stat label="Desk fee" value={percent(feeBps(notional))} note={`${dollars(terms.fee)}, paid by the taker`} />
+          {witness !== null && (
+            <Stat
+              label="Witness fee"
+              value={dollars(terms.witnessFee)}
+              note={`0.10%, at least $100, half each. ${PLATFORM_SHARE}% to the platform.`}
+            />
+          )}
+        </div>
+      )}
+      {side === "sellStable" && terms && terms.makerShare > 0n && (
+        <p className="fine">
+          Selling {token} with a witness, your half of the witness fee ({dollars(terms.makerShare)}) is held in the offer with
+          what you sell, and comes back to you if the trade does not go through.
+        </p>
+      )}
+      {belowMinimum && (
+        <p className="fine">
+          Below the desk minimum of {dollars(MIN_NOTIONAL)}. On mainnet the desk will only take trades from that size; on this
+          test network any size is allowed so you can try it out.
+        </p>
+      )}
+
+      <div className="row">
+        <Action
+          why={why}
+          onClick={() =>
+            void run("Post offer", async (report) => {
+              const { built } = await desk.post(wallet!.wallet, {
+                side,
+                ...quote!,
+                taker: takerKey,
+                expiresAt: expiry === null ? null : now + expiry,
+                witness,
+              });
+              await send("Post an OTC offer", built, [wallet!], report);
+              setSize("");
+              onPosted();
+            })
+          }
+        >
+          Post offer
+        </Action>
+      </div>
+    </Card>
+  );
+}
+
+function OfferBook({
+  desk,
+  token,
+  offers,
+  problem,
+  onChanged,
+}: {
+  desk: Desk;
+  token: string;
+  offers: OfferUtxo[] | null;
+  problem: string | null;
+  onChanged: () => void;
+}) {
+  const { wallets, run, send, now } = useApp();
+  const wallet = wallets.business;
+  const mine = wallet?.keyHash ?? null;
+
+  // Private offers are shown only to the two parties.
+  const visible = (offers ?? []).filter(
+    ({ offer }) => offer.taker === null || offer.taker === mine || paymentKeyHash(offer.maker) === mine,
+  );
+
+  return (
+    <Card title="Open offers" tip="Every offer on the desk you can take or cancel. Private offers show only to their two parties.">
+      {problem && <p className="warn">{problem}</p>}
+      {offers === null ? (
+        <p className="muted">Reading the desk…</p>
+      ) : visible.length === 0 ? (
+        <p className="muted">No open offers yet. Post one above.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Selling</th>
+              <th className="num">Price</th>
+              <th className="num">Size</th>
+              <th className="num">Fees</th>
+              <th>Terms</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map(({ ref, offer }) => {
+              const isMine = paymentKeyHash(offer.maker) === mine;
+              const left = offer.expiresAt === null ? null : untilText(offer.expiresAt, now);
+              const expired = offer.expiresAt !== null && left === null;
+              const terms = fillTerms(offer);
+              const witnessed = offer.witness !== null;
+              const take = () => {
+                const pays =
+                  offer.side === "sellAda"
+                    ? `${amount(terms.pays, STABLE_DECIMALS)} ${token} (fees included)`
+                    : `${ada(terms.pays)} ADA`;
+                const gets =
+                  offer.side === "sellAda"
+                    ? `${ada(terms.gets)} ADA`
+                    : `${amount(terms.gets, STABLE_DECIMALS)} ${token} (after fees)`;
+                const question = witnessed
+                  ? `Accept this witnessed trade? You put in ${pays} now. Once the witness approves, you receive ${gets}. If the witness rejects it, or does not decide within ${duration(REVIEW_WINDOW_MS)}, you get your funds back with no fees.`
+                  : `Fill this offer? You pay ${pays} and receive ${gets}, in one transaction.`;
+                if (!window.confirm(question)) return;
+                void run(witnessed ? "Accept trade" : "Fill offer", async (report) => {
+                  const built = witnessed
+                    ? (await desk.accept(wallet!.wallet, ref)).built
+                    : (await desk.fill(wallet!.wallet, ref)).built;
+                  await send(witnessed ? "Accept a witnessed OTC trade" : "Fill an OTC offer", built, [wallet!], report);
+                  onChanged();
+                });
+              };
+              return (
+                <tr key={`${ref.txHash}#${ref.outputIndex}`}>
+                  <td>{selling(offer, token)}</td>
+                  <td className="num">{pricePerAda(offer).toFixed(4)}</td>
+                  <td className="num">{dollars(notionalOf(offer))}</td>
+                  <td className="num">
+                    {dollars(terms.fee + terms.witnessFee)}
+                    {witnessed && <div className="fine">incl. witness {dollars(terms.witnessFee)}</div>}
+                  </td>
+                  <td>
+                    {offer.taker !== null && <span className="chip">Private</span>}{" "}
+                    {witnessed && <span className="chip chip-ok">Witnessed</span>}{" "}
+                    {expired ? (
+                      <span className="chip chip-warn">Expired</span>
+                    ) : left ? (
+                      <span className="fine" title={dateTime(offer.expiresAt!)}>
+                        {left} left
+                      </span>
+                    ) : (
+                      <span className="fine">No expiry</span>
+                    )}
+                    <div className="fine">
+                      Maker <Ident value={offer.maker} keep={6} />
+                    </div>
+                    {witnessed && <div className="fine">Witness {witnessName(offer.witness!)}</div>}
+                  </td>
+                  <td>
+                    {isMine ? (
+                      <Action
+                        kind="plain"
+                        onClick={() =>
+                          void run("Cancel offer", async (report) => {
+                            await send("Cancel an OTC offer", await desk.cancel(wallet!.wallet, ref), [wallet!], report);
+                            onChanged();
+                          })
+                        }
+                      >
+                        Cancel
+                      </Action>
+                    ) : (
+                      <Action why={!wallet ? "connect your wallet" : expired ? "expired" : null} onClick={take}>
+                        {witnessed ? "Accept" : "Fill"}
+                      </Action>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
+type Part = "witness" | "maker" | "taker";
+
+/** Witnessed trades the connected wallet is part of: as maker, taker or witness. */
+function WitnessedTrades({
+  desk,
+  token,
+  escrows,
+  onChanged,
+}: {
+  desk: Desk;
+  token: string;
+  escrows: EscrowUtxo[] | null;
+  onChanged: () => void;
+}) {
+  const { wallets, run, send, now } = useApp();
+  const wallet = wallets.business;
+  const mine = wallet?.keyHash ?? null;
+  if (wallet === undefined || mine === null || escrows === null) return null;
+
+  const partOf = ({ escrow }: EscrowUtxo): Part | null =>
+    escrow.offer.witness !== null && paymentKeyHash(escrow.offer.witness) === mine
+      ? "witness"
+      : paymentKeyHash(escrow.offer.maker) === mine
+        ? "maker"
+        : paymentKeyHash(escrow.taker) === mine
+          ? "taker"
+          : null;
+  const shown = escrows.filter((e) => partOf(e) !== null);
+  if (shown.length === 0) return null;
+
+  const act = (title: string, what: string, build: () => ReturnType<Desk["approve"]>) =>
+    void run(title, async (report) => {
+      await send(what, await build(), [wallet], report);
+      onChanged();
+    });
+
+  return (
+    <Card
+      title="Witnessed trades"
+      tip={`Trades both parties have signed, waiting in escrow for their witness. With no decision within ${duration(REVIEW_WINDOW_MS)}, either party can take their funds back.`}
+    >
+      <table>
+        <thead>
+          <tr>
+            <th>Trade</th>
+            <th className="num">Size</th>
+            <th>Your part</th>
+            <th>Review</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((e) => {
+            const { ref, escrow } = e;
+            const part = partOf(e)!;
+            const left = untilText(escrow.deadline, now);
+            const open = left !== null;
+            const { witnessFee } = fillTerms(escrow.offer);
+            return (
+              <tr key={`${ref.txHash}#${ref.outputIndex}`}>
+                <td>
+                  {selling(escrow.offer, token)} at {pricePerAda(escrow.offer).toFixed(4)}
+                  <div className="fine">Witness {witnessName(escrow.offer.witness!)}</div>
+                </td>
+                <td className="num">{dollars(notionalOf(escrow.offer))}</td>
+                <td>
+                  <span className="chip">{{ witness: "Witness", maker: "Maker", taker: "Taker" }[part]}</span>
+                  {part === "witness" && <div className="fine">You earn {dollars(witnessFee - platformCut(witnessFee))}</div>}
+                </td>
+                <td>
+                  {open ? (
+                    <span title={dateTime(escrow.deadline)}>{left} left to review</span>
+                  ) : (
+                    <span className="chip chip-warn">Review window closed</span>
+                  )}
+                </td>
+                <td>
+                  <div className="row">
+                    {part === "witness" && open && (
+                      <Action
+                        onClick={() => {
+                          if (!window.confirm("Approve this trade? Both parties, the desk and you are paid in one transaction.")) return;
+                          act("Approve trade", "Approve a witnessed OTC trade", () => desk.approve(wallet.wallet, ref));
+                        }}
+                      >
+                        Approve
+                      </Action>
+                    )}
+                    {part === "witness" && (
+                      <Action
+                        kind="danger"
+                        onClick={() => {
+                          if (!window.confirm("Reject this trade? Both parties get their funds back and no fee is charged.")) return;
+                          act("Reject trade", "Reject a witnessed OTC trade", () => desk.reject(wallet.wallet, ref));
+                        }}
+                      >
+                        Reject
+                      </Action>
+                    )}
+                    {part !== "witness" && (
+                      <Action
+                        kind="plain"
+                        why={open ? "waiting for the witness" : null}
+                        onClick={() => act("Refund trade", "Refund a witnessed OTC trade", () => desk.refund(wallet.wallet, ref))}
+                      >
+                        Take funds back
+                      </Action>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+export function OtcDeskView() {
+  const { chain } = useApp();
+  const ready = hasDeskValidator();
+  const desk = useMemo(() => (chain && ready ? new Desk(chain, deskConfig()) : null), [chain, ready]);
+  const token = tokenLabel(demoToken().name);
+  const [offers, setOffers] = useState<OfferUtxo[] | null>(null);
+  const [escrows, setEscrows] = useState<EscrowUtxo[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const read = useCallback(async () => {
+    if (desk === null) return;
+    try {
+      const found = await desk.read();
+      setOffers(found.offers);
+      setEscrows(found.escrows);
+      setProblem(null);
+    } catch (e) {
+      setProblem(errorText(e));
+    }
+  }, [desk]);
+
+  useEffect(() => {
+    void read();
+    const timer = setInterval(() => {
+      if (!document.hidden) void read();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [read]);
+
+  if (!ready || desk === null) {
+    return (
+      <Card title="OTC Desk">
+        <p>
+          The OTC Desk's contract is not in this build of the page. Run <code>just build</code> from the project root, then
+          start the page again.
+        </p>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <WalletCard role="business" tokenName={token} decimals={STABLE_DECIMALS} />
+      <WitnessedTrades desk={desk} token={token} escrows={escrows} onChanged={() => void read()} />
+      <PostOffer desk={desk} token={token} onPosted={() => void read()} />
+      <OfferBook desk={desk} token={token} offers={offers} problem={problem} onChanged={() => void read()} />
+      <Compare />
+    </>
+  );
+}

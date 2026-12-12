@@ -27,7 +27,7 @@ in [`spec/cashier.md`](spec/cashier.md).
 > Cashier is a prototype for test networks. It has not been audited. Do not use
 > it with funds that have value.
 
-**Asset Proxy**, a second desk of Over the Counter, lets a holder keep assets
+**Asset Proxy**, a third desk of Over the Counter, lets a holder keep assets
 in a cold wallet and have a hot wallet count as their holder: the assets sit
 at an address with the cold wallet's payment key and the hot wallet's stake
 key. It uses no validator. See [`spec/asset-proxy.md`](spec/asset-proxy.md).
@@ -62,7 +62,7 @@ has been removed.
 ```
 cashier/
 ├── Justfile        # build, test, clean
-├── on-chain/       # Aiken: the cashier and vault_admin validators and their tests
+├── on-chain/       # Aiken: the cashier, vault_admin and otc_offer validators and their tests
 ├── off-chain/      # TypeScript (MeshJS): transactions, terminal commands, tests
 ├── frontend/       # TypeScript (Vite + React): the web interface
 ├── devnet/         # Yaci DevKit: a local chain for the end-to-end test
@@ -70,6 +70,24 @@ cashier/
 ├── spec/           # the protocol specification
 └── docs/           # draft terms of service and privacy policy
 ```
+
+## OTC Desk
+
+The platform's second desk trades ADA against a stablecoin (USDCx on mainnet,
+the demo token on test networks) in blocks too large for Cardano's DEX pools.
+A maker posts a firm quote, public or private to one wallet, with an optional
+expiry; a taker fills it whole in one transaction that pays the maker and the
+desk's fee (0.25% below $100,000, 0.15% to $1,000,000, 0.10% above). Nobody
+holds anyone's funds in between.
+
+A trade can optionally name a **witness**, a security specialist the platform
+lists, for an extra 0.10% (at least $100), split half and half between maker
+and taker, 80% to the witness and 20% to the platform. Both parties sign, the
+funds wait in escrow, and the witness approves or rejects by hand. With no
+decision within 96 hours, each party takes their own funds back, with no fees.
+The list of witnesses is `frontend/src/witnesses.ts`. The rules are in
+[`spec/otc.md`](spec/otc.md); the validator is `on-chain/validators/otc_offer.ak`
+and the transactions are in `off-chain/src/otc.ts`.
 
 ## Run the interface
 
@@ -96,7 +114,7 @@ It has three parts:
   change, and the vault's addresses and policy ids. Under
   Vault Controls, **Claim Fills** switches between Manual (the business presses
   Pay for each claim) and Auto (the page pays the queue by itself, clears
-  cancelled claims, and sends the fees owed to the fee address once 1 tUSD or
+  cancelled claims, and sends the fees owed to the fee address once 1 tUSDCx or
   more has built up and no claim can be paid, signing with the vault's API
   key). Auto asks for the API
   key, keeps it in the page's memory only, and runs while the browser tab
@@ -253,7 +271,7 @@ behind their points before they claim:
 
 ```json
 {
-  "token": "tUSD",
+  "token": "tUSDCx",
   "vaultBalance": "10000",
   "available": "9848.5",
   "maxUsdPerClaim": "98.485",
@@ -306,6 +324,10 @@ decimals, so its amounts and points are whole numbers.
 | The terms (contracts-library Settings) | `addr_test1wpdjjn9watru9p3awd7q4veudpgu9j3z233ga29k44q9pzqjvht0u` | `5b294caeeac7c2863d737c0ab33c6851c2ca2254628ea8b6ad405088` |
 | The approval keys (contracts-library Settings) | `addr_test1wrucl5ua9rrtqdc3hqxm4scm9amr6xykjq3tkwyyc84hxrs45w3kh` | `f98fd39d28c6b03711b80dbac31b2f763d18969022bb3884c1eb730e` |
 | The demo stablecoin, tUSD (a native script anyone can mint) | | `d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf` |
+
+This demo vault was created with **tUSD**, the demo token's name before it
+was renamed **tUSDCx** to match USDCx, and is being retired. The interface now
+mints and shows tUSDCx only, on both desks.
 
 Its life so far, on chain:
 

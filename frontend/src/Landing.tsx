@@ -1,6 +1,6 @@
 /** The Over the Counter front page: the platform's desks, one card each. */
 
-export type Desk = "cash-out" | "asset-proxy";
+export type Desk = "cash-out" | "otc" | "asset-proxy";
 
 type Props = { onOpen: (desk: Desk) => void };
 
@@ -12,15 +12,18 @@ export function Landing({ onOpen }: Props) {
       </section>
 
       <div className="desks">
-        <article className="desk">
+        <article className="desk desk-live">
           <div className="desk-head">
-            <span className="desk-mark desk-mark-otc" aria-hidden="true" />
-            <span className="chip">Coming soon</span>
+            <span className="desk-mark" aria-hidden="true" />
+            <span className="chip chip-ok">Testnet preview</span>
           </div>
           <h3>OTC Desk</h3>
-          <p className="muted">Over-the-counter trades, settled directly between two parties.</p>
-          <button type="button" className="button plain" disabled>
-            Coming soon
+          <p className="muted">
+            Trade ADA against a stablecoin in blocks from $25,000. Both sides swap in one transaction on Cardano, so
+            nobody holds your funds in between. Add a security specialist as witness for an independent review.
+          </p>
+          <button type="button" className="button primary" onClick={() => onOpen("otc")}>
+            Open OTC Desk
           </button>
         </article>
 

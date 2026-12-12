@@ -1,5 +1,6 @@
 import { TxBuilder } from "@meshsdk/core";
 import {
+  demoToken,
   findProxied,
   MAX_PROXY_ASSETS,
   type Proxied,
@@ -206,7 +207,7 @@ export function AssetProxyView() {
         </p>
       </Card>
 
-      <WalletCard role="business" tokenName="tUSD" />
+      <WalletCard role="business" tokenName={tokenLabel(demoToken().name)} />
       {!cold && <p className="fine center">Connect your cold wallet, the one that holds the assets.</p>}
 
       {problem && (

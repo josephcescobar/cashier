@@ -562,10 +562,10 @@ export function vaultScripts(deployment: VaultDeployment, networkId: number): Va
 
 const DEMO_TOKEN_SCRIPT: NativeScript = { type: "all", scripts: [] };
 
-/** "tUSD" in hex. */
-const DEMO_TOKEN_NAME = "74555344";
+/** "tUSDCx" in hex: the demo token stands in for USDCx, on both desks. */
+export const DEMO_TOKEN_NAME = "745553444378";
 
-/** The freely mintable demo token. */
+/** The freely mintable demo token, tUSDCx. */
 export function demoToken(): { policyId: string; name: string; unit: string } {
   const policyId = resolveNativeScriptHash(DEMO_TOKEN_SCRIPT);
   return { policyId, name: DEMO_TOKEN_NAME, unit: policyId + DEMO_TOKEN_NAME };
@@ -1542,7 +1542,7 @@ function jsonToData(value: Json): Data {
   return mConStr(index, fields.map(jsonToData));
 }
 
-/** Build the transaction that mints `amount` of the demo token to the payer. */
+/** Build the transaction that mints `amount` of the demo token, tUSDCx, to the payer. */
 export async function mintDemoToken(chain: Chain, payer: TxWallet, amount: bigint): Promise<BuiltTx> {
   const builder = new TxBuilder(chain);
   const parts = [

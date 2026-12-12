@@ -27,7 +27,7 @@ type Chain = { provider: CashierProvider; network: NetworkInput };
 export type VaultInfo = {
   /** The vault's name, when its record gives one. */
   name?: string;
-  /** The stablecoin claims are paid in, by name when it has one ("tUSD"). */
+  /** The stablecoin claims are paid in, by name when it has one ("tUSDCx"). */
   token: string;
   /** Everything the vault holds. */
   vaultBalance: string;

@@ -7,6 +7,7 @@ import { REPO } from "./links";
 import { AssetProxyView } from "./views/AssetProxyView";
 import { BusinessView } from "./views/BusinessView";
 import { LearnView } from "./views/LearnView";
+import { OtcDeskView } from "./views/OtcDeskView";
 import { Card, TxLink } from "./views/parts";
 import { VaultView } from "./views/VaultView";
 
@@ -17,11 +18,19 @@ const TABS: [Tab, string, string][] = [
   ["member", "Learn", "all information about our services"],
 ];
 
-/** The desk the address names (#cash-out), or none for the front page. */
+const DESKS: Desk[] = ["cash-out", "otc", "asset-proxy"];
+
+/** The desk the address names (#cash-out, #otc, #asset-proxy), or none for the front page. */
 function deskFromHash(): Desk | null {
-  const { hash } = window.location;
-  return hash === "#cash-out" ? "cash-out" : hash === "#asset-proxy" ? "asset-proxy" : null;
+  const named = window.location.hash.slice(1) as Desk;
+  return DESKS.includes(named) ? named : null;
 }
+
+const SUBTITLES: Record<Desk, string> = {
+  "cash-out": "Cash Out Desk · your dollar backed points cash out solution",
+  otc: "OTC Desk · block trades of ADA, settled on chain",
+  "asset-proxy": "Asset Proxy · cold storage assets, hot wallet utility",
+};
 
 export function Shell() {
   const { chain, chainError, busy, error, clearError, activity } = useApp();
@@ -52,13 +61,7 @@ export function Shell() {
                 Over the Counter
               </button>
             </h1>
-            <p>
-              {desk === "cash-out"
-                ? "Cash Out Desk · your dollar backed points cash out solution"
-                : desk === "asset-proxy"
-                  ? "Asset Proxy · cold storage assets, hot wallet utility"
-                  : "Trade and cash out, over the counter"}
-            </p>
+            <p>{desk ? SUBTITLES[desk] : "Trade and cash out, over the counter"}</p>
           </div>
         </div>
         <div className="top-right">
@@ -113,7 +116,11 @@ export function Shell() {
             </div>
           )}
 
-          {desk === "asset-proxy" ? (
+          {desk === "otc" ? (
+            <main>
+              <OtcDeskView />
+            </main>
+          ) : desk === "asset-proxy" ? (
             <main>
               <AssetProxyView />
             </main>

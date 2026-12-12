@@ -126,22 +126,22 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
           <li>Approve the connection when your wallet asks you to.</li>
         </ol>
         <p className="muted">
-          Once connected, My Wallet shows your wallet's name, its address, and its balances of test ADA and tUSD. To
+          Once connected, My Wallet shows your wallet's name, its address, and its balances of test ADA and tUSDCx. To
           disconnect, select <strong>Disconnect</strong>. This browser reconnects the same wallet on your next visit.
         </p>
       </Card>
 
       <Card collapsible title="Step 4: Get the stablecoin">
         <p>
-          Vaults pay claims in a stablecoin. On the test network that is <strong>tUSD</strong>, a demo token that
+          Vaults pay claims in a stablecoin. On the test network that is <strong>tUSDCx</strong>, a demo token that
           stands in for a real stablecoin. It has no value, and anyone can mint it.
         </p>
         <ol className="howto">
           <li>
-            In <strong>My Wallet</strong>, select <strong>Mint 10,000 tUSD</strong>.
+            In <strong>My Wallet</strong>, select <strong>Mint 10,000 tUSDCx</strong>.
           </li>
           <li>Approve the transaction in your wallet.</li>
-          <li>Wait for your tUSD balance to update. Repeat if you want to fund your vault with more.</li>
+          <li>Wait for your tUSDCx balance to update. Repeat if you want to fund your vault with more.</li>
         </ol>
         <p className="fine">Minting requires at least 2 test ADA in your wallet.</p>
       </Card>
@@ -161,14 +161,14 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
               "My rewards vault",
             ],
             ["Points", "The number of points in your exchange rate.", "10"],
-            ["are worth (tUSD)", "What that number of points is worth.", "1"],
+            ["are worth (tUSDCx)", "What that number of points is worth.", "1"],
             [
-              "Max claim size (tUSD)",
+              "Max claim size (tUSDCx)",
               "The largest single claim a member can submit while the vault's available balance is at the level below, or under it.",
               "25",
             ],
             [
-              "Vault balance (tUSD)",
+              "Vault balance (tUSDCx)",
               "The available balance that the max claim size applies to. Above this balance, the largest claim grows in proportion.",
               "2500",
             ],
@@ -187,15 +187,15 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
         <Reference
           head={["Available in the vault", "Largest claim"]}
           rows={[
-            ["2,500 tUSD or less", "25 tUSD"],
-            ["10,000 tUSD", "100 tUSD"],
-            ["50,000 tUSD", "500 tUSD"],
+            ["2,500 tUSDCx or less", "25 tUSDCx"],
+            ["10,000 tUSDCx", "100 tUSDCx"],
+            ["50,000 tUSDCx", "500 tUSDCx"],
           ]}
         />
         <h3>Good to know</h3>
         <ul className="plain">
           <li>You can change these terms later, with notice to your members. See step 6.</li>
-          <li>Amounts in tUSD can have up to 6 decimal places, and points up to 2.</li>
+          <li>Amounts in tUSDCx can have up to 6 decimal places, and points up to 2.</li>
           <li>
             The claim frequency is published with your terms and applied by your platform when it approves a claim. The
             platform integration guide explains how.
@@ -272,7 +272,7 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
             Open <strong>Vault Funding</strong>.
           </li>
           <li>
-            Enter the amount of tUSD to add and select <strong>Fund</strong>.
+            Enter the amount of tUSDCx to add and select <strong>Fund</strong>.
           </li>
           <li>Approve the transaction in your wallet.</li>
         </ol>
@@ -382,9 +382,9 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
               "Request test ADA from the faucet.",
             ],
             [
-              "Fund is unavailable: the wallet holds less tUSD than the amount",
+              "Fund is unavailable: the wallet holds less tUSDCx than the amount",
               "You entered more than your wallet holds.",
-              "Mint more tUSD (step 4) or enter a smaller amount.",
+              "Mint more tUSDCx (step 4) or enter a smaller amount.",
             ],
             [
               "A transaction was not approved or did not confirm",

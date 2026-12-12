@@ -83,6 +83,7 @@ export function disconnect(role: Role): void {
   saveExtension(role, null);
 }
 
+/** `demo` is the demo stablecoin, tUSDCx. */
 export type Balance = { lovelace: bigint; demo: bigint };
 
 export async function balanceOf(chain: Chain, address: string): Promise<Balance> {

@@ -147,6 +147,7 @@ export function ManageVault() {
   const { pool, terms, pending, tickets, keys } = data;
   const { state } = pool;
   const token = tokenLabel(deployment.stable.name);
+  const held = balances.business?.demo ?? 0n;
   const units = unitsOf(deployment);
   const coin = (value: bigint) => amount(value, units.stableDecimals);
   const key = business?.keyHash ?? "";
@@ -230,8 +231,8 @@ export function ManageVault() {
               noWallet ??
               (fundAmount === null || fundAmount === 0n
                 ? "enter an amount"
-                : fundAmount > (balances.business?.demo ?? 0n)
-                  ? `the wallet holds ${coin(balances.business?.demo ?? 0n)} ${token}`
+                : fundAmount > held
+                  ? `the wallet holds ${coin(held)} ${token}`
                   : null)
             }
           >

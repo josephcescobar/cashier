@@ -49,7 +49,7 @@ app.get("/api/vault", async (_req, res) => {
 });`;
 
 const INFO_RESPONSE = `{
-  "token": "tUSD",
+  "token": "tUSDCx",
   "vaultBalance": "10000",
   "available": "9848.5",
   "maxUsdPerClaim": "98.485",
