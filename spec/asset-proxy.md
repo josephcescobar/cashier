@@ -100,7 +100,7 @@ by stake key, and says so.
 ## Test NFTs
 
 So that the desk can be tried, the interface mints test NFTs to the connected
-wallet: three at a time, one of each, named `TestNFT-` and six random hex
+wallet, from the wallet section of every desk: three at a time, one of each, named `TestNFT-` and six random hex
 digits, with CIP-25 metadata (a name and a small picture) so that wallets show
 them. Their policy is a native script with no conditions (`atLeast 0` of
 nothing), a policy of its own beside the demo stablecoins', so anyone can mint

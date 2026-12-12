@@ -4,7 +4,6 @@ import {
   findReceived,
   hasForeignStake,
   MAX_PROXY_ASSETS,
-  mintTestNfts,
   type Proxied,
   type Received,
   proxyAddress,
@@ -59,7 +58,7 @@ const TABS: [Tab, string, string][] = [
 ];
 
 export function AssetProxyView() {
-  const { chain, wallets, balances, run, send } = useApp();
+  const { chain, wallets, run, send } = useApp();
   const cold = wallets.business;
   const [tab, setTab] = useState<Tab>("assets");
   const [hotText, setHotText] = useState("");
@@ -207,15 +206,6 @@ export function AssetProxyView() {
       reloadSoon();
     });
 
-  // Something to delegate, for trying the desk: test NFTs anyone can mint.
-  const TEST_NFTS = 3;
-  const mintNfts = () =>
-    void run("Mint test NFTs", async (report) => {
-      const { built } = await mintTestNfts(chain!, cold!.wallet, TEST_NFTS);
-      await send(`${TEST_NFTS} test NFTs minted`, built, [cold!], report);
-      reloadSoon();
-    });
-
   const bringBack = (p: Proxied) =>
     void run("Bring assets back", async (report) => {
       const built = await returnAssets(chain!, cold!.wallet, p.utxos);
@@ -249,18 +239,7 @@ export function AssetProxyView() {
       </p>
 
       {tab === "assets" && (
-        <WalletCard
-          role="business"
-          minting={
-            <Action
-              kind="plain"
-              onClick={mintNfts}
-              why={(balances.business?.lovelace ?? 0n) < 5_000_000n ? "needs tADA first" : null}
-            >
-              Mint {TEST_NFTS} test NFTs
-            </Action>
-          }
-        >
+        <WalletCard role="business" onMinted={reloadSoon}>
           <Part
             title="My Delegated Assets"
             aside={

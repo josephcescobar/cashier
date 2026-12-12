@@ -1,4 +1,4 @@
-import { DEMO_COINS, demoToken, mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
+import { DEMO_COINS, demoToken, mintDemoToken, mintTestNfts, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
 import { type ReactNode, useState } from "react";
 
 import { useApp } from "../app";
@@ -95,12 +95,15 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
  * Whatever is given as `children` follows the wallet in the same card: a
  * section that is about this wallet, such as its orders.
  */
+/** How many test NFTs one press of the button mints. */
+const TEST_NFTS = 3;
+
 export function WalletCard({
   role,
   stable,
   decimals,
   collapsible = false,
-  minting,
+  onMinted,
   children,
 }: {
   role: Role;
@@ -109,8 +112,8 @@ export function WalletCard({
   /** The stablecoins' decimal places. By default those of the open vault, else a new vault's. */
   decimals?: number;
   collapsible?: boolean;
-  /** More buttons that mint to this wallet, shown after the stablecoins' once it is connected. */
-  minting?: ReactNode;
+  /** Called once test NFTs have been minted to this wallet, for a desk that lists what the wallet holds. */
+  onMinted?: () => void;
   children?: ReactNode;
 }) {
   const { chain, vault, wallets, balances, disconnectRole, run, send } = useApp();
@@ -208,7 +211,22 @@ export function WalletCard({
               Mint 10,000 {coin}
             </Action>
           ))}
-        {minting}
+        {/* Test NFTs, to delegate on the Delegation Desk: offered wherever the wallet is, beside the stablecoins. */}
+        {role === "business" && (
+          <Action
+            kind="plain"
+            why={lovelace < 5_000_000n ? "needs tADA first" : null}
+            onClick={() =>
+              void run("Mint test NFTs", async (report) => {
+                const { built } = await mintTestNfts(chain!, wallet.wallet, TEST_NFTS);
+                await send(`${TEST_NFTS} test NFTs minted`, built, [wallet], report);
+                onMinted?.();
+              })
+            }
+          >
+            Mint {TEST_NFTS} test NFTs
+          </Action>
+        )}
       </div>
       {children}
     </Card>

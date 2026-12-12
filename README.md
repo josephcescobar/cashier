@@ -36,8 +36,8 @@ key. The asset keeps its utility wherever holdings are checked by stake key
 (token-gated access, snapshots, airdrops) without leaving cold storage. Wallet
 software does not show a delegation, so the desk is where both sides see it:
 what a wallet delegated and to whom, and what was delegated to it and from
-whom. It uses no validator. To try it, the desk mints test NFTs to the
-connected wallet. See [`spec/asset-proxy.md`](spec/asset-proxy.md).
+whom. It uses no validator. To try it, the wallet section of every desk
+mints test NFTs to the connected wallet. See [`spec/asset-proxy.md`](spec/asset-proxy.md).
 
 ## Team
 
