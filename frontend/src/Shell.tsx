@@ -162,12 +162,12 @@ export function Shell() {
             type="button"
             className="link inline"
             onClick={() => {
-              // The guides are on the Learn tab of the Cash Out Desk.
+              // The guides are on the Learn About tab of the Cash Out Desk.
               setTab("member");
               setDesk("cash-out");
             }}
           >
-            How it works
+            Learn About
           </button>
           {" · "}
           <a href={`${REPO}/blob/master/docs/terms-of-service.md`} target="_blank" rel="noreferrer">Terms</a>
