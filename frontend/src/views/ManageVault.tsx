@@ -429,7 +429,11 @@ export function ManageVault() {
         </div>
       </Card>
 
-      <Card collapsible title="Keys">
+      <Card
+        collapsible
+        title="Keys"
+        tip="This is where you see the keys that can approve claims and payments, and create or replace the API key for your platform's server."
+      >
         <p className="muted">
           Two keys can approve claims and payments on this vault: your wallet's own key, and one API key for your
           platform's server. Only your wallet can pause, close or change the keys.
