@@ -42,9 +42,18 @@ type Holdings = {
   listed: Set<string>;
 };
 
+/** The desk's two sections, chosen with the same buttons as the Cash Out Desk's. */
+type Tab = "assets" | "how";
+
+const TABS: [Tab, string, string][] = [
+  ["assets", "My Delegated Assets", "See and manage the assets you have delegated."],
+  ["how", "How it works", "Learn how it works and the benefits of delegating assets from cold to hot wallets."],
+];
+
 export function AssetProxyView() {
   const { chain, wallets, run, send } = useApp();
   const cold = wallets.business;
+  const [tab, setTab] = useState<Tab>("assets");
   const [hotText, setHotText] = useState("");
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [holdings, setHoldings] = useState<Holdings | null>(null);
@@ -157,8 +166,20 @@ export function AssetProxyView() {
 
   return (
     <>
-      {/* What the wallet has delegated comes first, with the explanation beside it. */}
-      <div className="proxy-top">
+      <nav className="tabs two" aria-label="Sections">
+        {TABS.map(([id, label, note]) => (
+          <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
+            <span>{label}</span>
+            <small>{note}</small>
+          </button>
+        ))}
+      </nav>
+      <p className="fine center">
+        Asset Proxy is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
+        assets that have real value.
+      </p>
+
+      {tab === "assets" && (
         <Card
           title="My Delegated Assets"
           aside={
@@ -218,65 +239,12 @@ export function AssetProxyView() {
             })
           )}
         </Card>
+      )}
 
-        <Card
-          collapsible
-          title="How it works"
-          tip="What Asset Proxy does, step by step, and what to know before you use it."
-        >
-          <p>
-            Keep your assets in cold storage and still use them from a hot wallet. Asset Proxy lets a hot wallet count as
-            the holder of assets that only your cold wallet can move.
-          </p>
-          <ol className="howto">
-            <li>
-              <strong>Connect your cold wallet</strong>, the one that holds the assets, and enter your hot wallet's
-              stake address.
-            </li>
-            <li>
-              <strong>Proxy the assets.</strong> Your cold wallet sends them to a proxy address made of two parts: your
-              cold wallet's spending key and your hot wallet's stake key.
-            </li>
-            <li>
-              <strong>Use them from the hot wallet.</strong> Apps that look up holdings by stake key, such as token-gated
-              access, holder checks and snapshots, now see the hot wallet as the holder.
-            </li>
-            <li>
-              <strong>Bring them back at any time.</strong> One signature from the cold wallet returns them to its own
-              address.
-            </li>
-          </ol>
-          <h3>Good to know</h3>
-          <ul className="plain">
-            <li>
-              <strong>Only the cold wallet can move the assets.</strong> The hot wallet cannot send, sell or list them,
-              even if it is compromised.
-            </li>
-            <li>
-              <strong>It works with apps that check by stake key.</strong> An app that needs the asset inside the
-              connected wallet, to list it or deposit it, will not see it.
-            </li>
-            <li>
-              <strong>tADA at the proxy address is staked by the hot wallet,</strong> which also receives its rewards. The
-              desk sends only the small amount of tADA that must travel with the assets.
-            </li>
-            <li>
-              <strong>The hot wallet is not asked.</strong> A proxy address can name any stake key, so check the stake
-              address before you sign.
-            </li>
-          </ul>
-        </Card>
-      </div>
-      {/* Not behind the fold: it is the one thing to know before using the desk. */}
-      <p className="fine center">
-        Asset Proxy is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
-        assets that have real value.
-      </p>
+      {tab === "assets" && <WalletCard role="business" />}
+      {tab === "assets" && !cold && <p className="fine center">Connect your cold wallet, the one that holds the assets.</p>}
 
-      <WalletCard role="business" />
-      {!cold && <p className="fine center">Connect your cold wallet, the one that holds the assets.</p>}
-
-      {problem && (
+      {tab === "assets" && problem && (
         <div className="banner error" role="alert">
           <span>Your wallet's assets could not be read: {problem}</span>
           <button type="button" className="link" onClick={() => void load()}>
@@ -285,7 +253,7 @@ export function AssetProxyView() {
         </div>
       )}
 
-      {cold && (
+      {tab === "assets" && cold && (
         <Card title="Proxy assets">
           <Field
             label="Hot wallet"
@@ -383,6 +351,51 @@ export function AssetProxyView() {
         </Card>
       )}
 
+      {tab === "how" && (
+        <Card title="How it works">
+          <p>
+            Keep your assets in cold storage and still use them from a hot wallet. Asset Proxy lets a hot wallet count as
+            the holder of assets that only your cold wallet can move.
+          </p>
+          <ol className="howto">
+            <li>
+              <strong>Connect your cold wallet</strong>, the one that holds the assets, and enter your hot wallet's
+              stake address.
+            </li>
+            <li>
+              <strong>Proxy the assets.</strong> Your cold wallet sends them to a proxy address made of two parts: your
+              cold wallet's spending key and your hot wallet's stake key.
+            </li>
+            <li>
+              <strong>Use them from the hot wallet.</strong> Apps that look up holdings by stake key, such as token-gated
+              access, holder checks and snapshots, now see the hot wallet as the holder.
+            </li>
+            <li>
+              <strong>Bring them back at any time.</strong> One signature from the cold wallet returns them to its own
+              address.
+            </li>
+          </ol>
+          <h3>Good to know</h3>
+          <ul className="plain">
+            <li>
+              <strong>Only the cold wallet can move the assets.</strong> The hot wallet cannot send, sell or list them,
+              even if it is compromised.
+            </li>
+            <li>
+              <strong>It works with apps that check by stake key.</strong> An app that needs the asset inside the
+              connected wallet, to list it or deposit it, will not see it.
+            </li>
+            <li>
+              <strong>tADA at the proxy address is staked by the hot wallet,</strong> which also receives its rewards. The
+              desk sends only the small amount of tADA that must travel with the assets.
+            </li>
+            <li>
+              <strong>The hot wallet is not asked.</strong> A proxy address can name any stake key, so check the stake
+              address before you sign.
+            </li>
+          </ul>
+        </Card>
+      )}
     </>
   );
 }
