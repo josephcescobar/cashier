@@ -6,6 +6,44 @@ export type Desk = "cash-out" | "otc" | "delegation";
 
 type Props = { onOpen: (desk: Desk) => void };
 
+/** Who the platform works with: their logos, as files in public/partners, and where each leads. */
+const PARTNERS = [
+  { name: "BETTER", logo: "/partners/better.svg", href: "https://betterweb3.io/", width: 104 },
+  { name: "Draper Dragon", logo: "/partners/draperdragon.png", href: "https://www.draperdragon.com/", width: 175 },
+];
+
+/** Enough of them, alternating, to be wider than the page, so the row can run without a gap. */
+const ROW = Array.from({ length: 4 }, () => PARTNERS).flat();
+
+/**
+ * The partners' logos in one row that runs from right to left without end.
+ * The row is there twice, side by side, and slides by exactly one row's
+ * width, so the end of the run is the same picture as its start. With motion
+ * turned down in the system's settings it stands still, centred.
+ */
+function WorkingWith() {
+  return (
+    <section className="working-with" aria-label="Working with">
+      <p className="working-with-label">Working with:</p>
+      <div className="marquee">
+        <div className="marquee-track">
+          {[0, 1].map((copy) => (
+            <ul className="marquee-row" key={copy} aria-hidden={copy === 1 || undefined}>
+              {ROW.map((partner, i) => (
+                <li key={i}>
+                  <a href={partner.href} target="_blank" rel="noreferrer" tabIndex={copy === 1 || i >= PARTNERS.length ? -1 : undefined}>
+                    <img src={partner.logo} alt={partner.name} width={partner.width} height={28} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function Landing({ onOpen }: Props) {
   return (
     <main className="landing">
@@ -58,6 +96,8 @@ export function Landing({ onOpen }: Props) {
           </button>
         </article>
       </div>
+
+      <WorkingWith />
     </main>
   );
 }

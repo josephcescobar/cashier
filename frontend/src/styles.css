@@ -247,6 +247,27 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .edge.up { color: var(--accent); }
 .edge.down { color: var(--danger); }
 .landing { gap: 20px; }
+
+/* "Working with:": the partners' logos in a row that runs without end. */
+.working-with { margin-top: 18px; padding: 26px 0 8px; border-top: 1px solid var(--line); }
+.working-with-label { text-align: center; font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 22px; }
+/* The row fades out at both edges, so logos arrive and leave softly. */
+.marquee { overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent); }
+.marquee-track { display: flex; width: max-content; animation: marquee 32s linear infinite; }
+.marquee:hover .marquee-track, .marquee:focus-within .marquee-track { animation-play-state: paused; }
+.marquee-row { display: flex; align-items: center; gap: 64px; padding: 0 64px 0 0; margin: 0; list-style: none; flex: none; }
+.marquee-row a { display: block; line-height: 0; border-radius: 4px; }
+.marquee-row a:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+/* The logos are drawn in one ink on this light page, as their owners' own light pages draw them. */
+.marquee-row img { height: 28px; width: auto; display: block; filter: brightness(0); opacity: 0.72; transition: opacity 0.15s; }
+.marquee-row a:hover img { opacity: 1; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .marquee { -webkit-mask-image: none; mask-image: none; }
+  .marquee-track { animation: none; width: auto; justify-content: center; }
+  .marquee-row { flex-wrap: wrap; justify-content: center; padding: 0; row-gap: 20px; }
+  .marquee-row[aria-hidden], .marquee-row li:nth-child(n + 3) { display: none; }
+}
 .landing-hero { display: flex; flex-direction: column; gap: 6px; padding-top: 24px; }
 .landing-hero h2 { font-size: 26px; letter-spacing: -0.01em; }
 .desks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
