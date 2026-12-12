@@ -75,7 +75,11 @@ cashier/
 
 The platform's second desk trades in blocks too large for Cardano's DEX pools,
 on three pairs: ADA against USDCx, ADA against USDM, and USDM against USDCx
-(on test networks, the demo tokens tUSDCx and tUSDM). A maker posts a firm
+(on test networks, the demo tokens tUSDCx and tUSDM). The page has four tabs:
+the **Global Orderbook**, which lists every open order on every pair, the
+largest first, with a filter by kind; and one tab for each kind of order,
+**ADA to Stable**, **Stable to ADA** and **Stable to Stable**, where an order
+of that kind is posted and the open ones are listed. A maker posts a firm
 quote, public or private to one wallet, with an optional expiry; a taker fills
 it whole in one transaction that pays the maker and the desk's fee (0.25%
 below $100,000, 0.15% to $1,000,000, 0.10% above). Nobody holds anyone's funds

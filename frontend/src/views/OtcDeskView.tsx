@@ -36,7 +36,8 @@ import { WalletCard } from "./WalletCard";
 // are ADA against each stablecoin, and one stablecoin against the other. The
 // page is laid out by what a trader comes to do (ADA to Stable, Stable to
 // ADA, Stable to Stable) and picks the pair from that. On the test networks
-// the stablecoins are tUSDCx and tUSDM, standing in for USDCx and USDM.
+// the stablecoins are tUSDCx and tUSDM, standing in for USDCx and USDM. The
+// first tab, the Global Orderbook, lists every pair's open offers together.
 
 const MINUTE = 60_000;
 const EXPIRIES: [number | null, string][] = [
@@ -71,7 +72,7 @@ type Way = "adaToStable" | "stableToAda" | "stableToStable";
 const WAYS: [Way, string, string][] = [
   ["adaToStable", "ADA to Stable", "Sell ADA for a stablecoin"],
   ["stableToAda", "Stable to ADA", "Sell a stablecoin for ADA"],
-  ["stableToStable", "Stable to Stable", "Swap one stablecoin for the other"],
+  ["stableToStable", "Stable to Stable", "Swap between stablecoins"],
 ];
 
 /** The pair a way trades on, given the stablecoin chosen for the ADA ways. */
@@ -367,51 +368,195 @@ function PostOffer({
   );
 }
 
+/** The way an offer trades, as the tab it is posted from names it. */
+const wayOf = (offer: Offer, pair: Pair): Way =>
+  twoCoins(pair) ? "stableToStable" : offer.side === "sellBase" ? "adaToStable" : "stableToAda";
+
+const WAY_NAMES: Record<Way, string> = Object.fromEntries(WAYS.map(([id, label]) => [id, label])) as Record<Way, string>;
+
+/** Orders offers the largest first, by what the trade is worth. */
+const bySize = (a: OfferUtxo, b: OfferUtxo) => {
+  const [x, y] = [notionalOf(a.offer), notionalOf(b.offer)];
+  return x === y ? 0 : x > y ? -1 : 1;
+};
+
+/** Whether the connected wallet may see an offer: a private one shows only to its two parties. */
+const canSee = (offer: Offer, mine: string | null) =>
+  offer.taker === null || offer.taker === mine || paymentKeyHash(offer.maker) === mine;
+
+/** One open offer, as a table row, with the button to take it or, for its maker, to cancel it. */
+function OfferRow({
+  desk,
+  pair,
+  entry,
+  feeIn,
+  compact = false,
+  onChanged,
+}: {
+  desk: Desk;
+  pair: Pair;
+  entry: OfferUtxo;
+  /** The coin the desk fee is paid in when the offer is filled. */
+  feeIn: FeeIn;
+  /** The short row of the Global Orderbook: what kind of order, what it sells and asks, and its size. */
+  compact?: boolean;
+  onChanged: () => void;
+}) {
+  const { wallets, run, send, now } = useApp();
+  const wallet = wallets.business;
+  const { ref, offer } = entry;
+  const isMine = wallet !== undefined && paymentKeyHash(offer.maker) === wallet.keyHash;
+  const left = offer.expiresAt === null ? null : untilText(offer.expiresAt, now);
+  const expired = offer.expiresAt !== null && left === null;
+  const terms = fillTerms(offer, twoCoins(pair) ? feeIn : "stable");
+  const witnessed = offer.witness !== null;
+  const take = () => {
+    // Fees are on top of what the taker pays, or out of what they get.
+    const paid = terms.pays > offer.ask ? " (fees included)" : "";
+    const got = terms.gets < offer.give ? " (after fees)" : "";
+    const pays = (offer.side === "sellBase" ? stableText(pair, terms.pays) : baseText(pair, terms.pays)) + paid;
+    const gets = (offer.side === "sellBase" ? baseText(pair, terms.gets) : stableText(pair, terms.gets)) + got;
+    const question = witnessed
+      ? `Accept this witnessed trade? You put in ${pays} now. Once the witness approves, you receive ${gets}. If the witness rejects it, or does not decide within ${duration(REVIEW_WINDOW_MS)}, you get your funds back with no fees.`
+      : `Fill this offer? You pay ${pays} and receive ${gets}, in one transaction.`;
+    if (!window.confirm(question)) return;
+    void run(witnessed ? "Accept trade" : "Fill offer", async (report) => {
+      const built = witnessed
+        ? (await desk.accept(wallet!.wallet, ref)).built
+        : (await desk.fill(wallet!.wallet, ref, terms.feeIn)).built;
+      await send(witnessed ? "Accept a witnessed OTC trade" : "Fill an OTC offer", built, [wallet!], report);
+      onChanged();
+    });
+  };
+  const marks = (
+    <>
+      {offer.taker !== null && <span className="chip">Private</span>} {witnessed && <span className="chip chip-ok">Witnessed</span>}{" "}
+      {expired ? (
+        <span className="chip chip-warn">Expired</span>
+      ) : left ? (
+        <span className="fine" title={dateTime(offer.expiresAt!)}>
+          {left} left
+        </span>
+      ) : (
+        !compact && <span className="fine">No expiry</span>
+      )}
+    </>
+  );
+  return (
+    <tr>
+      {compact ? (
+        <>
+          <td>
+            <span className="chip">{WAY_NAMES[wayOf(offer, pair)]}</span>
+          </td>
+          <td>{selling(offer, pair)}</td>
+          <td>{offer.side === "sellBase" ? stableText(pair, offer.ask) : baseText(pair, offer.ask)}</td>
+          <td className="num">{priceOf(offer).toFixed(4)}</td>
+          <td className="num">{dollars(notionalOf(offer))}</td>
+          <td>{marks}</td>
+        </>
+      ) : (
+        <>
+          <td>{selling(offer, pair)}</td>
+          <td className="num">{priceOf(offer).toFixed(4)}</td>
+          <td className="num">{dollars(notionalOf(offer))}</td>
+          <td className="num">
+            {dollars(terms.fee + terms.witnessFee)}
+            {witnessed && <div className="fine">incl. witness {dollars(terms.witnessFee)}</div>}
+          </td>
+          <td>
+            {marks}
+            <div className="fine">
+              Maker <Ident value={offer.maker} keep={6} />
+            </div>
+            {witnessed && <div className="fine">Witness {witnessName(offer.witness!)}</div>}
+          </td>
+        </>
+      )}
+      <td>
+        {isMine ? (
+          <Action
+            kind="plain"
+            onClick={() =>
+              void run("Cancel offer", async (report) => {
+                await send("Cancel an OTC offer", await desk.cancel(wallet!.wallet, ref), [wallet!], report);
+                onChanged();
+              })
+            }
+          >
+            Cancel
+          </Action>
+        ) : compact && !wallet ? (
+          // The orderbook says once, above the list, that a wallet is needed.
+          <button type="button" className="button primary" disabled title="Connect your wallet to take this order">
+            {witnessed ? "Accept" : "Fill"}
+          </button>
+        ) : (
+          <Action why={!wallet ? "connect your wallet" : expired ? "expired" : null} onClick={take}>
+            {witnessed ? "Accept" : "Fill"}
+          </Action>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** The column headings of a list of offers; the Global Orderbook's is the compact one. */
+function OfferHead({ compact = false }: { compact?: boolean }) {
+  return (
+    <thead>
+      {compact ? (
+        <tr>
+          <th>Order</th>
+          <th>Selling</th>
+          <th>Asking</th>
+          <th className="num">Price</th>
+          <th className="num">Size</th>
+          <th />
+          <th />
+        </tr>
+      ) : (
+        <tr>
+          <th>Selling</th>
+          <th className="num">Price</th>
+          <th className="num">Size</th>
+          <th className="num">Fees</th>
+          <th>Terms</th>
+          <th />
+        </tr>
+      )}
+    </thead>
+  );
+}
+
+/** The open offers of one way: the ones posted from its tab, by anyone. */
 function OfferBook({
   desk,
   pair,
-  mySide,
+  way,
   offers,
   problem,
   onChanged,
 }: {
   desk: Desk;
   pair: Pair;
-  /** The side the trader's own offers take here, or null where both sides are shown. */
-  mySide: Side | null;
+  way: Way;
   offers: OfferUtxo[] | null;
   problem: string | null;
   onChanged: () => void;
 }) {
-  const { wallets, run, send, now } = useApp();
-  const wallet = wallets.business;
-  const mine = wallet?.keyHash ?? null;
+  const { wallets } = useApp();
+  const mine = wallets.business?.keyHash ?? null;
   // Where both sides are stablecoins, the taker chooses which one pays the desk fee.
   const [feeIn, setFeeIn] = useState<FeeIn>("stable");
 
-  // Private offers are shown only to the two parties. On an ADA way, the
-  // offers shown are the ones that trade the trader's way: other people's
-  // offers they can take, and their own offers, which sell what they sell.
-  const visible = (offers ?? []).filter(({ offer }) => {
-    const isMine = paymentKeyHash(offer.maker) === mine;
-    if (offer.taker !== null && offer.taker !== mine && !isMine) return false;
-    return mySide === null || (isMine ? offer.side === mySide : offer.side !== mySide);
-  });
-  const trade =
-    mySide === null
-      ? `${pair.base} and ${pair.stable}`
-      : mySide === "sellBase"
-        ? `${pair.base} for ${pair.stable}`
-        : `${pair.stable} for ${pair.base}`;
+  const visible = (offers ?? []).filter(({ offer }) => canSee(offer, mine) && wayOf(offer, pair) === way).sort(bySize);
+  const name = WAY_NAMES[way];
 
   return (
     <Card
       title="Open offers"
-      tip={
-        mySide === null
-          ? "Every offer on the desk you can take or cancel. Private offers show only to their two parties."
-          : `The offers you can take to trade ${trade}, and your own. Private offers show only to their two parties.`
-      }
+      tip={`Every open ${name} offer you can take or cancel. Private offers show only to their two parties. Every way's offers are in the Global Orderbook.`}
     >
       {problem && <p className="warn">{problem}</p>}
       {twoCoins(pair) && (
@@ -428,94 +573,102 @@ function OfferBook({
       {offers === null ? (
         <p className="muted">Reading the desk…</p>
       ) : visible.length === 0 ? (
-        <p className="muted">No open offers to trade {trade} yet. Post one above.</p>
+        <p className="muted">
+          No open {name} offers{twoCoins(pair) ? "" : ` in ${pair.stable}`} yet. Post one above.
+        </p>
       ) : (
         <table>
-          <thead>
-            <tr>
-              <th>Selling</th>
-              <th className="num">Price</th>
-              <th className="num">Size</th>
-              <th className="num">Fees</th>
-              <th>Terms</th>
-              <th />
-            </tr>
-          </thead>
+          <OfferHead />
           <tbody>
-            {visible.map(({ ref, offer }) => {
-              const isMine = paymentKeyHash(offer.maker) === mine;
-              const left = offer.expiresAt === null ? null : untilText(offer.expiresAt, now);
-              const expired = offer.expiresAt !== null && left === null;
-              const terms = fillTerms(offer, twoCoins(pair) ? feeIn : "stable");
-              const witnessed = offer.witness !== null;
-              const take = () => {
-                // Fees are on top of what the taker pays, or out of what they get.
-                const paid = terms.pays > offer.ask ? " (fees included)" : "";
-                const got = terms.gets < offer.give ? " (after fees)" : "";
-                const pays = (offer.side === "sellBase" ? stableText(pair, terms.pays) : baseText(pair, terms.pays)) + paid;
-                const gets = (offer.side === "sellBase" ? baseText(pair, terms.gets) : stableText(pair, terms.gets)) + got;
-                const question = witnessed
-                  ? `Accept this witnessed trade? You put in ${pays} now. Once the witness approves, you receive ${gets}. If the witness rejects it, or does not decide within ${duration(REVIEW_WINDOW_MS)}, you get your funds back with no fees.`
-                  : `Fill this offer? You pay ${pays} and receive ${gets}, in one transaction.`;
-                if (!window.confirm(question)) return;
-                void run(witnessed ? "Accept trade" : "Fill offer", async (report) => {
-                  const built = witnessed
-                    ? (await desk.accept(wallet!.wallet, ref)).built
-                    : (await desk.fill(wallet!.wallet, ref, terms.feeIn)).built;
-                  await send(witnessed ? "Accept a witnessed OTC trade" : "Fill an OTC offer", built, [wallet!], report);
-                  onChanged();
-                });
-              };
-              return (
-                <tr key={`${ref.txHash}#${ref.outputIndex}`}>
-                  <td>{selling(offer, pair)}</td>
-                  <td className="num">{priceOf(offer).toFixed(4)}</td>
-                  <td className="num">{dollars(notionalOf(offer))}</td>
-                  <td className="num">
-                    {dollars(terms.fee + terms.witnessFee)}
-                    {witnessed && <div className="fine">incl. witness {dollars(terms.witnessFee)}</div>}
-                  </td>
-                  <td>
-                    {offer.taker !== null && <span className="chip">Private</span>}{" "}
-                    {witnessed && <span className="chip chip-ok">Witnessed</span>}{" "}
-                    {expired ? (
-                      <span className="chip chip-warn">Expired</span>
-                    ) : left ? (
-                      <span className="fine" title={dateTime(offer.expiresAt!)}>
-                        {left} left
-                      </span>
-                    ) : (
-                      <span className="fine">No expiry</span>
-                    )}
-                    <div className="fine">
-                      Maker <Ident value={offer.maker} keep={6} />
-                    </div>
-                    {witnessed && <div className="fine">Witness {witnessName(offer.witness!)}</div>}
-                  </td>
-                  <td>
-                    {isMine ? (
-                      <Action
-                        kind="plain"
-                        onClick={() =>
-                          void run("Cancel offer", async (report) => {
-                            await send("Cancel an OTC offer", await desk.cancel(wallet!.wallet, ref), [wallet!], report);
-                            onChanged();
-                          })
-                        }
-                      >
-                        Cancel
-                      </Action>
-                    ) : (
-                      <Action why={!wallet ? "connect your wallet" : expired ? "expired" : null} onClick={take}>
-                        {witnessed ? "Accept" : "Fill"}
-                      </Action>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
+            {visible.map((entry) => (
+              <OfferRow
+                key={`${entry.ref.txHash}#${entry.ref.outputIndex}`}
+                desk={desk}
+                pair={pair}
+                entry={entry}
+                feeIn={feeIn}
+                onChanged={onChanged}
+              />
+            ))}
           </tbody>
         </table>
+      )}
+    </Card>
+  );
+}
+
+/** A desk of the OTC Desk with what was last read from it. */
+type DeskBook = { pair: Pair; desk: Desk; offers: OfferUtxo[] };
+
+/** Every open offer on the OTC Desk, on every pair, the largest first. */
+function GlobalOrderbook({
+  books,
+  problem,
+  onChanged,
+}: {
+  /** Null until every desk has been read. */
+  books: DeskBook[] | null;
+  problem: string | null;
+  onChanged: () => void;
+}) {
+  const { wallets } = useApp();
+  const mine = wallets.business?.keyHash ?? null;
+  const [show, setShow] = useState<Way | "all">("all");
+
+  const all = (books ?? [])
+    .flatMap(({ pair, desk, offers }) => offers.filter(({ offer }) => canSee(offer, mine)).map((entry) => ({ pair, desk, entry })))
+    // Every pair's size is in a stablecoin, so sizes compare across pairs.
+    .sort((a, b) => bySize(a.entry, b.entry));
+  const count = (way: Way | "all") => (way === "all" ? all.length : all.filter((o) => wayOf(o.entry.offer, o.pair) === way).length);
+  const visible = show === "all" ? all : all.filter((o) => wayOf(o.entry.offer, o.pair) === show);
+  const choices: [Way | "all", string][] = [["all", "All"], ...WAYS.map(([id, label]): [Way, string] => [id, label])];
+
+  return (
+    <Card
+      title="Global Orderbook"
+      tip="Every open order on the OTC Desk, the largest first. An order's name says what its maker trades: an ADA to Stable order sells ADA for a stablecoin. Private orders show only to their two parties."
+      aside={books !== null ? <span className="chip">{all.length}</span> : undefined}
+    >
+      {problem && <p className="warn">{problem}</p>}
+      <div className="row">
+        <span className="field-label">Show</span>
+        <span className="choices" role="group" aria-label="Which orders to show">
+          {choices.map(([id, label]) => (
+            <button key={id} type="button" className={id === show ? "choice on" : "choice"} aria-pressed={id === show} onClick={() => setShow(id)}>
+              {label}
+              {books !== null && <small> {count(id)}</small>}
+            </button>
+          ))}
+        </span>
+      </div>
+      {books !== null && visible.length > 0 && mine === null && (
+        <p className="fine">Connect your wallet, under My Wallet above, to fill an order.</p>
+      )}
+      {books === null ? (
+        <p className="muted">Reading the desk…</p>
+      ) : visible.length === 0 ? (
+        <p className="muted">
+          {show === "all" ? "No open orders yet." : `No open ${WAY_NAMES[show]} orders yet.`} Post one from the tabs above.
+        </p>
+      ) : (
+        <div className="orderbook">
+          <table>
+            <OfferHead compact />
+            <tbody>
+            {visible.map(({ pair, desk, entry }) => (
+              <OfferRow
+                key={`${pair.id}-${entry.ref.txHash}#${entry.ref.outputIndex}`}
+                desk={desk}
+                pair={pair}
+                entry={entry}
+                feeIn="stable"
+                compact
+                onChanged={onChanged}
+              />
+            ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -643,36 +796,39 @@ function WitnessedTrades({
 export function OtcDeskView() {
   const { chain } = useApp();
   const ready = hasDeskValidator();
-  const [way, setWay] = useState<Way>("adaToStable");
+  // The Global Orderbook, or one of the three ways to trade.
+  const [tab, setTab] = useState<Way | "book">("book");
   // The stablecoin the ADA ways trade against.
   const [coin, setCoin] = useState<DemoCoin>("tUSDCx");
-  const pair = pairOf(way, coin);
-  const mySide = sideOf(way);
-  const desk = useMemo(() => (chain && ready ? new Desk(chain, deskConfig(pair)) : null), [chain, ready, pair]);
-  const [offers, setOffers] = useState<OfferUtxo[] | null>(null);
-  const [escrows, setEscrows] = useState<EscrowUtxo[] | null>(null);
+  // Each pair is a desk of its own.
+  const desks = useMemo(
+    () => (chain && ready ? PAIRS.map((pair) => ({ pair, desk: new Desk(chain, deskConfig(pair)) })) : null),
+    [chain, ready],
+  );
+  const pair = tab === "book" ? null : pairOf(tab, coin);
+  // What the tab on screen shows: every desk for the orderbook, else the one its pair trades on.
+  const shown = useMemo(() => (desks ?? []).filter((d) => pair === null || d.pair === pair), [desks, pair]);
+  const [found, setFound] = useState<Record<string, { offers: OfferUtxo[]; escrows: EscrowUtxo[] }> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // Only the latest read of the pair on screen is shown.
+  // Only the latest read of what is on screen is shown.
   const turn = useRef(0);
   const read = useCallback(async () => {
-    if (desk === null) return;
+    if (shown.length === 0) return;
     const mine = ++turn.current;
     try {
-      const found = await desk.read();
+      const all = await Promise.all(shown.map((d) => d.desk.read()));
       if (mine !== turn.current) return;
-      setOffers(found.offers);
-      setEscrows(found.escrows);
+      setFound(Object.fromEntries(shown.map((d, i) => [d.pair.id, all[i]!])));
       setProblem(null);
     } catch (e) {
       if (mine === turn.current) setProblem(errorText(e));
     }
-  }, [desk]);
+  }, [shown]);
 
   useEffect(() => {
     // Another pair is another desk: what the last one held is not shown under its name.
-    setOffers(null);
-    setEscrows(null);
+    setFound(null);
     void read();
     const timer = setInterval(() => {
       if (!document.hidden) void read();
@@ -680,7 +836,7 @@ export function OtcDeskView() {
     return () => clearInterval(timer);
   }, [read]);
 
-  if (!ready || desk === null) {
+  if (!ready || desks === null) {
     return (
       <Card title="OTC Desk">
         <p>
@@ -691,17 +847,27 @@ export function OtcDeskView() {
     );
   }
 
+  const current = pair === null ? null : desks.find((d) => d.pair === pair)!;
+  const books =
+    found !== null && desks.every((d) => found[d.pair.id] !== undefined)
+      ? desks.map((d) => ({ ...d, offers: found[d.pair.id]!.offers }))
+      : null;
+
   return (
     <>
       <nav className="subtabs plain" aria-label="What to trade">
+        <button type="button" className={tab === "book" ? "subtab on" : "subtab"} onClick={() => setTab("book")}>
+          <span>Global Orderbook</span>
+          <small>Every open order, largest first</small>
+        </button>
         {WAYS.map(([id, label, note]) => (
-          <button key={id} type="button" className={id === way ? "subtab on" : "subtab"} onClick={() => setWay(id)}>
+          <button key={id} type="button" className={id === tab ? "subtab on" : "subtab"} onClick={() => setTab(id)}>
             <span>{label}</span>
             <small>{note}</small>
           </button>
         ))}
       </nav>
-      {way !== "stableToStable" && (
+      {tab !== "book" && tab !== "stableToStable" && (
         <div className="row">
           <span className="field-label">Stablecoin</span>
           <span className="choices" role="group" aria-label="The stablecoin to trade ADA against">
@@ -714,17 +880,34 @@ export function OtcDeskView() {
         </div>
       )}
       <WalletCard role="business" decimals={STABLE_DECIMALS} />
-      <WitnessedTrades desk={desk} pair={pair} escrows={escrows} onChanged={() => void read()} />
-      <PostOffer key={`${way}-${pair.id}`} desk={desk} pair={pair} fixedSide={mySide} onPosted={() => void read()} />
-      <OfferBook
-        key={`book-${way}-${pair.id}`}
-        desk={desk}
-        pair={pair}
-        mySide={mySide}
-        offers={offers}
-        problem={problem}
-        onChanged={() => void read()}
-      />
+      {tab === "book" || current === null ? (
+        <GlobalOrderbook books={books} problem={problem} onChanged={() => void read()} />
+      ) : (
+        <>
+          <WitnessedTrades
+            desk={current.desk}
+            pair={current.pair}
+            escrows={found?.[current.pair.id]?.escrows ?? null}
+            onChanged={() => void read()}
+          />
+          <PostOffer
+            key={`${tab}-${current.pair.id}`}
+            desk={current.desk}
+            pair={current.pair}
+            fixedSide={sideOf(tab)}
+            onPosted={() => void read()}
+          />
+          <OfferBook
+            key={`book-${tab}-${current.pair.id}`}
+            desk={current.desk}
+            pair={current.pair}
+            way={tab}
+            offers={found?.[current.pair.id]?.offers ?? null}
+            problem={problem}
+            onChanged={() => void read()}
+          />
+        </>
+      )}
       <Compare />
     </>
   );
