@@ -15,7 +15,7 @@ use aiken/collection/list
 use aiken/interval.{Finite}
 use aiken/math
 use cardano/address.{Address, VerificationKey}
-use cardano/assets.{Value}
+use cardano/assets.{Assets}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction,
 }
@@ -118,7 +118,7 @@ pub fn taker_contribution(offer: Offer) -> Int {
 
 // ------------------------------------------------------------ helpers
 
-fn stable_of(value: Value, config: DeskConfig) -> Int {
+fn stable_of(value: Assets, config: DeskConfig) -> Int {
   assets.quantity_of(value, config.stable_policy, config.stable_name)
 }
 
@@ -173,7 +173,7 @@ fn own_input(self: Transaction, own_ref: OutputReference) -> Input {
 fn can_take(
   config: DeskConfig,
   offer: Offer,
-  held: Value,
+  held: Assets,
   self: Transaction,
 ) -> Bool {
   let for_taker = when offer.taker is {

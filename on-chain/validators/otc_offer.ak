@@ -5,7 +5,7 @@
 
 use aiken/interval
 use cardano/address.{Address, from_script, from_verification_key}
-use cardano/assets.{Value}
+use cardano/assets.{Assets}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, placeholder,
 }
@@ -145,12 +145,12 @@ fn witnessed(offer: Offer) -> Offer {
   Offer { ..offer, witness: Some(from_verification_key(witness_key)) }
 }
 
-fn stable(quantity: Int) -> Value {
+fn stable(quantity: Int) -> Assets {
   assets.from_asset(stable_policy, stable_name, quantity)
     |> assets.add(assets.ada_policy_id, assets.ada_asset_name, 2_000_000)
 }
 
-fn at_script(value: Value, datum: OtcDatum) -> Output {
+fn at_script(value: Assets, datum: OtcDatum) -> Output {
   Output {
     address: from_script(script_hash),
     value,
@@ -171,7 +171,7 @@ fn offer_input(offer: Offer) -> Input {
   }
 }
 
-fn pays(to: Address, value: Value, tagged_with: Data) -> Output {
+fn pays(to: Address, value: Assets, tagged_with: Data) -> Output {
   Output {
     address: to,
     value,
@@ -437,7 +437,7 @@ fn escrow_of(offer: Offer) -> Escrow {
 }
 
 /// What the escrow holds once both sides are in it.
-fn escrow_value(offer: Offer) -> Value {
+fn escrow_value(offer: Offer) -> Assets {
   when offer.side is {
     SellAda ->
       assets.from_lovelace(offer.give)
