@@ -114,8 +114,6 @@ type App = {
   recorded: Set<string> | null;
   /** Why the business wallet's vaults could not be looked up on chain, if they could not. */
   lookupError: string | null;
-  /** How many of the wallet's recorded vaults this version of the contract cannot read. */
-  earlierVaults: number;
   /** Look the business wallet's vaults up on chain again. */
   findMyVaults: () => Promise<void>;
   /** Count a vault as recorded on chain, for one just created or recorded, ahead of the indexer. */
@@ -249,8 +247,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // history), and open one if none is open.
   const [recorded, setRecorded] = useState<Set<string> | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  // How many of the wallet's recorded vaults were made for an earlier version of the contract.
-  const [earlier, setEarlier] = useState(0);
   const findMyVaults = useCallback(async () => {
     const who = creatorRef.current;
     if (chain === null || who === null) return;
@@ -265,7 +261,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (creatorRef.current !== who) return;
       rememberVaults(fresh);
       setRecorded(new Set(found.map((f) => `${f.deployment.seedUtxo.txHash}#${f.deployment.seedUtxo.outputIndex}`)));
-      setEarlier(found.filter((f) => !isCurrentDeployment(f.deployment)).length);
       setLookupError(null);
       setSaved((open) => (open !== null && createdBy(open, who) ? open : currentVault(who)));
     } catch (e) {
@@ -278,7 +273,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setRecorded(null);
     setLookupError(null);
-    setEarlier(0);
     if (walletsReady && creator !== null) void findMyVaults();
   }, [walletsReady, creator, findMyVaults]);
 
@@ -633,7 +627,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activity,
     recorded,
     lookupError,
-    earlierVaults: earlier,
     findMyVaults,
     noteRecorded,
     autoFill,

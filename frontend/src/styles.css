@@ -168,7 +168,15 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .foot { color: var(--muted); font-size: 13px; text-align: center; padding-top: 8px; }
 
 @media (max-width: 560px) {
-  .tabs, .tabs.two { grid-template-columns: 1fr; }
+  /* A desk's sections stay side by side on a phone: the names alone, centred, in less room. */
+  .tabs { gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tab { padding: 10px 6px; align-items: center; justify-content: center; text-align: center; min-width: 0; }
+  .tab span { font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+  .tab small { display: none; }
+  /* An explanation opens under its mark across the width of what holds it, so it never runs off the side of the screen. */
+  .tip { position: static; }
+  .tip-text { left: 12px; right: 12px; top: auto; width: auto; max-width: none; margin-top: 26px; }
   .top-right { align-items: flex-start; }
   dl.pairs { grid-template-columns: 1fr; }
   .activity li { grid-template-columns: 1fr; }
