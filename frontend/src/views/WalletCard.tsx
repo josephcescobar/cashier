@@ -1,10 +1,10 @@
-import { mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
+import { DEMO_COINS, demoToken, mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
 import { useState } from "react";
 
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
-import { ada, amount, errorText } from "../format";
-import { installedWallets, type Role, WALLET_PARTNERS } from "../wallets";
+import { ada, amount, errorText, tokenLabel } from "../format";
+import { heldOf, installedWallets, type Role, WALLET_PARTNERS } from "../wallets";
 import { Action, Card, Ident, Modal } from "./parts";
 
 const TITLES: Record<Role, string> = {
@@ -89,16 +89,20 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
   );
 }
 
-/** Connect, fund and inspect the wallet that plays one role. */
+/**
+ * Connect, fund and inspect the wallet that plays one role. It shows the
+ * wallet's test ADA and both demo stablecoins, each with a button to mint it.
+ */
 export function WalletCard({
   role,
-  tokenName,
+  stable,
   decimals,
   collapsible = false,
 }: {
   role: Role;
-  tokenName: string;
-  /** The demo token's decimal places. By default those of the open vault, else a new vault's. */
+  /** A vault's stablecoin, shown too when it is neither of the demo ones. */
+  stable?: { policyId: string; name: string };
+  /** The stablecoins' decimal places. By default those of the open vault, else a new vault's. */
   decimals?: number;
   collapsible?: boolean;
 }) {
@@ -131,6 +135,11 @@ export function WalletCard({
   }
 
   const lovelace = balance?.lovelace ?? 0n;
+  const coins = DEMO_COINS.map((coin) => ({ coin, ...demoToken(coin) }));
+  const other =
+    stable && !coins.some((c) => c.unit === stable.policyId + stable.name)
+      ? { unit: stable.policyId + stable.name, label: tokenLabel(stable.name) }
+      : null;
   return (
     <Card
       title={TITLES[role]}
@@ -150,9 +159,16 @@ export function WalletCard({
         <span>
           <strong>{balance ? ada(lovelace) : "…"}</strong> test ADA
         </span>
-        <span>
-          <strong>{balance ? amount(balance.demo, places) : "…"}</strong> {tokenName}
-        </span>
+        {coins.map(({ coin, unit }) => (
+          <span key={coin}>
+            <strong>{balance ? amount(heldOf(balance, unit), places) : "…"}</strong> {coin}
+          </span>
+        ))}
+        {other && (
+          <span>
+            <strong>{balance ? amount(heldOf(balance, other.unit), places) : "…"}</strong> {other.label}
+          </span>
+        )}
       </div>
       <div className="row">
         {lovelace < 5_000_000n && (
@@ -164,19 +180,26 @@ export function WalletCard({
             .
           </span>
         )}
-        {role === "business" && (
-          <Action
-            kind="plain"
-            why={lovelace < 2_000_000n ? "needs test ADA first" : null}
-            onClick={() =>
-              void run("Mint demo tokens", async (report) => {
-                await send("Mint 10,000 demo tokens", await mintDemoToken(chain!, wallet.wallet, 10_000n * 10n ** BigInt(places)), [wallet], report);
-              })
-            }
-          >
-            Mint 10,000 {tokenName}
-          </Action>
-        )}
+        {role === "business" &&
+          coins.map(({ coin }) => (
+            <Action
+              key={coin}
+              kind="plain"
+              why={lovelace < 2_000_000n ? "needs test ADA first" : null}
+              onClick={() =>
+                void run(`Mint ${coin}`, async (report) => {
+                  await send(
+                    `Mint 10,000 ${coin}`,
+                    await mintDemoToken(chain!, wallet.wallet, 10_000n * 10n ** BigInt(places), coin),
+                    [wallet],
+                    report,
+                  );
+                })
+              }
+            >
+              Mint 10,000 {coin}
+            </Action>
+          ))}
       </div>
     </Card>
   );

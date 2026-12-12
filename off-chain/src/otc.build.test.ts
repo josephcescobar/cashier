@@ -1,0 +1,266 @@
+import {
+  DEFAULT_PROTOCOL_PARAMETERS,
+  DEFAULT_V1_COST_MODEL_LIST,
+  DEFAULT_V2_COST_MODEL_LIST,
+  DEFAULT_V3_COST_MODEL_LIST,
+  serializeData,
+  type UTxO,
+} from "@meshsdk/core";
+import { describe, expect, it } from "vitest";
+
+import { demoToken } from "./cashier.js";
+import {
+  Desk,
+  type DeskConfig,
+  type EscrowUtxo,
+  type FeeIn,
+  fillTerms,
+  hasDeskValidator,
+  type Offer,
+  OFFER_DEPOSIT,
+  otcDatum,
+  otcFee,
+  type Side,
+  takerContribution,
+} from "./otc.js";
+
+// Every trade of the desk, built against a chain that exists only in this
+// file. Building a transaction that spends an offer runs the desk's real
+// validator over it (the builder evaluates scripts locally), so a trade that
+// builds here is one the contract accepts, and the last test shows that one it
+// refuses does not build.
+
+const USD = 1_000_000n;
+const ADA = 1_000_000n;
+
+// Four unrelated preprod wallets.
+const MAKER =
+  "addr_test1qr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d40ksknpvvzn2patw6hekf73pr08evsy47k6gsfhqekrcq8qq9e58g";
+const TAKER =
+  "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp";
+const FEES =
+  "addr_test1qpcrq9lzumkzvur6e5f80r0e799lhwrwkdh5c0ujxfmve7gaunwmvk88vl86dtfdqctutus2k37sjtrjkfh2k69fgwsq5tq74u";
+const WITNESS =
+  "addr_test1qr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d4fjcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwqq9k4rl";
+
+const usdcx = demoToken();
+const usdm = demoToken("tUSDM");
+
+/** When the chain of this file says it is. */
+const NOW = 1_700_000_000_000;
+
+type Out = { address: string; value: Record<string, bigint>; change?: boolean };
+const outputsOf = (built: unknown) => (built as { outputs: Out[] }).outputs;
+
+const amountOf = (value: Record<string, bigint>) =>
+  Object.entries(value)
+    .filter(([, quantity]) => quantity > 0n)
+    .map(([unit, quantity]) => ({ unit, quantity: quantity.toString() }));
+
+/** A chain with one desk on it, and whatever sits at the desk's address. */
+function world(config: DeskConfig) {
+  const known: UTxO[] = [];
+  const atDesk: UTxO[] = [];
+  let clock = NOW;
+  const chain = {
+    network: "preprod",
+    provider: {
+      fetchProtocolParameters: async () => DEFAULT_PROTOCOL_PARAMETERS,
+      fetchCostModels: async () => [DEFAULT_V1_COST_MODEL_LIST, DEFAULT_V2_COST_MODEL_LIST, DEFAULT_V3_COST_MODEL_LIST],
+      fetchAddressUTxOs: async (address: string) => (address === desk.script.address ? atDesk : []),
+      fetchUTxOs: async (hash: string, index?: number) =>
+        [...known, ...atDesk].filter(
+          (u) => u.input.txHash === hash && (index === undefined || u.input.outputIndex === index),
+        ),
+      get: async () => ({ time: clock / 1000, slot: 100 }),
+    },
+  } as never;
+  const desk: Desk = new Desk(chain, config);
+  let next = 0;
+  const utxo = (address: string, value: Record<string, bigint>, plutusData?: string): UTxO => ({
+    input: { txHash: (++next).toString(16).padStart(64, "0"), outputIndex: 0 },
+    output: { address, amount: amountOf(value), ...(plutusData ? { plutusData } : {}) },
+  });
+  /** A wallet at `address` holding `value`, in the form the builders take. */
+  const wallet = (address: string, value: Record<string, bigint>) => {
+    const held = utxo(address, value);
+    known.push(held);
+    return { changeAddress: address, utxos: [held] } as never;
+  };
+  /** Put the desk output of a built transaction on the chain. */
+  const land = (built: unknown, datum: unknown): UTxO => {
+    const out = outputsOf(built).find((o) => o.address === desk.script.address)!;
+    const placed = utxo(desk.script.address, out.value, serializeData(datum as never));
+    atDesk.length = 0;
+    atDesk.push(placed);
+    return placed;
+  };
+  return { desk, chain, wallet, land, pass: (ms: number) => (clock += ms) };
+}
+
+const rich = { lovelace: 200_000n * ADA, [usdcx.unit]: 100_000n * USD, [usdm.unit]: 100_000n * USD };
+
+const refOf = (u: UTxO) => ({ txHash: u.input.txHash, outputIndex: u.input.outputIndex });
+
+/** Post an offer on a fresh desk and put it on the chain. */
+async function posted(config: DeskConfig, side: Side, give: bigint, ask: bigint, witness: string | null = null) {
+  const w = world(config);
+  const { built, offer } = await w.desk.post(w.wallet(MAKER, rich), {
+    side,
+    give,
+    ask,
+    taker: null,
+    expiresAt: null,
+    witness,
+  });
+  const placed = w.land(built, otcDatum.offer(offer));
+  return { ...w, offer, placed, ref: refOf(placed) };
+}
+
+const to = (built: unknown, address: string) => outputsOf(built).filter((o) => o.address === address && !o.change);
+
+const PAIRS: [string, DeskConfig][] = [
+  ["ADA / tUSDCx", { base: "ada", stable: usdcx, feeAddress: FEES }],
+  ["ADA / tUSDM", { base: "ada", stable: usdm, feeAddress: FEES }],
+  ["tUSDM / tUSDCx", { base: usdm, stable: usdcx, feeAddress: FEES }],
+];
+
+describe.skipIf(!hasDeskValidator())("a trade without a witness", () => {
+  for (const [name, config] of PAIRS) {
+    const stable = config.stable.policyId + config.stable.name;
+    const base = config.base === "ada" ? "lovelace" : config.base.policyId + config.base.name;
+    // 50,000 ADA for $25,000, or $25,000 of one coin for $25,010 of the other.
+    const baseSize = config.base === "ada" ? 50_000n * ADA : 25_000n * USD;
+    const stableSize = config.base === "ada" ? 25_000n * USD : 25_010n * USD;
+
+    it(`${name}: an offer selling the base is filled, and the contract accepts it`, async () => {
+      const { desk, wallet, ref, offer } = await posted(config, "sellBase", baseSize, stableSize);
+      const { built, fee } = await desk.fill(wallet(TAKER, rich), ref);
+      expect(fee).toBe(otcFee(stableSize));
+      const [maker] = to(built, MAKER);
+      expect(maker!.value[stable]).toBe(offer.ask);
+      // A maker who sold a token gets the deposit back with the payment.
+      if (config.base !== "ada") expect(maker!.value.lovelace).toBe(OFFER_DEPOSIT);
+      expect(to(built, FEES)[0]!.value[stable]).toBe(fee);
+      expect(built.missing.length).toBe(1);
+    });
+
+    it(`${name}: an offer buying the base is filled, and the contract accepts it`, async () => {
+      const { desk, wallet, ref, offer } = await posted(config, "sellStable", stableSize, baseSize);
+      const { built, fee } = await desk.fill(wallet(TAKER, rich), ref);
+      const [maker] = to(built, MAKER);
+      if (config.base === "ada") {
+        expect(maker!.value.lovelace).toBe(offer.ask + OFFER_DEPOSIT);
+      } else {
+        expect(maker!.value[base]).toBe(offer.ask);
+        expect(maker!.value.lovelace).toBe(OFFER_DEPOSIT);
+      }
+      expect(to(built, FEES)[0]!.value[stable]).toBe(fee);
+    });
+  }
+
+  const [, coins] = PAIRS[2]!;
+
+  for (const side of ["sellBase", "sellStable"] as Side[]) {
+    it(`tUSDM / tUSDCx: the fee can be paid in tUSDM instead (${side})`, async () => {
+      const { desk, wallet, ref, offer } = await posted(coins, side, 25_000n * USD, 25_010n * USD);
+      const taker = wallet(TAKER, rich);
+      const { built, fee } = await desk.fill(taker, ref, "base");
+      const [paid] = to(built, FEES);
+      expect(paid!.value[usdm.unit]).toBe(fee);
+      expect(paid!.value[usdcx.unit]).toBeUndefined();
+      // What the taker ends with is what the terms say.
+      const terms = fillTerms(offer, "base");
+      const change = outputsOf(built).find((o) => o.address === TAKER && o.change)!;
+      const [paysUnit, getsUnit] = side === "sellBase" ? [usdcx.unit, usdm.unit] : [usdm.unit, usdcx.unit];
+      expect(change.value[paysUnit]).toBe(100_000n * USD - terms.pays);
+      expect(change.value[getsUnit]).toBe(100_000n * USD + terms.gets);
+    });
+  }
+
+  it("an ADA desk takes its fee in its stablecoin only", async () => {
+    const { desk, wallet, ref } = await posted(PAIRS[0]![1], "sellBase", 50_000n * ADA, 25_000n * USD);
+    await expect(desk.fill(wallet(TAKER, rich), ref, "base" as FeeIn)).rejects.toThrow("its stablecoin only");
+  });
+
+  it("the maker cancels, and gets everything the offer held", async () => {
+    const { desk, wallet, ref, placed } = await posted(coins, "sellBase", 25_000n * USD, 25_010n * USD);
+    const built = await desk.cancel(wallet(MAKER, { lovelace: 10n * ADA }), ref);
+    const back = to(built, MAKER)[0]!;
+    for (const a of placed.output.amount) expect(back.value[a.unit]).toBe(BigInt(a.quantity));
+  });
+
+  it("a fee sent anywhere but the desk's fee address is refused by the contract", async () => {
+    const { desk, wallet, ref } = await posted(coins, "sellBase", 25_000n * USD, 25_010n * USD);
+    // The desk's script is still the one made for FEES.
+    (desk as unknown as { config: DeskConfig }).config = { ...coins, feeAddress: WITNESS };
+    const refused = await desk.fill(wallet(TAKER, rich), ref).then(
+      () => null,
+      (e: unknown) => e as { code?: string; message: string },
+    );
+    expect(refused?.code).toBe("EVALUATION_FAILED");
+  });
+});
+
+describe.skipIf(!hasDeskValidator())("a witnessed trade", () => {
+  for (const [name, config] of PAIRS) {
+    const stable = config.stable.policyId + config.stable.name;
+    const base = config.base === "ada" ? "lovelace" : config.base.policyId + config.base.name;
+    const baseSize = config.base === "ada" ? 50_000n * ADA : 25_000n * USD;
+    const stableSize = config.base === "ada" ? 25_000n * USD : 25_010n * USD;
+
+    for (const side of ["sellBase", "sellStable"] as Side[]) {
+      const [give, ask] = side === "sellBase" ? [baseSize, stableSize] : [stableSize, baseSize];
+
+      /** An offer with a witness, accepted into its escrow. */
+      const accepted = async () => {
+        const w = await posted(config, side, give, ask, WITNESS);
+        const { built, escrow } = await w.desk.accept(w.wallet(TAKER, rich), w.ref);
+        const placed = w.land(built, otcDatum.escrow(escrow));
+        const [found] = (await w.desk.escrows()) as EscrowUtxo[];
+        expect(found!.escrow).toEqual(escrow);
+        return { ...w, escrow, ref: refOf(placed) };
+      };
+
+      it(`${name}, ${side}: accepted, then approved by the witness`, async () => {
+        const { desk, wallet, ref, offer } = await accepted();
+        const built = await desk.approve(wallet(WITNESS, { lovelace: 20n * ADA }), ref);
+        const terms = fillTerms(offer);
+        const [maker] = to(built, MAKER);
+        const [taker] = to(built, TAKER);
+        if (side === "sellBase") {
+          expect(maker!.value[stable]).toBe(terms.makerGets);
+          expect(taker!.value[base]).toBe(terms.gets);
+        } else {
+          expect(taker!.value[stable]).toBe(terms.gets);
+          expect(maker!.value[base]).toBe(config.base === "ada" ? terms.makerGets + OFFER_DEPOSIT : terms.makerGets);
+        }
+        // The desk and the witness are paid in the desk's stablecoin.
+        expect(to(built, FEES)[0]!.value[stable]).toBeGreaterThan(terms.fee);
+        expect(to(built, WITNESS)[0]!.value[stable]).toBeGreaterThan(0n);
+      });
+
+      it(`${name}, ${side}: accepted, then rejected, and each party gets their own coin back`, async () => {
+        const { desk, wallet, ref, offer } = await accepted();
+        const built = await desk.reject(wallet(WITNESS, { lovelace: 20n * ADA }), ref);
+        const [maker] = to(built, MAKER);
+        const [taker] = to(built, TAKER);
+        expect(maker!.value[side === "sellBase" ? base : stable]).toBeGreaterThanOrEqual(offer.give);
+        expect(taker!.value[side === "sellBase" ? stable : base]).toBeGreaterThanOrEqual(takerContribution(offer));
+        expect(to(built, FEES)).toHaveLength(0);
+      });
+    }
+  }
+
+  it("is refunded by anyone once the witness has had 96 hours", async () => {
+    const config = PAIRS[2]![1];
+    const w = await posted(config, "sellBase", 25_000n * USD, 25_010n * USD, WITNESS);
+    const { built, escrow } = await w.desk.accept(w.wallet(TAKER, rich), w.ref);
+    const ref = refOf(w.land(built, otcDatum.escrow(escrow)));
+    await expect(w.desk.refund(w.wallet(FEES, { lovelace: 20n * ADA }), ref)).rejects.toThrow("review window is open");
+    w.pass(97 * 60 * 60 * 1000);
+    const refund = await w.desk.refund(w.wallet(FEES, { lovelace: 20n * ADA }), ref);
+    expect(to(refund, MAKER)[0]!.value[usdm.unit]).toBe(25_000n * USD);
+    expect(to(refund, TAKER)[0]!.value[usdcx.unit]).toBe(takerContribution(escrow.offer));
+  });
+});

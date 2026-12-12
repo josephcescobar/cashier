@@ -1,5 +1,5 @@
 import { type Signer, TxBuilder, type TxWallet } from "@meshsdk/core";
-import { demoToken, paymentKeyHash } from "cashier-off-chain";
+import { paymentKeyHash } from "cashier-off-chain";
 
 import type { Chain } from "./env";
 import { loadExtension, saveExtension } from "./storage";
@@ -83,15 +83,20 @@ export function disconnect(role: Role): void {
   saveExtension(role, null);
 }
 
-/** `demo` is the demo stablecoin, tUSDCx. */
-export type Balance = { lovelace: bigint; demo: bigint };
+/** `coins` is every token the wallet holds, by unit (policy id and name, in hex). */
+export type Balance = { lovelace: bigint; coins: Record<string, bigint> };
+
+export const NO_BALANCE: Balance = { lovelace: 0n, coins: {} };
+
+/** How much of the token `unit` a balance holds. */
+export const heldOf = (balance: Balance | undefined, unit: string): bigint => balance?.coins[unit] ?? 0n;
 
 export async function balanceOf(chain: Chain, address: string): Promise<Balance> {
   const utxos = await chain.provider.fetchAddressUTxOs(address);
-  const sum = (unit: string) =>
-    utxos
-      .flatMap((u) => u.output.amount)
-      .filter((a) => a.unit === unit)
-      .reduce((total, a) => total + BigInt(a.quantity), 0n);
-  return { lovelace: sum("lovelace"), demo: sum(demoToken().unit) };
+  const balance: Balance = { lovelace: 0n, coins: {} };
+  for (const { unit, quantity } of utxos.flatMap((u) => u.output.amount)) {
+    if (unit === "lovelace") balance.lovelace += BigInt(quantity);
+    else balance.coins[unit] = (balance.coins[unit] ?? 0n) + BigInt(quantity);
+  }
+  return balance;
 }

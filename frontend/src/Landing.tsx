@@ -19,8 +19,8 @@ export function Landing({ onOpen }: Props) {
           </div>
           <h3>OTC Desk</h3>
           <p className="muted">
-            Trade ADA against a stablecoin in blocks from $25,000. Both sides swap in one transaction on Cardano, so
-            nobody holds your funds in between. Add a security specialist as witness for an independent review.
+            Trade ADA against a stablecoin, or one stablecoin for the other, in blocks from $25,000. Both sides swap
+            in one transaction on Cardano, so nobody holds your funds in between. Add a security specialist as witness for an independent review.
           </p>
           <button type="button" className="button primary" onClick={() => onOpen("otc")}>
             Open OTC Desk

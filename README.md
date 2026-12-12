@@ -68,12 +68,14 @@ cashier/
 
 ## OTC Desk
 
-The platform's second desk trades ADA against a stablecoin (USDCx on mainnet,
-the demo token on test networks) in blocks too large for Cardano's DEX pools.
-A maker posts a firm quote, public or private to one wallet, with an optional
-expiry; a taker fills it whole in one transaction that pays the maker and the
-desk's fee (0.25% below $100,000, 0.15% to $1,000,000, 0.10% above). Nobody
-holds anyone's funds in between.
+The platform's second desk trades in blocks too large for Cardano's DEX pools,
+on three pairs: ADA against USDCx, ADA against USDM, and USDM against USDCx
+(on test networks, the demo tokens tUSDCx and tUSDM). A maker posts a firm
+quote, public or private to one wallet, with an optional expiry; a taker fills
+it whole in one transaction that pays the maker and the desk's fee (0.25%
+below $100,000, 0.15% to $1,000,000, 0.10% above). Nobody holds anyone's funds
+in between. The fee is paid in the pair's stablecoin; on the pair of two
+stablecoins the taker may pay it in either.
 
 A trade can optionally name a **witness**, a security specialist the platform
 lists, for an extra 0.10% (at least $100), split half and half between maker
@@ -326,7 +328,8 @@ decimals, so its amounts and points are whole numbers.
 
 This demo vault was created with **tUSD**, the demo token's name before it
 was renamed **tUSDCx** to match USDCx, and is being retired. The interface now
-mints and shows tUSDCx only, on both desks.
+mints and shows two demo stablecoins, **tUSDCx** and **tUSDM**, on both desks.
+A new vault pays in one of the two, chosen when it is created.
 
 Its life so far, on chain:
 

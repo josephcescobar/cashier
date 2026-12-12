@@ -126,22 +126,25 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
           <li>Approve the connection when your wallet asks you to.</li>
         </ol>
         <p className="muted">
-          Once connected, My Wallet shows your wallet's name, its address, and its balances of test ADA and tUSDCx. To
+          Once connected, My Wallet shows your wallet's name, its address, and its balances of test ADA, tUSDCx and tUSDM. To
           disconnect, select <strong>Disconnect</strong>. This browser reconnects the same wallet on your next visit.
         </p>
       </Card>
 
       <Card collapsible title="Step 4: Get the stablecoin">
         <p>
-          Vaults pay claims in a stablecoin. On the test network that is <strong>tUSDCx</strong>, a demo token that
-          stands in for a real stablecoin. It has no value, and anyone can mint it.
+          Vaults pay claims in a stablecoin. On the test network there are two, <strong>tUSDCx</strong> and{" "}
+          <strong>tUSDM</strong>: demo tokens that stand in for USDCx and USDM. They have no value, and anyone can mint
+          them. A vault pays in one of the two, which you choose when you create it, so mint the one you plan to use.
+          This guide uses tUSDCx.
         </p>
         <ol className="howto">
           <li>
-            In <strong>My Wallet</strong>, select <strong>Mint 10,000 tUSDCx</strong>.
+            In <strong>My Wallet</strong>, select <strong>Mint 10,000 tUSDCx</strong> (or{" "}
+            <strong>Mint 10,000 tUSDM</strong>).
           </li>
           <li>Approve the transaction in your wallet.</li>
-          <li>Wait for your tUSDCx balance to update. Repeat if you want to fund your vault with more.</li>
+          <li>Wait for the balance to update. Repeat if you want to fund your vault with more.</li>
         </ol>
         <p className="fine">Minting requires at least 2 test ADA in your wallet.</p>
       </Card>
@@ -159,6 +162,11 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
               "Name",
               "The name of your vault. It is recorded publicly on chain, so do not include private information.",
               "My rewards vault",
+            ],
+            [
+              "Claims are paid in",
+              "The stablecoin the vault holds and pays claims in: tUSDCx or tUSDM. A vault uses one of the two, never both, and it cannot be changed once the vault exists.",
+              "tUSDCx",
             ],
             ["Points", "The number of points in your exchange rate.", "10"],
             ["are worth (tUSDCx)", "What that number of points is worth.", "1"],

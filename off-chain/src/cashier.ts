@@ -556,19 +556,33 @@ export function vaultScripts(deployment: VaultDeployment, networkId: number): Va
 }
 
 // ------------------------------------------------------------------ demo token
-// A stand-in for a stablecoin on test networks. Its policy is a native script
-// with no conditions, so anyone can mint it. It has no value and must never be
-// used on mainnet.
+// Stand-ins for stablecoins on test networks: tUSDCx for USDCx and tUSDM for
+// USDM. Both are names under one policy, a native script with no conditions,
+// so anyone can mint them. They have no value and must never be used on
+// mainnet.
 
 const DEMO_TOKEN_SCRIPT: NativeScript = { type: "all", scripts: [] };
 
-/** "tUSDCx" in hex: the demo token stands in for USDCx, on both desks. */
-export const DEMO_TOKEN_NAME = "745553444378";
+/** The demo stablecoins, by the name each one shows. */
+export type DemoCoin = "tUSDCx" | "tUSDM";
 
-/** The freely mintable demo token, tUSDCx. */
-export function demoToken(): { policyId: string; name: string; unit: string } {
+/** Every demo stablecoin, in the order they are offered. */
+export const DEMO_COINS: readonly DemoCoin[] = ["tUSDCx", "tUSDM"];
+
+/** Each demo stablecoin's asset name, in hex. */
+export const DEMO_TOKEN_NAMES: Record<DemoCoin, string> = {
+  tUSDCx: "745553444378",
+  tUSDM: "745553444d",
+};
+
+/** "tUSDCx" in hex: the demo token used where none is named. */
+export const DEMO_TOKEN_NAME = DEMO_TOKEN_NAMES.tUSDCx;
+
+/** A freely mintable demo stablecoin: tUSDCx unless tUSDM is asked for. */
+export function demoToken(coin: DemoCoin = "tUSDCx"): { policyId: string; name: string; unit: string } {
   const policyId = resolveNativeScriptHash(DEMO_TOKEN_SCRIPT);
-  return { policyId, name: DEMO_TOKEN_NAME, unit: policyId + DEMO_TOKEN_NAME };
+  const name = DEMO_TOKEN_NAMES[coin];
+  return { policyId, name, unit: policyId + name };
 }
 
 // ------------------------------------------------------------------ helpers
@@ -1542,11 +1556,16 @@ function jsonToData(value: Json): Data {
   return mConStr(index, fields.map(jsonToData));
 }
 
-/** Build the transaction that mints `amount` of the demo token, tUSDCx, to the payer. */
-export async function mintDemoToken(chain: Chain, payer: TxWallet, amount: bigint): Promise<BuiltTx> {
+/** Build the transaction that mints `amount` of a demo stablecoin (tUSDCx unless named) to the payer. */
+export async function mintDemoToken(
+  chain: Chain,
+  payer: TxWallet,
+  amount: bigint,
+  coin: DemoCoin = "tUSDCx",
+): Promise<BuiltTx> {
   const builder = new TxBuilder(chain);
   const parts = [
-    mint.native({ script: DEMO_TOKEN_SCRIPT, assets: { [DEMO_TOKEN_NAME]: amount } }),
+    mint.native({ script: DEMO_TOKEN_SCRIPT, assets: { [DEMO_TOKEN_NAMES[coin]]: amount } }),
   ];
   return builder.build(parts, { payer });
 }

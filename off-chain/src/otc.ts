@@ -29,8 +29,11 @@ import { type CashierProvider, chainTime, type OutRef, paymentKeyHash, TX_TTL_MS
 // OTC Desk, off-chain: posts, fills and cancels offers, and runs witnessed
 // trades through their escrow. See ../spec/otc.md.
 //
-// An offer is one UTxO at the desk's `otc_offer` address: it holds one side of
-// a trade (ADA or the stablecoin) and asks for the other.
+// A desk trades one pair: its base asset (ADA, or a second stablecoin) against
+// its stablecoin. An offer is one UTxO at the desk's `otc_offer` address: it
+// holds one side of a trade and asks for the other. Trades are sized, and fees
+// counted, in the stablecoin; on a desk that trades two stablecoins the taker
+// may pay the desk fee in either.
 //
 // - Without a witness, a taker fills it whole in one transaction.
 // - With a witness, the taker accepts it into an escrow at the same address;
@@ -48,16 +51,16 @@ type Chain = { provider: CashierProvider; network: NetworkInput };
 // ------------------------------------------------------------------ types
 
 /** Which way an offer trades. Mirrors the on-chain `Side`. */
-export type Side = "sellAda" | "sellStable";
+export type Side = "sellBase" | "sellStable";
 
 /** One firm quote. Mirrors the on-chain `Offer`. */
 export type Offer = {
   /** Bech32 address the maker is paid at. Its payment key may cancel. */
   maker: string;
   side: Side;
-  /** What the offer holds: lovelace (sellAda) or stablecoin units (sellStable). */
+  /** What the offer holds: base units, lovelace on an ADA desk (sellBase), or stablecoin units (sellStable). */
   give: bigint;
-  /** What the maker is paid: stablecoin units (sellAda) or lovelace (sellStable). */
+  /** What the maker is paid: stablecoin units (sellBase) or base units (sellStable). */
   ask: bigint;
   /** The only payment key hash that may take it, or null for anyone. */
   taker: string | null;
@@ -80,13 +83,24 @@ export type Escrow = {
   deadline: number;
 };
 
-/** What fixes a desk: the stablecoin it trades ADA against and where its fees go. */
+/** An asset by its policy and its name, in hex. */
+export type Coin = { policyId: string; name: string };
+
+/** What fixes a desk: its pair and where its fees go. */
 export type DeskConfig = {
-  /** `name` is hex. */
-  stable: { policyId: string; name: string };
+  /**
+   * What the desk trades against its stablecoin: ADA, or another dollar
+   * stablecoin with the same 6 decimal places. Never the stablecoin itself.
+   */
+  base: "ada" | Coin;
+  /** The stablecoin trades are sized and fees are counted in. */
+  stable: Coin;
   /** Bech32 address fees are paid to. */
   feeAddress: string;
 };
+
+/** Which coin the taker pays the desk fee in. "base" only where the base is a stablecoin too. */
+export type FeeIn = "stable" | "base";
 
 export type OfferUtxo = { utxo: UTxO; ref: OutRef; offer: Offer };
 
@@ -122,10 +136,10 @@ export const REVIEW_WINDOW_MS = 96 * 60 * 60 * 1000;
  */
 export const MIN_NOTIONAL = 25_000n * DOLLAR;
 
-/** ADA held beside the stablecoin in an offer that sells it. It goes back to the maker. */
+/** ADA held beside the tokens in an offer that sells a token. It goes back to the maker. */
 export const OFFER_DEPOSIT = 2_000_000n;
 
-/** ADA that goes with the stablecoin in each payment output. */
+/** ADA that goes with the tokens in each payment output. */
 export const TOKEN_OUTPUT_LOVELACE = 1_500_000n;
 
 /**
@@ -134,7 +148,7 @@ export const TOKEN_OUTPUT_LOVELACE = 1_500_000n;
  */
 export const ESCROW_SETTLE_LOVELACE = 5_000_000n;
 
-/** The smallest amount of ADA an offer can sell. */
+/** The smallest amount of ADA an offer can sell, on an ADA desk. */
 export const MIN_ADA_GIVE = 2_000_000n;
 
 // ------------------------------------------------------------------ rules
@@ -155,7 +169,7 @@ export function otcFee(notional: bigint): bigint {
 
 /** What a trade is worth: its stablecoin side. */
 export function notionalOf(offer: Pick<Offer, "side" | "give" | "ask">): bigint {
-  return offer.side === "sellAda" ? offer.ask : offer.give;
+  return offer.side === "sellBase" ? offer.ask : offer.give;
 }
 
 /** The witness fee for a trade worth `notional`: 0.10%, at least $100. */
@@ -184,36 +198,43 @@ export function makerPrepaid(offer: Terms): bigint {
 
 /** What the taker puts into an escrow, in the taker's asset (settlement ADA aside). */
 export function takerContribution(offer: Terms): bigint {
-  return offer.side === "sellAda"
+  return offer.side === "sellBase"
     ? offer.ask + otcFee(offer.ask) + takerHalf(witnessFee(offer.ask))
     : offer.ask;
 }
 
 /**
- * The price of an offer in stablecoin per whole ADA, for showing. 0 when
- * either side is zero.
+ * The price of an offer in stablecoin per whole unit of the base asset (per
+ * ADA, on an ADA desk), for showing. 0 when either side is zero.
  */
-export function pricePerAda(offer: Pick<Offer, "side" | "give" | "ask">): number {
-  const lovelace = offer.side === "sellAda" ? offer.give : offer.ask;
+export function priceOf(offer: Pick<Offer, "side" | "give" | "ask">): number {
+  const base = offer.side === "sellBase" ? offer.give : offer.ask;
   const stable = notionalOf(offer);
-  if (lovelace === 0n) return 0;
+  if (base === 0n) return 0;
   // Both sides have 6 decimal places, so the ratio of smallest units is the price.
-  return Number((stable * 1_000_000n) / lovelace) / 1_000_000;
+  return Number((stable * 1_000_000n) / base) / 1_000_000;
 }
 
-/** What each party pays and gets when a trade settles, all fees included. */
-export function fillTerms(offer: Terms): {
+/**
+ * What each party pays and gets when a trade settles, all fees included.
+ * `feeIn` is the coin the taker pays the desk fee in. A witnessed trade's
+ * fees are locked in the stablecoin when it is accepted, so there it is
+ * always the stablecoin.
+ */
+export function fillTerms(offer: Terms, feeIn: FeeIn = "stable"): {
   /** The desk fee, paid by the taker. */
   fee: bigint;
   /** The whole witness fee, and each party's half of it. Zero without a witness. */
   witnessFee: bigint;
   makerShare: bigint;
   takerShare: bigint;
-  /** Stablecoin units (sellAda) or lovelace (sellStable) the taker pays. */
+  /** The coin the desk fee is paid in. */
+  feeIn: FeeIn;
+  /** Stablecoin units (sellBase) or base units (sellStable) the taker pays. */
   pays: bigint;
-  /** Lovelace (sellAda) or stablecoin units (sellStable) the taker gets. */
+  /** Base units (sellBase) or stablecoin units (sellStable) the taker gets. */
   gets: bigint;
-  /** Stablecoin units (sellAda) or lovelace (sellStable) the maker gets. */
+  /** Stablecoin units (sellBase) or base units (sellStable) the maker gets. */
   makerGets: bigint;
 } {
   const size = notionalOf(offer);
@@ -221,23 +242,21 @@ export function fillTerms(offer: Terms): {
   const wFee = offer.witness === null ? 0n : witnessFee(size);
   const makerShare = offer.witness === null ? 0n : makerHalf(wFee);
   const takerShare = offer.witness === null ? 0n : takerHalf(wFee);
-  return offer.side === "sellAda"
+  const inBase = feeIn === "base" && offer.witness === null;
+  const shared = { fee, witnessFee: wFee, makerShare, takerShare, feeIn: inBase ? ("base" as const) : ("stable" as const) };
+  // The taker pays the fee on top of what they pay when it is in the coin
+  // they pay with, and out of what they get when it is in the coin they get.
+  return offer.side === "sellBase"
     ? {
-        fee,
-        witnessFee: wFee,
-        makerShare,
-        takerShare,
-        pays: offer.ask + fee + takerShare,
-        gets: offer.give,
+        ...shared,
+        pays: offer.ask + (inBase ? 0n : fee) + takerShare,
+        gets: offer.give - (inBase ? fee : 0n),
         makerGets: offer.ask - makerShare,
       }
     : {
-        fee,
-        witnessFee: wFee,
-        makerShare,
-        takerShare,
-        pays: offer.ask,
-        gets: offer.give - fee - takerShare,
+        ...shared,
+        pays: offer.ask + (inBase ? fee : 0n),
+        gets: offer.give - (inBase ? 0n : fee) - takerShare,
         makerGets: offer.ask,
       };
 }
@@ -247,13 +266,14 @@ export function fillTerms(offer: Terms): {
 const option = (value: Data | null): Data => (value === null ? mConStr1([]) : mConStr0([value]));
 
 export function deskConfigToData(config: DeskConfig): Data {
-  return mConStr0([config.stable.policyId, config.stable.name, addressToData(config.feeAddress)]);
+  const base = config.base === "ada" ? mConStr0([]) : mConStr1([config.base.policyId, config.base.name]);
+  return mConStr0([base, config.stable.policyId, config.stable.name, addressToData(config.feeAddress)]);
 }
 
 export function offerToData(offer: Offer): Data {
   return mConStr0([
     addressToData(offer.maker),
-    offer.side === "sellAda" ? mConStr0([]) : mConStr1([]),
+    offer.side === "sellBase" ? mConStr0([]) : mConStr1([]),
     offer.give,
     offer.ask,
     option(offer.taker),
@@ -342,7 +362,7 @@ function decodeOfferFields(value: Json | undefined, networkId: number): Offer {
   const witness = decodeOption(fields[6], "witness");
   return {
     maker: decodeKeyAddress(fields[0], networkId, "the maker's address"),
-    side: constr(fields[1], "side").index === 0 ? "sellAda" : "sellStable",
+    side: constr(fields[1], "side").index === 0 ? "sellBase" : "sellStable",
     give: int(fields[2], "give"),
     ask: int(fields[3], "ask"),
     taker: taker === null ? null : bytes(taker, "taker"),
@@ -418,11 +438,25 @@ const refOf = (utxo: UTxO): OutRef => ({ txHash: utxo.input.txHash, outputIndex:
 
 const sameRef = (a: OutRef, b: OutRef) => a.txHash === b.txHash && a.outputIndex === b.outputIndex;
 
+type Value = Record<string, bigint>;
+
+/** `value` with `quantity` more of `unit`. */
+function plus(value: Value, unit: string, quantity: bigint): Value {
+  return { ...value, [unit]: (value[unit] ?? 0n) + quantity };
+}
+
+/** The larger of a deposit and the ADA a token output needs. */
+const carry = (deposit: bigint): bigint => (deposit > TOKEN_OUTPUT_LOVELACE ? deposit : TOKEN_OUTPUT_LOVELACE);
+
 export class Desk {
   readonly config: DeskConfig;
   readonly networkId: 0 | 1;
   readonly script: ReturnType<typeof deskScript>;
   readonly stableUnit: string;
+  /** The base asset's unit: "lovelace" on an ADA desk. */
+  readonly baseUnit: string;
+  /** Whether the desk trades ADA against its stablecoin, and not two stablecoins. */
+  readonly baseIsAda: boolean;
   private readonly chain: Chain;
   private readonly builder: TxBuilder;
 
@@ -430,17 +464,36 @@ export class Desk {
     this.chain = chain;
     this.config = config;
     this.networkId = networkIdOf(chain.network);
-    this.script = deskScript(config, this.networkId);
     this.stableUnit = config.stable.policyId + config.stable.name;
+    this.baseIsAda = config.base === "ada";
+    this.baseUnit = config.base === "ada" ? "lovelace" : config.base.policyId + config.base.name;
+    if (this.baseUnit === this.stableUnit) throw new Error("A desk trades two different assets");
+    this.script = deskScript(config, this.networkId);
     this.builder = new TxBuilder(chain);
+  }
+
+  /** `quantity` of the stablecoin, with the ADA a token output carries. */
+  private stable(quantity: bigint, lovelace: bigint = TOKEN_OUTPUT_LOVELACE): Value {
+    return { lovelace, [this.stableUnit]: quantity };
+  }
+
+  /**
+   * `quantity` of the base asset beside `deposit` lovelace. On an ADA desk the
+   * two add up; on the other, an output with no deposit still carries the ADA
+   * a token output needs.
+   */
+  private base(quantity: bigint, deposit: bigint = 0n): Value {
+    return this.baseIsAda
+      ? { lovelace: quantity + deposit }
+      : { lovelace: carry(deposit), [this.baseUnit]: quantity };
   }
 
   // ---------------------------------------------------------------- reading
 
   /** Whether an offer's UTxO holds what its datum says it gives. */
   holdsGive(utxo: UTxO, offer: Offer): boolean {
-    return offer.side === "sellAda"
-      ? quantity(utxo, "lovelace") >= offer.give
+    return offer.side === "sellBase"
+      ? quantity(utxo, this.baseUnit) >= offer.give
       : quantity(utxo, this.stableUnit) >= offer.give + makerPrepaid(offer);
   }
 
@@ -507,7 +560,7 @@ export class Desk {
     },
   ): Promise<{ built: BuiltTx; offer: Offer }> {
     if (quote.give <= 0n || quote.ask <= 0n) throw new Error("Both sides of the trade must be above zero");
-    if (quote.side === "sellAda" && quote.give < MIN_ADA_GIVE) {
+    if (this.baseIsAda && quote.side === "sellBase" && quote.give < MIN_ADA_GIVE) {
       throw new Error("An offer must sell at least 2 ADA");
     }
     if (quote.expiresAt !== null && quote.expiresAt <= Date.now()) {
@@ -523,10 +576,13 @@ export class Desk {
     const { changeAddress } = await this.builder.readPayer(payer);
     paymentKeyHash(changeAddress); // The maker must be a key, so they can cancel.
     const offer: Offer = { maker: changeAddress, ...quote };
+    // An offer selling a token holds a deposit of ADA beside it.
     const value =
-      offer.side === "sellAda"
-        ? { lovelace: offer.give }
-        : { lovelace: OFFER_DEPOSIT, [this.stableUnit]: offer.give + makerPrepaid(offer) };
+      offer.side === "sellStable"
+        ? this.stable(offer.give + makerPrepaid(offer), OFFER_DEPOSIT)
+        : this.baseIsAda
+          ? { lovelace: offer.give }
+          : this.base(offer.give, OFFER_DEPOSIT);
     const parts = [
       output({
         address: this.script.address,
@@ -553,20 +609,29 @@ export class Desk {
   /**
    * Build the transaction that fills an offer without a witness, whole. The
    * taker is the payer: they pay the maker and the fee, and get what the
-   * offer held.
+   * offer held. On a desk that trades two stablecoins, `feeIn` chooses which
+   * of them the fee is paid in.
    */
-  async fill(payer: TxWallet, ref: OutRef): Promise<{ built: BuiltTx; offer: Offer; fee: bigint }> {
+  async fill(
+    payer: TxWallet,
+    ref: OutRef,
+    feeIn: FeeIn = "stable",
+  ): Promise<{ built: BuiltTx; offer: Offer; fee: bigint }> {
     const { utxo, offer } = await this.findOffer(ref);
     if (offer.witness !== null) throw new Error("This offer needs its witness: accept it instead");
+    if (feeIn === "base" && this.baseIsAda) throw new Error("This desk takes its fee in its stablecoin only");
     const { takerKey, until } = await this.taking(payer, offer);
 
     const fee = otcFee(notionalOf(offer));
     const tag = { type: "inline" as const, data: outputRefToData(ref) };
     const deposit = quantity(utxo, "lovelace");
+    // The maker of an offer that held a token gets its deposit back with the payment.
     const makerValue =
-      offer.side === "sellAda"
-        ? { lovelace: TOKEN_OUTPUT_LOVELACE, [this.stableUnit]: offer.ask }
-        : { lovelace: offer.ask + deposit };
+      offer.side === "sellStable"
+        ? this.base(offer.ask, deposit)
+        : this.baseIsAda
+          ? this.stable(offer.ask)
+          : this.stable(offer.ask, carry(deposit));
 
     const parts = [
       offer.taker !== null && guard.pubKey({ keyHash: takerKey }),
@@ -582,7 +647,7 @@ export class Desk {
         output({
           label: "fee",
           address: this.config.feeAddress,
-          value: { lovelace: TOKEN_OUTPUT_LOVELACE, [this.stableUnit]: fee },
+          value: feeIn === "base" ? this.base(fee) : this.stable(fee),
           datum: tag,
         }),
       offer.expiresAt !== null && validity({ until }),
@@ -614,7 +679,6 @@ export class Desk {
     const { changeAddress, takerKey, now, until } = await this.taking(payer, offer);
 
     const deposit = quantity(utxo, "lovelace");
-    const held = quantity(utxo, this.stableUnit);
     // The lower bound becomes a slot, which starts on a whole second.
     const start = Math.floor(now / 1000) * 1000;
     const escrow: Escrow = {
@@ -624,10 +688,15 @@ export class Desk {
       deposit,
       deadline: start + REVIEW_WINDOW_MS,
     };
-    const value =
-      offer.side === "sellAda"
-        ? { lovelace: deposit + ESCROW_SETTLE_LOVELACE, [this.stableUnit]: held + takerContribution(offer) }
-        : { lovelace: deposit + takerContribution(offer) + ESCROW_SETTLE_LOVELACE, [this.stableUnit]: held };
+    // Everything the offer held, the taker's side in the taker's asset, and
+    // the ADA to settle it with.
+    const held: Value = {};
+    for (const a of utxo.output.amount) held[a.unit] = BigInt(a.quantity);
+    const value = plus(
+      plus(held, "lovelace", ESCROW_SETTLE_LOVELACE),
+      offer.side === "sellBase" ? this.stableUnit : this.baseUnit,
+      takerContribution(offer),
+    );
 
     const parts = [
       guard.pubKey({ keyHash: takerKey }),
@@ -664,12 +733,17 @@ export class Desk {
     const wFee = witnessFee(size);
     const cut = platformCut(wFee);
     const tag = { type: "inline" as const, data: outputRefToData(ref) };
-    const stable = (n: bigint) => ({ lovelace: TOKEN_OUTPUT_LOVELACE, [this.stableUnit]: n });
+    const stable = (n: bigint) => this.stable(n);
 
+    // A maker whose offer held a token gets its deposit back with the payment.
     const toMaker =
-      offer.side === "sellAda" ? stable(offer.ask - makerHalf(wFee)) : { lovelace: offer.ask + escrow.deposit };
+      offer.side === "sellStable"
+        ? this.base(offer.ask, escrow.deposit)
+        : this.baseIsAda
+          ? stable(offer.ask - makerHalf(wFee))
+          : this.stable(offer.ask - makerHalf(wFee), carry(escrow.deposit));
     const toTaker =
-      offer.side === "sellAda" ? { lovelace: offer.give } : stable(offer.give - deskFee - takerHalf(wFee));
+      offer.side === "sellBase" ? this.base(offer.give) : stable(offer.give - deskFee - takerHalf(wFee));
 
     const parts = [
       guard.pubKey({ keyHash: paymentKeyHash(witness) }),
@@ -695,13 +769,15 @@ export class Desk {
     const { offer } = escrow;
     const tag = { type: "inline" as const, data: outputRefToData(ref) };
     const toMaker =
-      offer.side === "sellAda"
-        ? { lovelace: offer.give }
-        : { lovelace: escrow.deposit, [this.stableUnit]: offer.give + makerPrepaid(offer) };
+      offer.side === "sellStable"
+        ? this.stable(offer.give + makerPrepaid(offer), escrow.deposit)
+        : this.baseIsAda
+          ? { lovelace: offer.give }
+          : this.base(offer.give, escrow.deposit);
     const toTaker =
-      offer.side === "sellAda"
-        ? { lovelace: ESCROW_SETTLE_LOVELACE, [this.stableUnit]: takerContribution(offer) }
-        : { lovelace: takerContribution(offer) + ESCROW_SETTLE_LOVELACE };
+      offer.side === "sellBase"
+        ? this.stable(takerContribution(offer), ESCROW_SETTLE_LOVELACE)
+        : this.base(takerContribution(offer), ESCROW_SETTLE_LOVELACE);
     return [
       spend.plutus({
         utxo,

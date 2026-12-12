@@ -1,4 +1,4 @@
-import { claimLimit, demoToken, recordVault, STANDARD_UNITS, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
+import { claimLimit, recordVault, STANDARD_UNITS, type Terms, type Units, unitsOf, vaultStatus } from "cashier-off-chain";
 import { useState } from "react";
 
 import { useApp } from "../app";
@@ -28,7 +28,7 @@ export function VaultView() {
     <>
       <WalletCard
         role="business"
-        tokenName={tokenLabel(vault ? vault.deployment.stable.name : demoToken().name)}
+        stable={vault?.deployment.stable}
         decimals={(vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals}
         collapsible
       />

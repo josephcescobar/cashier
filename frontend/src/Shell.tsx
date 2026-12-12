@@ -27,7 +27,7 @@ function deskFromHash(): Desk | null {
 
 const SUBTITLES: Record<Desk, string> = {
   "cash-out": "Cash Out Desk · your dollar backed points cash out solution",
-  otc: "OTC Desk · block trades of ADA, settled on chain",
+  otc: "OTC Desk · block trades of ADA and stablecoins, settled on chain",
 };
 
 export function Shell() {

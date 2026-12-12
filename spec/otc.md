@@ -7,9 +7,19 @@
 
 ## Overview
 
-The **OTC Desk** of Over the Counter trades ADA against a stablecoin (USDCx on
-mainnet; a test token on test networks) in blocks too large for Cardano's DEX
-pools to take without moving the price.
+The **OTC Desk** of Over the Counter trades in blocks too large for Cardano's
+DEX pools to take without moving the price. It trades three **pairs**, each on
+a desk of its own:
+
+| Pair | Base | Stablecoin |
+|---|---|---|
+| ADA / USDCx | ADA | USDCx |
+| ADA / USDM | ADA | USDM |
+| USDM / USDCx | USDM | USDCx |
+
+On test networks the stablecoins are the demo tokens tUSDCx and tUSDM. A
+pair's **base** is what is traded against its **stablecoin**; trades are
+sized, and fees counted, in the stablecoin.
 
 A **maker** posts an **offer**: a firm quote that holds one side of the trade
 and asks for the other. A **taker** fills it whole, in one transaction that
@@ -58,12 +68,19 @@ who reviews the trade and signs it by hand before it settles. Then:
 
 ## Assets
 
-- **ADA**, in lovelace.
-- **Stablecoin**: the one asset a desk trades ADA against, fixed in the
-  validator's parameter. USDCx on mainnet; tUSDCx, the demo token, on test
-  networks. Amounts are in its smallest unit, which stands for a
-  millionth of a dollar (6 decimal places), as USDCx's does. The fee tiers
+- **Base**: what a desk trades against its stablecoin, fixed in the
+  validator's parameter. ADA, in lovelace, or a second dollar stablecoin.
+- **Stablecoin**: the asset a desk's trades are sized in, fixed in the
+  validator's parameter. USDCx or USDM on mainnet; tUSDCx or tUSDM, the demo
+  tokens, on test networks. Amounts are in its smallest unit, which stands for
+  a millionth of a dollar (6 decimal places), as USDCx's does. The fee tiers
   depend on that convention.
+
+Where the base is a stablecoin too, it must have the same 6 decimal places,
+and one unit of it counts as one unit of the desk's stablecoin toward a fee.
+A desk whose base and stablecoin are the same asset is not a pair: the
+off-chain code refuses to build one, and the validator does not count the one
+coin twice toward a fee.
 
 No token is minted. An offer is identified by its UTxO.
 
@@ -77,7 +94,8 @@ A spending validator. Every offer on a desk sits at its address.
 
 | Field | Meaning |
 |---|---|
-| `stable_policy`, `stable_name` | The stablecoin traded against ADA. |
+| `base` | `Ada`, or `Coin { policy, name }` for a second stablecoin. |
+| `stable_policy`, `stable_name` | The stablecoin the base is traded against. |
 | `fee_address` | Where fees are paid. The interface uses the same address as the Cash Out Desk's service fee (`frontend/src/fees.ts`). |
 
 **Datum**: `OtcDatum`, inline: `OfferDatum { offer: Offer }` for an open
@@ -88,9 +106,9 @@ offer, `EscrowDatum { escrow: Escrow }` for a witnessed trade under review.
 | Field | Meaning |
 |---|---|
 | `maker` | Where the maker is paid. Its payment part is a key, which also authorises cancelling. |
-| `side` | `SellAda`: the offer holds ADA and asks for the stablecoin. `SellStable`: the reverse. |
-| `give` | What the offer holds: lovelace for `SellAda`, stablecoin units for `SellStable`. |
-| `ask` | What the maker is paid: stablecoin units for `SellAda`, lovelace for `SellStable`. |
+| `side` | `SellBase`: the offer holds the base and asks for the stablecoin. `SellStable`: the reverse. |
+| `give` | What the offer holds: base units (lovelace on an ADA desk) for `SellBase`, stablecoin units for `SellStable`. |
+| `ask` | What the maker is paid: stablecoin units for `SellBase`, base units for `SellStable`. |
 | `taker` | `Some(key)`: only this key may fill the offer (a private deal). `None`: anyone may. |
 | `expires_at` | `Some(ms)`: the offer cannot be filled after this POSIX time. `None`: no expiry. |
 | `witness` | `Some(address)`: the trade needs this witness's approval; its payment key signs and it is paid there. `None`: no witness. |
@@ -105,9 +123,14 @@ offer, `EscrowDatum { escrow: Escrow }` for a witnessed trade under review.
 | `deposit` | The lovelace the offer held, which goes back to the maker. |
 | `deadline` | The acceptance's start plus 96 hours (POSIX ms). |
 
-An offer selling the stablecoin also holds some ADA beside it, as every UTxO
-holding a token must. That ADA is the maker's **deposit** and goes back to the
-maker when the offer is filled or cancelled.
+An offer selling a token (the stablecoin, or a base that is a stablecoin)
+also holds some ADA beside it, as every UTxO holding a token must. That ADA is
+the maker's **deposit** and goes back to the maker when the offer is filled or
+cancelled. An offer selling ADA has no deposit: its lovelace is the trade.
+
+In the rules below, "**base** ≥ *n* beside the deposit" means, on an ADA desk,
+at least *n* plus the deposit in lovelace; on a desk whose base is a
+stablecoin, at least *n* of the base and at least the deposit in lovelace.
 
 **Redeemer**: `OtcRedeemer`. `Fill`, `Cancel` and `Accept` spend an open
 offer; `Approve`, `Reject` and `Refund` spend an escrow. Any other pairing
@@ -130,11 +153,13 @@ Only for an offer with no witness. Requires all of:
    fee).
 5. Output `maker_out` is at the `maker` address, carries the offer's output
    reference as its inline datum, and holds at least `ask` stablecoin units
-   (`SellAda`) or at least `ask` lovelace plus the offer's deposit
-   (`SellStable`).
+   and the offer's deposit (`SellBase`), or at least `ask` of the base beside
+   the offer's deposit (`SellStable`).
 6. If the fee is above zero, output `fee_out` is at the `fee_address`, carries
    the offer's output reference as its inline datum, and holds at least the fee
-   in the stablecoin.
+   **counted in fee coins**: the desk's stablecoin and, on a desk whose base
+   is a stablecoin too, the base, unit for unit. The desk accepts its fee in
+   either, or partly in each.
 
 The taker receives whatever the offer held beyond that. Rule 5 and 6's datum
 tag is what keeps one payment from settling two offers in one transaction
@@ -155,22 +180,26 @@ Only for an offer with a witness. Requires rules 1 to 4 of `Fill`, and:
   offer's output reference, `deposit` = the offer's lovelace, and `deadline` =
   the transaction's validity lower bound plus 96 hours.
 - The key of `escrow.taker` signed.
-- The escrow holds both sides: for `SellAda`, at least `give` lovelace and at
-  least `ask + desk fee + taker's half` of the stablecoin; for `SellStable`,
-  at least `give + maker's half` of the stablecoin and at least `ask +
-  deposit` lovelace.
+- The escrow holds both sides: for `SellBase`, at least `give` of the base
+  beside the deposit and at least `ask + desk fee + taker's half` of the
+  stablecoin; for `SellStable`, at least `give + maker's half` of the
+  stablecoin and at least `ask` of the base beside the deposit.
 
 #### `Approve { maker_out, taker_out, fee_out, witness_out }`
 
 Requires the witness's key to sign, the validity upper bound to be at or
 before `deadline`, the four indices to be different, and these tagged outputs:
 
-| Output | `SellAda` | `SellStable` |
+| Output | `SellBase` | `SellStable` |
 |---|---|---|
-| `maker_out`, at `maker` | ≥ `ask − maker's half` stablecoin | ≥ `ask + deposit` lovelace |
-| `taker_out`, at `taker` | ≥ `give` lovelace | ≥ `give − desk fee − taker's half` stablecoin |
-| `fee_out`, at `fee_address` | ≥ desk fee + platform's share, in the stablecoin | same |
+| `maker_out`, at `maker` | ≥ `ask − maker's half` stablecoin, and ≥ the deposit in lovelace | ≥ `ask` of the base beside the deposit |
+| `taker_out`, at `taker` | ≥ `give` of the base | ≥ `give − desk fee − taker's half` stablecoin |
+| `fee_out`, at `fee_address` | ≥ desk fee + platform's share, counted in fee coins | same |
 | `witness_out`, at the witness | ≥ witness fee − platform's share, in the stablecoin | same |
+
+A witnessed trade's fees are paid into the escrow in the desk's stablecoin
+when it is accepted, so that is the coin they are paid out in. The witness is
+always paid in the desk's stablecoin.
 
 #### `Reject { maker_out, taker_out }`
 
@@ -181,17 +210,24 @@ Requires the witness's key to sign, and the tagged refunds below. No fee.
 Requires the validity lower bound to be after `deadline`; anyone may submit
 it. The tagged refunds:
 
-| Output | `SellAda` | `SellStable` |
+| Output | `SellBase` | `SellStable` |
 |---|---|---|
-| `maker_out`, at `maker` | ≥ `give` lovelace | ≥ `give + maker's half` stablecoin and ≥ `deposit` lovelace |
-| `taker_out`, at `taker` | ≥ `ask + desk fee + taker's half` stablecoin | ≥ `ask` lovelace |
+| `maker_out`, at `maker` | ≥ `give` of the base beside the deposit | ≥ `give + maker's half` stablecoin and ≥ `deposit` lovelace |
+| `taker_out`, at `taker` | ≥ `ask + desk fee + taker's half` stablecoin | ≥ `ask` of the base |
 
 ## Fees
 
 The fee is charged on the trade's **notional**: its stablecoin side (`ask` for
-`SellAda`, `give` for `SellStable`). The taker pays it, in the stablecoin:
-on top of the payment when buying ADA, out of what they receive when buying
-the stablecoin.
+`SellBase`, `give` for `SellStable`). The taker pays it, in the stablecoin:
+on top of the payment when buying the base, out of what they receive when
+buying the stablecoin.
+
+**Either stablecoin.** On a desk that trades two stablecoins (USDM / USDCx),
+the taker of an offer without a witness may pay the fee in the base instead,
+the same number of units: out of what they receive when buying the base, on
+top of the payment when buying the stablecoin. The interface asks which. On
+the ADA desks the fee is in that desk's stablecoin, so the platform is paid in
+USDCx on one and in USDM on the other.
 
 | Notional | Fee |
 |---|---|
@@ -207,9 +243,9 @@ Only on witnessed trades, on top of the desk fee:
 
 - **Size**: 0.10% of the notional, at least $100.
 - **Who pays**: half each, rounded down for the maker; the taker pays the
-  rest. The maker's half comes out of the stablecoin they receive (`SellAda`)
+  rest. The maker's half comes out of the stablecoin they receive (`SellBase`)
   or is locked in the offer beside `give` (`SellStable`). The taker's half is
-  paid into the escrow with the price (`SellAda`) or comes out of the
+  paid into the escrow with the price (`SellBase`) or comes out of the
   stablecoin they receive (`SellStable`).
 - **Who gets it**: the witness 80%, the platform 20% (at the fee address),
   rounded down for the platform.
@@ -223,6 +259,9 @@ desk's competitive notes in the interface.
 These are rules the interface applies. The contract does not enforce them, and
 another interface could ignore them without putting anyone's funds at risk.
 
+- **Pairs**: the interface offers the three pairs above, each with the
+  service's fee address. Each is a different parameter, so a different script
+  and address: an offer posted on one pair is not on another.
 - **Minimum trade**: $25,000 of notional. On test networks the interface
   allows any size, so the desk can be tried with demo tokens.
 - **Quote lifetime**: the interface offers expiries from 15 minutes to 7 days,
@@ -247,9 +286,12 @@ or refunded; the contract does not count it.
 ## Invariants
 
 - The value held at an offer UTxO leaves only by `Fill` or `Cancel`.
-- `Fill` pays the maker at least `ask` (plus the deposit when selling the
-  stablecoin) at exactly the `maker` address.
-- `Fill` pays the fee address at least `fee(notional)`.
+- `Fill` pays the maker at least `ask` (plus the deposit when the offer held a
+  token) at exactly the `maker` address.
+- `Fill` pays the fee address at least `fee(notional)`, in the desk's
+  stablecoin or, where the base is a stablecoin too, in either.
+- Only the desk's own coins count toward its fee: on an ADA desk, its
+  stablecoin alone.
 - A private offer is filled only by a transaction signed by its `taker`.
 - `Cancel` is signed by the maker's payment key.
 - An offer with a witness is never filled directly; it settles only through an

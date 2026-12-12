@@ -19,6 +19,7 @@ import { networkId } from "../env";
 import { AUTO_SEND_FEES_FROM, paysServiceFee } from "../fees";
 import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
 import { apiKeyAddress, saveApiKeyAddress } from "../storage";
+import { heldOf } from "../wallets";
 import { parseTerms, termsHelp, TermsFields, type TermsText, toText } from "./BusinessView";
 import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Switch, Tip } from "./parts";
 
@@ -147,7 +148,7 @@ export function ManageVault() {
   const { pool, terms, pending, tickets, keys } = data;
   const { state } = pool;
   const token = tokenLabel(deployment.stable.name);
-  const held = balances.business?.demo ?? 0n;
+  const held = heldOf(balances.business, deployment.stable.policyId + deployment.stable.name);
   const units = unitsOf(deployment);
   const coin = (value: bigint) => amount(value, units.stableDecimals);
   const key = business?.keyHash ?? "";
