@@ -149,6 +149,7 @@ Its fields:
 | `fee_address` | Where protocol fees are paid. |
 | `pay_fee_bps` | Fee on each paid claim, in hundredths of a percent of the claim. |
 | `place_fee` | Flat fee in lovelace for placing a claim. Zero disables it. |
+| `fee_send_floor` | The fees owed are sent on their own (`CollectFees`) only once they are more than this, in the stablecoin's smallest unit. The interface sets it to 25 whole stablecoins. `WithdrawRemaining` pays whatever is owed, however little. |
 
 #### Vault state
 
@@ -193,14 +194,20 @@ other assets and, apart from the fields named, the same state.
 | `Place { ticket_out, fee_out }` | Not `paused`. If closing has started, the transaction's upper bound is before `closing_since + closing_period`. The terms Settings UTxO is a reference input with well-formed terms. Exactly one ticket token is minted, named for `next_ticket`. Output `ticket_out` is at the `cashier` script address, holds that token, has no reference script, and carries an inline ticket datum with `number = next_ticket`, `status = Waiting`, `points > 0`, `amount > 0`, `amount = points * rate_num / rate_den`, a key payment credential in `payout`, and a `member_ref` of at most 32 bytes. `amount` is within the claim limit. If `place_fee > 0`, output `fee_out` pays at least that much lovelace to `fee_address`. No ticket UTxO is spent. Pool value unchanged. State: `next_ticket + 1`, `waiting_total + amount`. |
 | `Pay { payout_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Waiting`. Its token is burned. Output `payout_out` is at the ticket's `payout` address with at least `amount` of the stablecoin and at least the ticket UTxO's lovelace. With `fee = amount * pay_fee_bps / 10000`: the pool's stablecoin falls by exactly `amount`, and what remains is at least `fees_owed + fee`. State: `next_to_serve + 1`, `waiting_total - amount`, `fees_owed + fee`. |
 | `Skip { refund_out }` | Exactly one ticket UTxO is spent. Its `number = next_to_serve` and its `status = Cancelled`. Its token is burned. Output `refund_out` is at the ticket's `payout` address with at least the ticket UTxO's lovelace. Pool value unchanged. State: `next_to_serve + 1`, `waiting_total - amount`. |
-| `CollectFees { fee_out }` | `fees_owed > 0`. Output `fee_out` is at `fee_address` with at least `fees_owed` of the stablecoin. The pool's stablecoin falls by exactly `fees_owed`. State: `fees_owed = 0`. |
+| `CollectFees { fee_out }` | `fees_owed > 0` and `fees_owed > fee_send_floor`. Output `fee_out` is a **fee payment** of `fees_owed` (below). The pool's stablecoin falls by exactly `fees_owed`. State: `fees_owed = 0`. |
 | `SetPaused { paused }` | Authorised by `creator`. The new value differs from the old. State: `paused`. |
 | `StartClosing` | Authorised by `creator`. `closing_since` is none. The transaction has a finite upper bound. State: `closing_since` is set to a time at or after that upper bound. |
 | `CancelClosing` | Authorised by `creator`. `closing_since` is set. State: `closing_since` is none. |
-| `WithdrawRemaining` | Authorised by `creator`. `closing_since` is set and the transaction's lower bound is at or after `closing_since + closing_period`. No waiting claim can be paid: either `next_to_serve = next_ticket`, or the ticket numbered `next_to_serve` is a reference input, is `Waiting`, and its `amount` plus its pay fee is more than `balance - fees_owed`. The pool keeps its lovelace and at least `fees_owed` of the stablecoin. State unchanged. |
+| `WithdrawRemaining { fee_out }` | Authorised by `creator`. `closing_since` is set and the transaction's lower bound is at or after `closing_since + closing_period`. No waiting claim can be paid: either `next_to_serve = next_ticket`, or the ticket numbered `next_to_serve` is a reference input, is `Waiting`, and its `amount` plus its pay fee is more than `balance - fees_owed`. The pool keeps its lovelace. If `fees_owed > 0`, output `fee_out` is a **fee payment** of `fees_owed`, whatever it comes to. State: `fees_owed = 0`. |
 
 "Authorised by `creator`" uses the library's `is_authorized`: a signature for a
 key, a zero withdrawal for a script.
+
+A **fee payment** of `n` is an output at `fee_address` holding at least `n` of
+the stablecoin and carrying, as its inline datum, the output reference of the
+pool UTxO being spent. The reference ties the payment to its vault: when two
+vaults are spent in one transaction, one output cannot stand for the fees of
+both.
 
 Every action other than `Place`, `Pay` and `Skip` also requires that no ticket
 token is minted or burned and no ticket UTxO is spent, so a ticket cannot be
@@ -320,7 +327,8 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
    `points`, `payout` or `member_ref`. Only its owner can cancel it.
 4. **Where the money can go.** The pool's stablecoin falls only by a `Pay` (to
    the head ticket's address), a `CollectFees` (to the fee address) or a
-   `WithdrawRemaining`.
+   `WithdrawRemaining` (the fees owed to the fee address, the rest to whoever
+   the creator chooses).
 5. **Closing needs notice.** `WithdrawRemaining` is possible only once
    `closing_period` has passed since closing started, and only while no waiting
    claim can be paid.
@@ -328,7 +336,11 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
    public for at least the notice period.
 7. **Claim limit.** No claim is placed above the limit computed from the pool's
    available balance at that moment.
-8. **Fees are covered.** The pool always holds at least `fees_owed`.
+8. **Fees are covered, and paid.** The pool always holds at least `fees_owed`.
+   The creator cannot withdraw without paying them: `WithdrawRemaining` sends
+   `fees_owed` to the fee address in the same transaction and sets it to zero.
+   Fees are not sent in sums at or under `fee_send_floor`, except in that
+   withdrawal.
 9. **The rules cannot be replaced.** After creation, the wallet's `spenders` and
    `depositors` cannot change and the wallet cannot be closed.
 10. **Vaults are isolated.** Every script of a vault is parameterised by that
@@ -353,7 +365,7 @@ A wallet `Spend` with the matching `cashier` action, as in the table above.
 | The business stops approving claims | Allowed. Approval is the business's decision. |
 | The business stops signing payments, or goes offline | Claims in line wait. Funds cannot move out of order or back to the business, and the business cannot withdraw while a waiting claim can be paid. This is the main limit of building the pool on a wallet that requires a signature on every spend. |
 | The business closes one of its Settings instances | Closing the terms stops new claims for good. Closing the approval keys stops every payment for good, including the business's own withdrawal. Neither moves funds to the business. |
-| The business does not sign `CollectFees` | Fees stay in the pool. The business cannot take them: `Pay` and `WithdrawRemaining` both leave `fees_owed` in place. |
+| The business does not sign `CollectFees` | Fees stay in the pool. The business cannot take them: `Pay` leaves `fees_owed` in place, and `WithdrawRemaining` pays them to the fee address before anything goes to the business. A business that neither sends them nor ever withdraws leaves them, and its own unused funds, in the pool. |
 | A vault is created with different scripts or parameters | Not preventable on-chain. A vault is genuine only if its scripts recompute from its published parameters, which off-chain code checks before showing or using it. |
 
 ## Assumptions

@@ -16,6 +16,7 @@ import {
   type Terms,
   toUnits,
   type Units,
+  feeSendFloorFor,
   unitsOf,
   Vault,
   type VaultDeployment,
@@ -351,6 +352,8 @@ async function createVault(session: Session, options: Record<string, string>): P
     feeAddress: options.feeAddress || (process.env.FEE_ADDRESS ?? "").trim() || session.address,
     payFeeBps: Number(options.payFeeBps ?? 100),
     placeFee: Number(options.placeFee ?? 0),
+    // Fees are sent on their own once more than 25 whole stablecoins are owed.
+    feeSendFloor: Number(options.feeSendFloor ?? feeSendFloorFor(setup.units?.stableDecimals ?? 0)),
     ...(setup.units ? { units: setup.units } : {}),
   };
   if (deployment.feeAddress === session.address) {

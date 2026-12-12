@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   availableBalance,
+  canSendFees,
   claimAmount,
   claimLimit,
   demoToken,
+  EARLIER_CONTRACT,
+  feeSendFloorFor,
   fromUnits,
+  isCurrentDeployment,
   payFee,
   STANDARD_UNITS,
   type Terms,
@@ -85,9 +89,10 @@ describe("vault status", () => {
     expect(vaultStatus({ balance: 500n, state: { ...closing, paused: true } }, DAY, 2_000)).toBe("closing");
   });
 
-  it("is closed once the period has ended and only owed fees are left", () => {
+  it("is closed once the period has ended and nothing is left, owed fees included", () => {
     expect(vaultStatus({ balance: 0n, state: closing }, DAY, 1_000 + DAY)).toBe("closed");
-    expect(vaultStatus({ balance: 7n, state: { ...closing, feesOwed: 7n } }, DAY, 1_000 + DAY)).toBe("closed");
+    // Fees still owed keep it closing: they are paid with the last withdrawal.
+    expect(vaultStatus({ balance: 7n, state: { ...closing, feesOwed: 7n } }, DAY, 1_000 + DAY)).toBe("closing");
     expect(vaultStatus({ balance: 8n, state: { ...closing, feesOwed: 7n } }, DAY, 1_000 + DAY)).toBe("closing");
   });
 });
@@ -160,6 +165,7 @@ const deployment: VaultDeployment = {
   feeAddress: "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t",
   payFeeBps: 100,
   placeFee: 0,
+  feeSendFloor: 25_000_000,
 };
 
 (hasBundledBlueprint() ? describe : describe.skip)("vault scripts", () => {
@@ -180,6 +186,7 @@ const deployment: VaultDeployment = {
     for (const changed of [
       { ...deployment, payFeeBps: 200 },
       { ...deployment, placeFee: 1_000_000 },
+      { ...deployment, feeSendFloor: 0 },
       { ...deployment, closingPeriod: 1 },
       { ...deployment, creatorKeyHash: "22".repeat(28) },
     ]) {
@@ -187,10 +194,37 @@ const deployment: VaultDeployment = {
     }
   });
 
+  it("are not derived for a vault made before the fee floor existed", () => {
+    const { feeSendFloor: _, ...earlier } = deployment;
+    expect(isCurrentDeployment(earlier)).toBe(false);
+    expect(() => vaultScripts(earlier as VaultDeployment, 0)).toThrow(EARLIER_CONTRACT);
+  });
+
   it("use the script's hash as the ticket policy and the pool's NFT policy", () => {
     const scripts = vaultScripts(deployment, 0);
     expect(scripts.wallet.unit.startsWith(scripts.wallet.hash)).toBe(true);
     expect(scripts.cashier.hash).toMatch(/^[0-9a-f]{56}$/);
     expect(scripts.stableUnit).toBe(demoToken().unit);
+  });
+});
+
+describe("sending the fees owed", () => {
+  const floor = { feeSendFloor: feeSendFloorFor(6) };
+
+  it("has a floor of 25 whole stablecoins", () => {
+    expect(feeSendFloorFor(6)).toBe(25_000_000);
+    expect(feeSendFloorFor(0)).toBe(25);
+  });
+
+  it("is possible only once more than the floor is owed", () => {
+    expect(canSendFees(0n, floor)).toBe(false);
+    expect(canSendFees(24_999_999n, floor)).toBe(false);
+    expect(canSendFees(25_000_000n, floor)).toBe(false);
+    expect(canSendFees(25_000_001n, floor)).toBe(true);
+  });
+
+  it("with no floor, needs only that something is owed", () => {
+    expect(canSendFees(0n, { feeSendFloor: 0 })).toBe(false);
+    expect(canSendFees(1n, { feeSendFloor: 0 })).toBe(true);
   });
 });

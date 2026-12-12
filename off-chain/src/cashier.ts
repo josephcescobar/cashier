@@ -158,6 +158,13 @@ export type VaultDeployment = {
   payFeeBps: number;
   /** Flat fee in lovelace for placing a claim. */
   placeFee: number;
+  /**
+   * The fees owed are sent on their own only once they are more than this, in
+   * the stablecoin's smallest unit. Withdrawing after closing pays whatever is
+   * owed. A vault made before this rule has no such field, and its scripts
+   * are not the ones this code derives.
+   */
+  feeSendFloor: number;
   /** Where the vault's scripts are published, once `prepare` has run. */
   refs?: { cashier: OutRef; wallet: OutRef };
   /** How the vault's numbers are written for people. Not on chain. */
@@ -274,7 +281,7 @@ export const action = {
   setPaused: (paused: boolean): Data => mConStr(4, [bool(paused)]),
   startClosing: (): Data => mConStr(5, []),
   cancelClosing: (): Data => mConStr(6, []),
-  withdrawRemaining: (): Data => mConStr(7, []),
+  withdrawRemaining: (feeOut: number): Data => mConStr(7, [feeOut]),
 };
 
 /** Redeemers of the `spend` handler, for ticket UTxOs. */
@@ -436,7 +443,8 @@ export function vaultStatus(
   const { state } = pool;
   if (state.closingSince !== null) {
     const ended = now >= Number(state.closingSince) + closingPeriod;
-    return ended && pool.balance <= state.feesOwed ? "closed" : "closing";
+    // Closed once nothing is left: the last withdrawal pays the fees owed too.
+    return ended && pool.balance <= 0n ? "closed" : "closing";
   }
   return state.paused ? "paused" : "open";
 }
@@ -451,6 +459,32 @@ export function claimLimit(available: bigint, terms: Terms): bigint {
 export function payFee(amount: bigint, payFeeBps: number): bigint {
   return (amount * BigInt(payFeeBps)) / 10_000n;
 }
+
+/**
+ * Whether the fees owed can be sent on their own: only once they are more
+ * than the vault's floor. (Withdrawing after closing pays them whatever they
+ * come to.)
+ */
+export function canSendFees(feesOwed: bigint, deployment: Pick<VaultDeployment, "feeSendFloor">): boolean {
+  return feesOwed > 0n && feesOwed > BigInt(deployment.feeSendFloor);
+}
+
+/** The floor a new vault is given, in whole stablecoins: fees are sent once more than $25 is owed. */
+export const FEE_SEND_FLOOR = 25;
+
+/** That floor in the smallest units of a stablecoin with `stableDecimals` decimal places. */
+export function feeSendFloorFor(stableDecimals: number): number {
+  return FEE_SEND_FLOOR * 10 ** stableDecimals;
+}
+
+/** Whether a deployment was made for the contract this code derives: it names its fee floor. */
+export function isCurrentDeployment(deployment: { feeSendFloor?: unknown }): boolean {
+  return typeof deployment.feeSendFloor === "number" && Number.isInteger(deployment.feeSendFloor) && deployment.feeSendFloor >= 0;
+}
+
+/** What is said of a vault made for an earlier version of the contract. */
+export const EARLIER_CONTRACT =
+  "This vault was created with an earlier version of the vault contract, which this version does not read";
 
 // ------------------------------------------------------------------ scripts
 
@@ -486,6 +520,7 @@ function termsScript(record: SettingsRecord): PlutusScript {
 
 /** Derive every script and address of a vault. */
 export function vaultScripts(deployment: VaultDeployment, networkId: number): VaultScripts {
+  if (!isCurrentDeployment(deployment)) throw new Error(EARLIER_CONTRACT);
   const address = (script: PlutusScript) =>
     serializePlutusScript(script, undefined, networkId).address;
   const hashOf = (script: PlutusScript) => resolveScriptHash(script.code, script.version);
@@ -526,6 +561,7 @@ export function vaultScripts(deployment: VaultDeployment, networkId: number): Va
     addressToData(deployment.feeAddress),
     deployment.payFeeBps,
     deployment.placeFee,
+    deployment.feeSendFloor,
   ]);
   const cashier: PlutusScript = {
     code: applyParamsToScript(validatorCode("cashier.withdraw"), [config], "Mesh"),
@@ -1321,13 +1357,34 @@ export class Vault {
   }
 
   /**
+   * A payment of `owed` in fees to the fee address. It carries the spent
+   * pool's output reference, as the rules ask: one payment cannot stand for
+   * the fees of two vaults.
+   */
+  private feesOutput(pool: Pool, owed: bigint) {
+    return output({
+      label: "fees",
+      address: this.deployment.feeAddress,
+      value: { [this.scripts.stableUnit]: owed },
+      datum: { type: "inline", data: outputRefToData(pool.utxo.input) },
+    });
+  }
+
+  /**
    * Build the transaction that sends the fees held in the pool to the fee
-   * address. One approval key must sign it.
+   * address. One approval key must sign it. Fees are sent on their own only
+   * once more than the vault's floor is owed; withdrawing after closing pays
+   * them whatever they come to.
    */
   async collectFees(payer: TxWallet, approvalKeyHash: string): Promise<BuiltTx> {
     const [pool, keysUtxo] = await Promise.all([this.pool(), this.keysUtxo()]);
     const owed = pool.state.feesOwed;
     if (owed <= 0n) throw new Error("No fees are owed");
+    if (!canSendFees(owed, this.deployment)) {
+      throw new Error(
+        `Fees are sent once more than ${this.deployment.feeSendFloor} is owed, in the stablecoin's smallest unit: ${owed} is owed`,
+      );
+    }
     const parts = [
       this.poolParts({
         pool,
@@ -1337,11 +1394,7 @@ export class Vault {
         next: { ...pool.state, feesOwed: 0n },
         value: adjust(pool.utxo.output.amount, this.scripts.stableUnit, -owed),
       }),
-      output({
-        label: "fees",
-        address: this.deployment.feeAddress,
-        value: { [this.scripts.stableUnit]: owed },
-      }),
+      this.feesOutput(pool, owed),
     ];
     return this.builder.build(parts, { payer });
   }
@@ -1417,8 +1470,10 @@ export class Vault {
 
   /**
    * Build the transaction in which the creator, after the closing period, takes
-   * the stablecoin no claim can use: everything but the fees owed. It is
-   * refused while the claim at the head of the line can still be paid.
+   * the stablecoin no claim can use. The fees owed are paid to the fee address
+   * in the same transaction, whatever they come to: the rules do not let the
+   * vault be emptied with its fees unpaid. It is refused while the claim at
+   * the head of the line can still be paid.
    */
   async withdrawRemaining(payer: TxWallet, approvalKeyHash: string): Promise<BuiltTx> {
     const [pool, keysUtxo, tickets] = await Promise.all([
@@ -1428,8 +1483,8 @@ export class Vault {
     ]);
     const { state } = pool;
     if (state.closingSince === null) throw new Error("The vault is not closing");
-    const taken = pool.balance - state.feesOwed;
-    if (taken <= 0n) throw new Error("There is nothing to withdraw");
+    const owed = state.feesOwed;
+    if (pool.balance <= 0n) throw new Error("There is nothing to withdraw");
     const now = await chainTime(this.chain.provider);
     const from = Number(state.closingSince) + this.deployment.closingPeriod;
     if (now < from) {
@@ -1446,11 +1501,13 @@ export class Vault {
         pool,
         keysUtxo,
         approvalKeyHash,
-        redeemer: action.withdrawRemaining(),
-        next: state,
-        value: adjust(pool.utxo.output.amount, this.scripts.stableUnit, -taken),
+        redeemer: (tx) => action.withdrawRemaining(owed > 0n ? tx.output("fees") : 0),
+        next: { ...state, feesOwed: 0n },
+        // Everything leaves the pool: the fees to the fee address, the rest to the creator.
+        value: adjust(pool.utxo.output.amount, this.scripts.stableUnit, -pool.balance),
         byCreator: true,
       }),
+      owed > 0n && this.feesOutput(pool, owed),
       head !== undefined && referenceInput({ utxo: head.utxo }),
       validity({ from: now }),
     ];

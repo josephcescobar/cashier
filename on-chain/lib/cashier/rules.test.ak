@@ -71,6 +71,7 @@ fn config() -> Config {
     fee_address: from_verification_key(fee_key),
     pay_fee_bps: 100,
     place_fee: 0,
+    fee_send_floor: 25,
   }
 }
 
@@ -180,6 +181,12 @@ fn pay_to(recipient: Address, lovelace: Int, stable: Int) -> Output {
     datum: NoDatum,
     reference_script: None,
   }
+}
+
+/// A payment of fees: `stable` to `recipient`, tagged with the spent pool.
+fn fee_to(recipient: Address, stable: Int) -> Output {
+  let tag: Data = out_ref(0)
+  Output { ..pay_to(recipient, 1_500_000, stable), datum: InlineDatum(tag) }
 }
 
 fn ticket_mint(number: Int, quantity: Int) -> Assets {
@@ -733,7 +740,7 @@ fn collect_tx(to: Address, amount: Int) -> Transaction {
   Transaction {
     ..placeholder,
     inputs: [pool_input(1_000, state)],
-    outputs: [pool(960, fresh()), pay_to(to, 1_500_000, amount)],
+    outputs: [pool(960, fresh()), fee_to(to, amount)],
   }
 }
 
@@ -766,6 +773,62 @@ test collect_fees_fails_when_nothing_is_owed() fail {
 test collect_fees_fails_taking_more_than_owed() fail {
   let tx = collect_tx(from_verification_key(fee_key), 40)
   run(collect, tx |> replace_pool(pool(900, fresh())))
+}
+
+/// `owed` in fees, sent whole to the fee address.
+fn collect_owed(owed: Int) -> Transaction {
+  let state = VaultState { ..fresh(), fees_owed: owed }
+  Transaction {
+    ..placeholder,
+    inputs: [pool_input(1_000, state)],
+    outputs: [
+      pool(1_000 - owed, fresh()),
+      fee_to(from_verification_key(fee_key), owed),
+    ],
+  }
+}
+
+/// The floor is 25: fees are sent once more than that is owed.
+test collect_fees_ok_just_over_the_floor() {
+  run(collect, collect_owed(26))
+}
+
+test collect_fees_fails_at_the_floor() fail {
+  run(collect, collect_owed(25))
+}
+
+test collect_fees_fails_under_the_floor() fail {
+  run(collect, collect_owed(1))
+}
+
+test collect_fees_ok_with_no_floor() {
+  run_with(Config { ..config(), fee_send_floor: 0 }, collect, collect_owed(1))
+}
+
+/// The payment must name the pool it is for.
+test collect_fees_fails_without_the_pools_tag() fail {
+  let tx = collect_tx(from_verification_key(fee_key), 40)
+  run(
+    collect,
+    tx
+      |> with_outputs(
+          [
+            pool(960, fresh()),
+            pay_to(from_verification_key(fee_key), 1_500_000, 40),
+          ],
+        ),
+  )
+}
+
+/// A payment tagged for another pool does not count for this one.
+test collect_fees_fails_with_another_pools_tag() fail {
+  let tx = collect_tx(from_verification_key(fee_key), 40)
+  let other: Data = out_ref(9)
+  let paid = Output {
+    ..pay_to(from_verification_key(fee_key), 1_500_000, 40),
+    datum: InlineDatum(other),
+  }
+  run(collect, tx |> with_outputs([pool(960, fresh()), paid]))
 }
 
 // ------------------------------------------------------------ creator actions
@@ -913,42 +976,87 @@ fn withdraw_tx(state: VaultState, taken: Int, now: Int) -> Transaction {
 
 const after_closing = 1_000 + closing_period
 
+const withdraw = WithdrawRemaining { fee_out: 1 }
+
 test withdraw_remaining_ok_with_an_empty_line() {
-  run(WithdrawRemaining, withdraw_tx(closing_at(1_000), 1_000, after_closing))
+  run(withdraw, withdraw_tx(closing_at(1_000), 1_000, after_closing))
 }
 
 test withdraw_remaining_fails_before_the_closing_period_ends() fail {
-  run(
-    WithdrawRemaining,
-    withdraw_tx(closing_at(1_000), 1_000, after_closing - 1),
-  )
+  run(withdraw, withdraw_tx(closing_at(1_000), 1_000, after_closing - 1))
 }
 
 test withdraw_remaining_fails_when_not_closing() fail {
-  run(WithdrawRemaining, withdraw_tx(fresh(), 1_000, after_closing))
+  run(withdraw, withdraw_tx(fresh(), 1_000, after_closing))
 }
 
 test withdraw_remaining_fails_without_the_creator() fail {
   let tx = withdraw_tx(closing_at(1_000), 1_000, after_closing)
-  run(WithdrawRemaining, Transaction { ..tx, extra_signatories: [] })
+  run(withdraw, Transaction { ..tx, extra_signatories: [] })
 }
 
 test withdraw_remaining_fails_without_a_lower_bound() fail {
   let tx = withdraw_tx(closing_at(1_000), 1_000, after_closing)
+  run(withdraw, Transaction { ..tx, validity_range: interval.everything })
+}
+
+/// The creator empties a closing pool of 1,000 that owes `owed` in fees, with
+/// the outputs after the pool as given.
+fn settle_tx(owed: Int, rest: List<Output>) -> Transaction {
+  let state = VaultState { ..closing_at(1_000), fees_owed: owed }
+  let tx = withdraw_tx(state, 1_000, after_closing)
+  Transaction {
+    ..tx,
+    outputs: [pool(0, VaultState { ..state, fees_owed: 0 }), ..rest],
+  }
+}
+
+/// Withdrawing pays the fees owed in the same transaction.
+test withdraw_remaining_ok_paying_the_owed_fees() {
+  run(withdraw, settle_tx(40, [fee_to(from_verification_key(fee_key), 40)]))
+}
+
+/// However little is owed: the floor is for sending fees on their own.
+test withdraw_remaining_ok_paying_fees_under_the_floor() {
+  run(withdraw, settle_tx(3, [fee_to(from_verification_key(fee_key), 3)]))
+}
+
+test withdraw_remaining_fails_without_paying_the_owed_fees() fail {
+  run(withdraw, settle_tx(40, []))
+}
+
+test withdraw_remaining_fails_paying_the_fees_short() fail {
+  run(withdraw, settle_tx(40, [fee_to(from_verification_key(fee_key), 39)]))
+}
+
+test withdraw_remaining_fails_paying_the_fees_to_the_creator() fail {
+  run(withdraw, settle_tx(40, [fee_to(from_verification_key(creator_key), 40)]))
+}
+
+test withdraw_remaining_fails_paying_the_fees_untagged() fail {
   run(
-    WithdrawRemaining,
-    Transaction { ..tx, validity_range: interval.everything },
+    withdraw,
+    settle_tx(40, [pay_to(from_verification_key(fee_key), 1_500_000, 40)]),
   )
 }
 
-test withdraw_remaining_fails_taking_owed_fees() fail {
+/// The old way: leave the fees in the pool and take the rest. No longer allowed.
+test withdraw_remaining_fails_leaving_the_fees_in_the_pool() fail {
   let state = VaultState { ..closing_at(1_000), fees_owed: 40 }
-  run(WithdrawRemaining, withdraw_tx(state, 961, after_closing))
+  run(withdraw, withdraw_tx(state, 960, after_closing))
 }
 
-test withdraw_remaining_ok_leaving_owed_fees() {
+/// Paying the fees does not excuse leaving them on the books.
+test withdraw_remaining_fails_keeping_fees_owed_in_the_state() fail {
   let state = VaultState { ..closing_at(1_000), fees_owed: 40 }
-  run(WithdrawRemaining, withdraw_tx(state, 960, after_closing))
+  let tx = withdraw_tx(state, 1_000, after_closing)
+  run(
+    withdraw,
+    Transaction {
+      ..tx,
+      outputs: [pool(0, state), fee_to(from_verification_key(fee_key), 40)],
+    },
+  )
 }
 
 test withdraw_remaining_fails_taking_the_pools_lovelace() fail {
@@ -956,7 +1064,7 @@ test withdraw_remaining_fails_taking_the_pools_lovelace() fail {
   let tx = withdraw_tx(state, 1_000, after_closing)
   let value = assets.from_lovelace(pool_lovelace - 1)
     |> assets.add(wallet_hash, wallet_token, 1)
-  run(WithdrawRemaining, tx |> replace_pool(pool_with(value, state)))
+  run(withdraw, tx |> replace_pool(pool_with(value, state)))
 }
 
 test withdraw_remaining_fails_while_a_claim_is_waiting_without_proof() fail {
@@ -965,7 +1073,7 @@ test withdraw_remaining_fails_while_a_claim_is_waiting_without_proof() fail {
     next_ticket: 1,
     waiting_total: 100,
   }
-  run(WithdrawRemaining, withdraw_tx(state, 1_000, after_closing))
+  run(withdraw, withdraw_tx(state, 1_000, after_closing))
 }
 
 fn head_reference(value: Ticket) -> Input {
@@ -981,7 +1089,7 @@ test withdraw_remaining_fails_while_the_head_can_be_paid() fail {
   }
   let tx = withdraw_tx(state, 1_000, after_closing)
   run(
-    WithdrawRemaining,
+    withdraw,
     Transaction {
       ..tx,
       reference_inputs: [head_reference(ticket(0, 100, Waiting))],
@@ -998,7 +1106,7 @@ test withdraw_remaining_ok_when_the_head_cannot_be_paid() {
   }
   let tx = withdraw_tx(state, 1_000, after_closing)
   run(
-    WithdrawRemaining,
+    withdraw,
     Transaction {
       ..tx,
       reference_inputs: [head_reference(ticket(0, 2_000, Waiting))],
@@ -1015,7 +1123,7 @@ test withdraw_remaining_ok_when_only_the_fee_is_missing() {
   }
   let tx = withdraw_tx(state, 1_000, after_closing)
   run(
-    WithdrawRemaining,
+    withdraw,
     Transaction {
       ..tx,
       reference_inputs: [head_reference(ticket(0, 1_000, Waiting))],
@@ -1031,7 +1139,7 @@ test withdraw_remaining_fails_showing_a_ticket_behind_the_head() fail {
   }
   let tx = withdraw_tx(state, 1_000, after_closing)
   run(
-    WithdrawRemaining,
+    withdraw,
     Transaction {
       ..tx,
       reference_inputs: [head_reference(ticket(1, 2_000, Waiting))],
@@ -1047,7 +1155,7 @@ test withdraw_remaining_fails_when_the_head_is_cancelled() fail {
   }
   let tx = withdraw_tx(state, 1_000, after_closing)
   run(
-    WithdrawRemaining,
+    withdraw,
     Transaction {
       ..tx,
       reference_inputs: [head_reference(ticket(0, 2_000, Cancelled))],

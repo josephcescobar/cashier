@@ -27,6 +27,10 @@ pub type Config {
   pay_fee_bps: Int,
   /// Flat fee in lovelace for placing a claim. Zero disables it.
   place_fee: Int,
+  /// The fees owed are sent on their own only once they are more than this,
+  /// in the stablecoin's smallest unit. Withdrawing after closing pays
+  /// whatever is owed, however little.
+  fee_send_floor: Int,
 }
 
 /// The vault's mutable state. Stored as `cashier`'s own data in the Smart
@@ -97,7 +101,8 @@ pub type Action {
   SetPaused { paused: Bool }
   StartClosing
   CancelClosing
-  WithdrawRemaining
+  /// `fee_out` locates the payment of the fees owed. Not read when none are.
+  WithdrawRemaining { fee_out: Int }
 }
 
 /// Redeemer of the `spend` handler, for ticket UTxOs.

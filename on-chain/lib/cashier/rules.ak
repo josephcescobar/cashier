@@ -127,6 +127,28 @@ fn pool_in(self: Transaction, config: Config, own_hash: ScriptHash) -> Pool {
   read_pool(input.output, own_hash)
 }
 
+/// The output reference of the pool being spent.
+fn pool_ref(self: Transaction, config: Config) -> OutputReference {
+  expect Some(input) = list.find(
+    self.inputs,
+    fn(input) { is_pool(input.output, config) },
+  )
+  input.output_reference
+}
+
+/// Whether output `fee_out` pays `owed` of the stablecoin to the fee address.
+/// The output carries the spent pool's output reference as its inline datum,
+/// so one payment cannot stand for the fees of two vaults spent together.
+fn fees_paid(config: Config, owed: Int, fee_out: Int, self: Transaction) -> Bool {
+  expect Some(output) = list.at(self.outputs, fee_out)
+  let tag: Data = pool_ref(self, config)
+  and {
+    output.address == config.fee_address,
+    output.datum == InlineDatum(tag),
+    stable_of(output.value, config) >= owed,
+  }
+}
+
 /// The pool being recreated. Fails when the transaction does not recreate it.
 fn pool_out(self: Transaction, config: Config, own_hash: ScriptHash) -> Pool {
   expect Some(output) = list.find(
@@ -337,7 +359,8 @@ fn validate_skip(
   }
 }
 
-/// The fees held in the pool are sent to the fee address.
+/// The fees held in the pool are sent to the fee address, once they have built
+/// up past the vault's floor.
 fn validate_collect_fees(
   config: Config,
   own_hash: ScriptHash,
@@ -347,13 +370,12 @@ fn validate_collect_fees(
   self: Transaction,
 ) -> Bool {
   let state = before.state
-  expect Some(output) = list.at(self.outputs, fee_out)
 
   and {
     state.fees_owed > 0,
+    state.fees_owed > config.fee_send_floor,
     tickets_untouched(self, own_hash),
-    output.address == config.fee_address,
-    stable_of(output.value, config) >= state.fees_owed,
+    fees_paid(config, state.fees_owed, fee_out, self),
     after.value == assets.add(
       before.value,
       config.stable_policy,
@@ -410,12 +432,15 @@ fn head_unpayable(
   ) > balance - state.fees_owed
 }
 
-/// After the closing period, the creator takes what no claim can use.
+/// After the closing period, the creator takes what no claim can use. The
+/// fees owed are paid to the fee address in the same transaction, whatever
+/// they come to: the vault cannot be emptied and its fees left unpaid.
 fn validate_withdraw_remaining(
   config: Config,
   own_hash: ScriptHash,
   before: Pool,
   after: Pool,
+  fee_out: Int,
   self: Transaction,
 ) -> Bool {
   let state = before.state
@@ -435,8 +460,8 @@ fn validate_withdraw_remaining(
       self,
     ),
     assets.lovelace_of(after.value) == assets.lovelace_of(before.value),
-    stable_of(after.value, config) >= state.fees_owed,
-    after.state == state,
+    state.fees_owed == 0 || fees_paid(config, state.fees_owed, fee_out, self),
+    after.state == VaultState { ..state, fees_owed: 0 },
   }
 }
 
@@ -493,8 +518,15 @@ pub fn validate_withdraw(
         VaultState { ..state, closing_since: None },
         self,
       )
-    WithdrawRemaining ->
-      validate_withdraw_remaining(config, own_hash, before, after, self)
+    WithdrawRemaining { fee_out } ->
+      validate_withdraw_remaining(
+        config,
+        own_hash,
+        before,
+        after,
+        fee_out,
+        self,
+      )
   }
 }
 

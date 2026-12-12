@@ -76,6 +76,7 @@ fn test_config() -> Config {
     fee_address: from_verification_key(other_hash),
     pay_fee_bps: 100,
     place_fee: 0,
+    fee_send_floor: 0,
   }
 }
 

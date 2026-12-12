@@ -14,6 +14,7 @@ const deployment: VaultDeployment = {
   feeAddress: "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp",
   payFeeBps: 100,
   placeFee: 0,
+  feeSendFloor: 25_000_000,
   refs: {
     cashier: { txHash: "ee".repeat(32), outputIndex: 0 },
     wallet: { txHash: "ee".repeat(32), outputIndex: 1 },

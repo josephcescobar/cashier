@@ -169,6 +169,8 @@ const stableOf = async (provider: YaciProvider, address: string, unit: string) =
       feeAddress: fees.address,
       payFeeBps: 100,
       placeFee: 0,
+      // No floor here, so the small fees of this run can be sent on their own.
+      feeSendFloor: 0,
     };
 
     // Publish the vault's scripts and register its admin, then create it.
