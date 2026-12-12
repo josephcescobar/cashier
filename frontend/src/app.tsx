@@ -74,7 +74,10 @@ export type AutoFill = {
   /** The API key's wallet. It pays the network fees. */
   address: string;
   lovelace: bigint | null;
-  /** A payment failed. Nothing more is paid until it is resumed. */
+  /**
+   * Several tries in a row failed. Auto fill stays on: it tries again by
+   * itself after a wait, or as soon as the vault changes, or when resumed.
+   */
   stopped: boolean;
 };
 
@@ -140,8 +143,10 @@ const POLL_MS = isDevnet ? 5_000 : 30_000;
 const WAKE_MS = 3_000;
 /** A public network's indexer can trail a new transaction: read once more after this. */
 const SETTLE_MS = 8_000;
-/** How many tries in a row Auto fill makes at the head of the queue before it stops. */
+/** How many tries in a row Auto fill makes at the head of the queue before it holds off. */
 const AUTO_TRIES = 3;
+/** How long Auto fill holds off after those tries before it tries again by itself. */
+const AUTO_RETRY_MS = isDevnet ? 15_000 : 120_000;
 
 /**
  * A vault found on chain, as this browser keeps it: one that has closed with
@@ -195,6 +200,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Tries that failed in a row, and the reading the last one was made from.
   const autoFails = useRef(0);
   const autoFailedOn = useRef<VaultData | null>(null);
+  // The state of the vault Auto fill held off on, as the output that held it.
+  const autoHeldOn = useRef<string | null>(null);
   // The state of the vault the fees were last sent from, as the output that held it.
   const autoFeesFrom = useRef<string | null>(null);
 
@@ -541,7 +548,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       feesFloor: autoSendFloor(unitsOf(vault.deployment).stableDecimals),
       feesSent: autoFeesFrom.current === poolAt,
     });
-    if (job === null) return;
+    if (job === null) {
+      // Nothing to do on a fresh reading, as when the vault cannot cover the
+      // next claim yet: Auto fill waits. What failed before was out of date.
+      autoFails.current = 0;
+      return;
+    }
     const { signer } = auto;
     void (async () => {
       const ok = await run("Auto fill", async (report) => {
@@ -561,9 +573,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (ok) return;
       autoFailedOn.current = data;
       autoFails.current += 1;
-      if (autoFails.current >= AUTO_TRIES) setAuto((a) => (a === null ? a : { ...a, stopped: true }));
+      if (autoFails.current >= AUTO_TRIES) {
+        autoHeldOn.current = poolAt;
+        setAuto((a) => (a === null ? a : { ...a, stopped: true }));
+      }
     })();
   }, [auto, vault, vaultId, data, busy, run, send]);
+
+  const resumeAutoFill = useCallback(() => {
+    autoFails.current = 0;
+    autoFailedOn.current = null;
+    setAuto((a) => (a === null ? a : { ...a, stopped: false }));
+  }, []);
+
+  // Auto fill never turns itself off. After tries that failed it holds off,
+  // then tries again by itself: at once when the vault changes, as when it is
+  // funded, and otherwise after a wait.
+  const autoHeld = auto !== null && auto.stopped;
+  const poolNow = data === null ? null : `${data.pool.utxo.input.txHash}#${data.pool.utxo.input.outputIndex}`;
+  useEffect(() => {
+    if (!autoHeld) return;
+    if (poolNow !== null && autoHeldOn.current !== null && poolNow !== autoHeldOn.current) {
+      resumeAutoFill();
+      return;
+    }
+    const timer = setTimeout(resumeAutoFill, AUTO_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [autoHeld, poolNow, resumeAutoFill]);
 
   const autoFill: AutoFill | null =
     auto !== null && auto.of === vaultId
@@ -596,11 +632,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     noteRecorded,
     autoFill,
     startAutoFill,
-    resumeAutoFill: () => {
-      autoFails.current = 0;
-      autoFailedOn.current = null;
-      setAuto((a) => (a === null ? a : { ...a, stopped: false }));
-    },
+    resumeAutoFill,
     stopAutoFill: () => setAuto(null),
     now,
   };

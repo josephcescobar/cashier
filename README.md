@@ -124,7 +124,9 @@ It has three parts:
   more has built up and no claim can be paid, signing with the vault's API
   key). Auto asks for the API
   key, keeps it in the page's memory only, and runs while the browser tab
-  stays open; a reload turns it off. At the bottom, **Vault History** lists
+  stays open; a reload turns it off. It never turns itself off: when the
+  vault cannot cover the next claim it waits and pays once the vault is
+  funded, and after three failed tries it holds off and tries again by itself. At the bottom, **Vault History** lists
   the wallet's vaults that have closed: a vault moves there once it has closed
   and nothing is left in it.
 - **Create Vaults**: create a new vault, and nothing else. A vault

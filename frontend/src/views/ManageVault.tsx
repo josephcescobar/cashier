@@ -28,7 +28,7 @@ import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Stat, Switch,
  * one. Auto: this page pays them by itself, signing with an API key of the
  * vault that its holder pastes here. The key is not stored anywhere.
  */
-function ClaimFills({ hasApiKey }: { hasApiKey: boolean }) {
+function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault cannot pay the next claim in full yet. */ short: boolean }) {
   const { autoFill, startAutoFill, resumeAutoFill, stopAutoFill } = useApp();
   const [asking, setAsking] = useState(false);
   const [keyText, setKeyText] = useState("");
@@ -65,9 +65,15 @@ function ClaimFills({ hasApiKey }: { hasApiKey: boolean }) {
         <div className="control-head">
           <strong>Claim Fills</strong>
           <Tip text="Who pays the claims on queue: you, one claim at a time, or this page by itself." />
-          <span className={`status status-${!on ? "off" : autoFill.stopped ? "paused" : "on"}`} role="status">
+          <span className={`status status-${!on ? "off" : autoFill.stopped || short ? "paused" : "on"}`} role="status">
             <span className="status-dot" aria-hidden="true" />
-            {!on ? "Manual claim fill" : autoFill.stopped ? "Auto fill stopped" : "Claim Auto fill"}
+            {!on
+              ? "Manual claim fill"
+              : autoFill.stopped
+                ? "Auto fill on, retrying"
+                : short
+                  ? "Auto fill on, waiting for funds"
+                  : "Claim Auto fill"}
           </span>
         </div>
         <p className="fine">
@@ -81,11 +87,18 @@ function ClaimFills({ hasApiKey }: { hasApiKey: boolean }) {
             needs test ADA.
           </p>
         )}
+        {on && !autoFill.stopped && short && (
+          <p className="fine">
+            The vault cannot pay the next claim in full yet. Auto fill stays on and pays it by itself once the vault is
+            funded.
+          </p>
+        )}
         {on && autoFill.stopped && (
           <p className="warn" role="alert">
-            Auto fill stopped after three tries in a row failed. Check that the key's wallet holds test ADA, then{" "}
+            Three tries in a row failed. Auto fill stays on and tries again by itself in a couple of minutes, or as
+            soon as the vault changes. Check that the key's wallet holds test ADA, or{" "}
             <button type="button" className="link" onClick={resumeAutoFill}>
-              resume
+              try again now
             </button>
             .
           </p>
@@ -416,7 +429,7 @@ export function ManageVault() {
             onClick={() => one(state.paused ? "Resume new claims" : "Pause new claims", state.paused ? "New claims resumed" : "New claims paused", () => vault.setPaused(business!.wallet, key, !state.paused))}
           />
         </div>
-        <ClaimFills hasApiKey={apiKeys.length > 0} />
+        <ClaimFills hasApiKey={apiKeys.length > 0} short={queue.lines[0]?.state === "short"} />
         <div className="control">
           <div>
             <strong>
