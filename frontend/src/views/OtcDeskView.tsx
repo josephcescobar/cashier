@@ -1,4 +1,4 @@
-import { Desk, type EscrowUtxo, hasDeskValidator, type OfferUtxo, STABLE_DECIMALS } from "cashier-off-chain";
+import { Desk, type EscrowUtxo, hasDeskValidator, type OfferUtxo } from "cashier-off-chain";
 import { useMemo, useState } from "react";
 
 import { useApp } from "../app";
@@ -6,21 +6,20 @@ import { useAdaPrice } from "../price";
 import { steady } from "../steady";
 import { useReading } from "../useReading";
 import { GlobalOrderbook } from "./otc/GlobalOrderbook";
+import { MyOffers } from "./otc/MyOffers";
 import { MyOrdersHistory } from "./otc/MyOrdersHistory";
-import { OfferBook } from "./otc/OfferBook";
 import { PostOffer } from "./otc/PostOffer";
 import { QuoteDesk } from "./otc/QuoteDesk";
 import { deskConfig, onWay, PAIRS, refKey, sideOf, type Way, WAYS } from "./otc/shared";
 import { WitnessedTrades } from "./otc/WitnessedTrades";
 import { Card } from "./parts";
-import { WalletCard } from "./WalletCard";
 
 // The OTC Desk: one pair traded in one atomic transaction, or, with a
 // witness, through an escrow the witness approves. See spec/otc.md. The pairs
 // are ADA against each stablecoin, and one stablecoin against the other. The
 // page is laid out by what a trader comes to do (ADA to Stable, Stable to
 // ADA, Stable to Stable); the pair is picked in the form an offer is posted
-// with, and each way's list holds the offers of all its pairs. On the test networks
+// with, and each way's tab lists the offers the connected wallet posted that way. On the test networks
 // the stablecoins are tUSDCx and tUSDM, standing in for USDCx and USDM. The
 // first tab, the Global Orderbook, lists every pair's open offers together.
 
@@ -98,8 +97,7 @@ export function OtcDeskView() {
           </button>
         ))}
       </nav>
-      {/* On the Global Orderbook the wallet is in one card with its orders, and on Request a Quote with its requests. */}
-      {tab !== "book" && tab !== "rfq" && <WalletCard role="business" decimals={STABLE_DECIMALS} />}
+      {/* Each tab shows the wallet in one card with what is the wallet's own there: its requests, its orders, its offers. */}
       {tab === "rfq" ? (
         <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
       ) : tab === "book" ? (
@@ -109,6 +107,14 @@ export function OtcDeskView() {
         </>
       ) : (
         <>
+          <MyOffers
+            key={`mine-${tab}`}
+            way={tab}
+            books={books?.filter((b) => onWay(tab, b.pair)) ?? null}
+            market={market}
+            problem={problem}
+            onChanged={() => void read(true)}
+          />
           {desks
             .filter((d) => onWay(tab, d.pair))
             .map((d) => (
@@ -125,14 +131,6 @@ export function OtcDeskView() {
             desks={desks.filter((d) => onWay(tab, d.pair))}
             fixedSide={sideOf(tab)}
             onPosted={() => void read(true)}
-          />
-          <OfferBook
-            key={`book-${tab}`}
-            way={tab}
-            books={books?.filter((b) => onWay(tab, b.pair)) ?? null}
-            market={market}
-            problem={problem}
-            onChanged={() => void read(true)}
           />
         </>
       )}
