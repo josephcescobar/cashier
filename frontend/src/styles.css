@@ -318,6 +318,9 @@ a.wallet-option { text-decoration: none; box-sizing: border-box; }
 .proxy-assets input.qty { width: 110px; text-align: right; }
 .proxy-group { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
 .proxy-group:first-of-type { border-top: 0; padding-top: 0; }
+/* The wallet's delegated assets, with How it works beside them; stacked on a narrow screen. */
+.proxy-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .proxy-top { grid-template-columns: 1fr; } }
 .row.between { justify-content: space-between; align-items: center; }
 .hint, .fine { overflow-wrap: anywhere; }
 @media (max-width: 640px) { .proxy-assets input.qty { width: 84px; } .proxy-assets th, .proxy-assets td { padding-left: 4px; padding-right: 4px; } }
