@@ -2,7 +2,6 @@ import {
   apiKeyFor,
   newApiKey,
   openApiKey,
-  payFee,
   paymentKeyHash,
   type Terms,
   TICKET_DEPOSIT,
@@ -18,10 +17,11 @@ import { useApp } from "../app";
 import { networkId } from "../env";
 import { AUTO_SEND_FEES_FROM, paysServiceFee } from "../fees";
 import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
+import { readQueue, whyNotPayNext } from "../queue";
 import { apiKeyAddress, saveApiKeyAddress } from "../storage";
 import { heldOf } from "../wallets";
 import { parseTerms, termsHelp, TermsFields, type TermsText, toText } from "./BusinessView";
-import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Switch, Tip } from "./parts";
+import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Stat, Switch, Tip } from "./parts";
 
 /**
  * Who fills the claims on queue. Manual: the business presses Pay for each
@@ -180,9 +180,15 @@ export function ManageVault() {
       freshKeys.set(vaultId, { apiKey: apiKeyFor(apiKey, deployment.seedUtxo), address });
     });
 
-  const head = tickets[0]?.ticket;
-  const headCost = head ? head.amount + payFee(head.amount, deployment.payFeeBps) : 0n;
-  const canAfford = head ? headCost <= pool.balance - state.feesOwed : true;
+  // What the vault holds to pay claims with: its balance, less the fees it owes.
+  const claimFunds = pool.balance - state.feesOwed;
+  const queue = readQueue(
+    tickets.map((t) => t.ticket),
+    claimFunds,
+    deployment.payFeeBps,
+  );
+  const head = queue.lines[0];
+  const cancelledAhead = head?.state === "cancelled";
   const closingEnds = state.closingSince === null ? null : Number(state.closingSince) + deployment.closingPeriod;
   const status = vaultStatus(pool, deployment.closingPeriod, now);
   // Once the closing period has ended, the vault takes no new claims.
@@ -249,35 +255,43 @@ export function ManageVault() {
       <Card
         collapsible
         title="Claims Queue"
-        tip="This is where you see the first come first serve queue line of claims."
+        tip="Every claim waiting to be paid, first come, first served. Pay next claim pays the one at the front of the line."
       >
-        {!head ? (
-          <p className="muted">Nobody is waiting.</p>
-        ) : head.status === "waiting" ? (
-          <>
-            <p>
-              Next is claim <strong>#{String(head.number)}</strong>: {coin(head.amount)} {token}
-              {deployment.payFeeBps > 0 && `, plus a ${coin(payFee(head.amount, deployment.payFeeBps))} ${token} fee`}.
-            </p>
+        <div className="stats">
+          <Stat
+            label="Pending claims"
+            value={queue.pending}
+            note={
+              queue.pending === 0
+                ? "nobody is waiting"
+                : cancelledAhead
+                  ? `${queue.payable} can be paid once #${head.ticket.number} is removed`
+                  : `${queue.payable} can be paid now`
+            }
+          />
+          <Stat
+            label="Pending total"
+            value={`${coin(queue.pendingTotal)} ${token}`}
+            note={queue.pendingFees > 0n ? `plus ${coin(queue.pendingFees)} ${token} in fees` : undefined}
+          />
+          <Stat label="Funds to pay claims" value={`${coin(claimFunds)} ${token}`} note="vault balance, less fees owed" />
+        </div>
+
+        <div className="row">
+          <Action
+            onClick={() =>
+              void run("Pay next claim", async (report) => {
+                const paid = await vault.pay(business!.wallet, key);
+                await send(`Claim #${paid.ticket.number} paid: ${coin(paid.ticket.amount)} ${token}`, paid.built, [business!], report);
+              })
+            }
+            why={whyNotPayNext(queue, autoFill !== null) ?? notApprover}
+          >
+            Pay next claim
+          </Action>
+          {cancelledAhead && (
             <Action
-              onClick={() =>
-                void run("Pay claim", async (report) => {
-                  const paid = await vault.pay(business!.wallet, key);
-                  await send(`Claim #${paid.ticket.number} paid: ${coin(paid.ticket.amount)} ${token}`, paid.built, [business!], report);
-                })
-              }
-              why={notApprover ?? (canAfford ? null : "the vault cannot pay this claim in full yet: fund it first")}
-            >
-              Pay claim #{String(head.number)}
-            </Action>
-          </>
-        ) : (
-          <>
-            <p>
-              Claim <strong>#{String(head.number)}</strong> was cancelled by its member. Remove it so the line can
-              move on.
-            </p>
-            <Action
+              kind="plain"
               onClick={() =>
                 void run("Remove cancelled claim", async (report) => {
                   const skipped = await vault.skip(business!.wallet, key);
@@ -286,9 +300,63 @@ export function ManageVault() {
               }
               why={notApprover}
             >
-              Remove claim #{String(head.number)}
+              Remove cancelled claim #{String(head.ticket.number)}
             </Action>
-          </>
+          )}
+        </div>
+        <p className="fine">
+          {autoFill !== null
+            ? "Claim Fills is set to Auto: claims are paid by themselves, in order, as the vault's funds allow."
+            : "Claim Fills is set to Manual: each press pays the claim at the front of the line, in full."}{" "}
+          Change it under Vault Controls.
+        </p>
+
+        {queue.lines.length === 0 ? (
+          <p className="muted">No claims are pending payment.</p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Claim</th>
+                  <th>Paid to</th>
+                  <th className="num">Points</th>
+                  <th className="num">Amount</th>
+                  {deployment.payFeeBps > 0 && <th className="num">Fee</th>}
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {queue.lines.map(({ ticket, fee, state: line }) => (
+                  <tr key={String(ticket.number)} className={line === "cancelled" ? "struck" : undefined}>
+                    <td>#{String(ticket.number)}</td>
+                    <td>
+                      <Ident value={ticket.payout} />
+                    </td>
+                    <td className="num">{amount(ticket.points, units.pointDecimals)}</td>
+                    <td className="num">
+                      {coin(ticket.amount)} {token}
+                    </td>
+                    {deployment.payFeeBps > 0 && <td className="num">{line === "cancelled" ? "" : coin(fee)}</td>}
+                    <td>
+                      {line === "next" ? (
+                        <span className="chip chip-ok">Next to be paid</span>
+                      ) : line === "funded" ? (
+                        <span className="chip">Pending</span>
+                      ) : line === "short" ? (
+                        <span className="chip chip-warn">Waiting for funds</span>
+                      ) : (
+                        <span className="chip">Cancelled by member</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {queue.pending > 0 && (
+          <p className="fine">Claims are paid strictly in this order, each in full: a claim cannot be paid ahead of one before it.</p>
         )}
       </Card>
 

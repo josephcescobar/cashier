@@ -111,6 +111,10 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
 th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
 tr:last-child td { border-bottom: none; }
+/* A table wider than its card scrolls inside it, and does not push the page wide. */
+.table-scroll { overflow-x: auto; }
+.table-scroll th, .table-scroll td { white-space: nowrap; }
+tr.struck td { color: var(--muted); }
 .num { text-align: right; }
 th.num, td.num { padding-right: 28px; }
 th.num:last-child, td.num:last-child { padding-right: 0; }
