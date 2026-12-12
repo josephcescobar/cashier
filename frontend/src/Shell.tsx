@@ -61,7 +61,8 @@ export function Shell() {
 
   return (
     <div className="page">
-      <header className="top">
+      {/* The masthead: a band across the page. On the front page it is taller and says what the platform is for. */}
+      <header className={desk ? "top" : "top top-front"}>
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
           <div>
@@ -70,9 +71,15 @@ export function Shell() {
                 Over the Counter
               </button>
             </h1>
-            <p>{desk ? SUBTITLES[desk] : "Trade, Cash Out or Delegate"}</p>
+            {desk && <p>{SUBTITLES[desk]}</p>}
           </div>
         </div>
+        {!desk && (
+          <div className="hero">
+            <h2 className="hero-line">Trade, Cash Out or Delegate</h2>
+            <p className="hero-sub">Choose a desk</p>
+          </div>
+        )}
       </header>
 
       {desk === null ? (

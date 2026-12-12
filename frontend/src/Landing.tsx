@@ -47,12 +47,8 @@ function WorkingWith() {
 export function Landing({ onOpen }: Props) {
   return (
     <main className="landing">
-      <section className="landing-hero">
-        <h2>Choose a desk</h2>
-      </section>
-
       <div className="desks">
-        <article className="desk desk-live">
+        <article className="desk">
           <div className="desk-head">
             <span className="desk-mark" aria-hidden="true" />
             <span className="chip chip-ok">Live on {networkName}</span>
@@ -66,7 +62,7 @@ export function Landing({ onOpen }: Props) {
           </button>
         </article>
 
-        <article className="desk desk-live">
+        <article className="desk">
           <div className="desk-head">
             <span className="desk-mark" aria-hidden="true" />
             <span className="chip chip-ok">Live on {networkName}</span>
@@ -81,7 +77,7 @@ export function Landing({ onOpen }: Props) {
           </button>
         </article>
 
-        <article className="desk desk-live">
+        <article className="desk">
           <div className="desk-head">
             <span className="desk-mark desk-mark-proxy" aria-hidden="true" />
             <span className="chip chip-ok">Live on {networkName}</span>
