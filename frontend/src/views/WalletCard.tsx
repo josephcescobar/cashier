@@ -91,7 +91,7 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
 
 /**
  * Connect, fund and inspect the wallet that plays one role. It shows the
- * wallet's test ADA and both demo stablecoins, each with a button to mint it.
+ * wallet's test ADA (tADA) and both demo stablecoins, each with a button to mint it.
  */
 export function WalletCard({
   role,
@@ -157,7 +157,7 @@ export function WalletCard({
       </div>
       <div className="wallet-balances">
         <span>
-          <strong>{balance ? ada(lovelace) : "…"}</strong> test ADA
+          <strong>{balance ? ada(lovelace) : "…"}</strong> tADA
         </span>
         {coins.map(({ coin, unit }) => (
           <span key={coin}>
@@ -173,7 +173,7 @@ export function WalletCard({
       <div className="row">
         {lovelace < 5_000_000n && (
           <span className="muted">
-            This wallet needs test ADA. Copy its address into the{" "}
+            This wallet needs tADA. Copy its address into the{" "}
             <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
               Cardano testnet faucet
             </a>
@@ -185,7 +185,7 @@ export function WalletCard({
             <Action
               key={coin}
               kind="plain"
-              why={lovelace < 2_000_000n ? "needs test ADA first" : null}
+              why={lovelace < 2_000_000n ? "needs tADA first" : null}
               onClick={() =>
                 void run(`Mint ${coin}`, async (report) => {
                   await send(

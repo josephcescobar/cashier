@@ -83,8 +83,8 @@ function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault ca
         {on && (
           <p className="fine">
             Paying from the API key's wallet <Ident value={autoFill.address} keep={10} />
-            {autoFill.lovelace !== null && ` (${ada(autoFill.lovelace)} test ADA)`}. It pays the network fees, so it
-            needs test ADA.
+            {autoFill.lovelace !== null && ` (${ada(autoFill.lovelace)} tADA)`}. It pays the network fees, so it
+            needs tADA.
           </p>
         )}
         {on && !autoFill.stopped && short && (
@@ -96,7 +96,7 @@ function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault ca
         {on && autoFill.stopped && (
           <p className="warn" role="alert">
             Three tries in a row failed. Auto fill stays on and tries again by itself in a couple of minutes, or as
-            soon as the vault changes. Check that the key's wallet holds test ADA, or{" "}
+            soon as the vault changes. Check that the key's wallet holds tADA, or{" "}
             <button type="button" className="link" onClick={resumeAutoFill}>
               try again now
             </button>
@@ -590,7 +590,7 @@ export function ManageVault() {
             </div>
             <p>
               The key has its own wallet, which pays the transaction fee and the {ada(TICKET_DEPOSIT)} ADA deposit of
-              each claim it places. Send it some test ADA before your server starts:
+              each claim it places. Send it some tADA before your server starts:
             </p>
             <p className="key-line">
               <code>{fresh.address}</code> <Copy text={fresh.address} />

@@ -47,10 +47,10 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
           rows={[
             [
               "Creating a vault",
-              "About 80 test ADA",
-              "Your wallet must hold this much to start. About 60 test ADA stays locked permanently with the vault's published rules, and a few more are held by the vault or spent on network fees. The remainder stays in your wallet.",
+              "About 80 tADA",
+              "Your wallet must hold this much to start. About 60 tADA stays locked permanently with the vault's published rules, and a few more are held by the vault or spent on network fees. The remainder stays in your wallet.",
             ],
-            ["Network fee", "Typically under 1 test ADA", "Charged by the Cardano network on every transaction you approve."],
+            ["Network fee", "Typically under 1 tADA", "Charged by the Cardano network on every transaction you approve."],
             [
               "Service fee",
               "1% of each paid claim",
@@ -89,10 +89,10 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
         </p>
       </Card>
 
-      <Card collapsible title="Step 2: Get test ADA">
+      <Card collapsible title="Step 2: Get tADA">
         <p>
           ADA is the currency of the Cardano network. It pays the network fee on every transaction. On a test network
-          it is free.
+          it is called tADA (test ADA): it is free and has no value.
         </p>
         <ol className="howto">
           <li>
@@ -105,11 +105,11 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
             </a>{" "}
             and select the <strong>Preprod</strong> network.
           </li>
-          <li>Paste your address and request test ADA.</li>
+          <li>Paste your address and request tADA.</li>
           <li>Wait for the funds to appear in your wallet. This can take a minute or two.</li>
         </ol>
         <p className="muted">
-          You need about 80 test ADA to create a vault. Request enough to leave some over for the transactions that
+          You need about 80 tADA to create a vault. Request enough to leave some over for the transactions that
           follow.
         </p>
       </Card>
@@ -126,7 +126,7 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
           <li>Approve the connection when your wallet asks you to.</li>
         </ol>
         <p className="muted">
-          Once connected, My Wallet shows your wallet's name, its address, and its balances of test ADA, tUSDCx and tUSDM. To
+          Once connected, My Wallet shows your wallet's name, its address, and its balances of tADA, tUSDCx and tUSDM. To
           disconnect, select <strong>Disconnect</strong>. This browser reconnects the same wallet on your next visit.
         </p>
       </Card>
@@ -146,7 +146,7 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
           <li>Approve the transaction in your wallet.</li>
           <li>Wait for the balance to update. Repeat if you want to fund your vault with more.</li>
         </ol>
-        <p className="fine">Minting requires at least 2 test ADA in your wallet.</p>
+        <p className="fine">Minting requires at least 2 tADA in your wallet.</p>
       </Card>
 
       <Card collapsible title="Step 5: Choose your vault's terms">
@@ -375,8 +375,8 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
               "Switch the wallet to Preprod in its settings, then connect again.",
             ],
             [
-              "Create vault is unavailable: the wallet needs about 80 test ADA",
-              "Your wallet does not hold enough test ADA.",
+              "Create vault is unavailable: the wallet needs about 80 tADA",
+              "Your wallet does not hold enough tADA.",
               "Request more from the faucet (step 2).",
             ],
             [
@@ -385,9 +385,9 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
               "Correct the field. Amounts allow up to 6 decimal places, and points up to 2.",
             ],
             [
-              "Mint is unavailable: needs test ADA first",
-              "Minting requires at least 2 test ADA.",
-              "Request test ADA from the faucet.",
+              "Mint is unavailable: needs tADA first",
+              "Minting requires at least 2 tADA.",
+              "Request tADA from the faucet.",
             ],
             [
               "Fund is unavailable: the wallet holds less tUSDCx than the amount",

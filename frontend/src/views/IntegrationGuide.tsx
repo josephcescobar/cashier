@@ -141,7 +141,7 @@ export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
             copy the port's API key.
           </li>
           <li>
-            <strong>Test ADA.</strong> Request it from the{" "}
+            <strong>tADA.</strong> Request it from the{" "}
             <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
               Cardano testnet faucet
             </a>
@@ -188,7 +188,7 @@ export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
 
       <Card collapsible title="Step 2: Fund the API key's wallet">
         <p>
-          Every API key has its own wallet. It pays for the transactions your server sends, so it needs test ADA before
+          Every API key has its own wallet. It pays for the transactions your server sends, so it needs tADA before
           your server starts.
         </p>
         <ol className="howto">
@@ -196,7 +196,7 @@ export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
             Under <strong>Keys</strong>, select <strong>Show keys</strong> and copy the address labelled{" "}
             <strong>Its wallet</strong>. The address is also shown, with the key, when the key is created.
           </li>
-          <li>Send test ADA to that address from the faucet or from your own wallet.</li>
+          <li>Send tADA to that address from the faucet or from your own wallet.</li>
         </ol>
         <h3>What it pays for</h3>
         <Reference
@@ -423,7 +423,7 @@ export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
             after the new one is created.
           </li>
           <li>
-            <strong>Fund the key's wallet only as needed.</strong> Keep enough test ADA in it for fees and deposits,
+            <strong>Fund the key's wallet only as needed.</strong> Keep enough tADA in it for fees and deposits,
             and no more.
           </li>
           <li>
@@ -440,7 +440,7 @@ export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
         <ol className="howto">
           <li>Under <strong>Manage Vault</strong>, open <strong>Keys</strong> and select <strong>Rotate API key</strong>.</li>
           <li>Approve the two transactions in your wallet and copy the new key.</li>
-          <li>Send test ADA to the new key's wallet. Each key has a wallet of its own.</li>
+          <li>Send tADA to the new key's wallet. Each key has a wallet of its own.</li>
           <li>Replace {c("CASHIER_API_KEY")} in your server's environment and restart your server.</li>
         </ol>
         <p className="muted">

@@ -179,7 +179,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
         <ul className="plain">
           <li>A vault with funds in it, and its API key (My Vaults → Manage Vault → Keys).</li>
           <li>
-            A few test ADA in the API key's wallet: each claim holds a 2 ADA deposit, returned with the payout, and pays
+            A few tADA in the API key's wallet: each claim holds a 2 ADA deposit, returned with the payout, and pays
             a network fee.
           </li>
         </ul>
@@ -246,7 +246,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
               ? "too few points to pay anything"
               : pays > limit
                 ? `over the limit of ${coin(limit)} ${token} per claim right now`
-                : (payoutProblem ?? (reading.lovelace < LOW_LOVELACE ? "the API key's wallet needs test ADA" : null));
+                : (payoutProblem ?? (reading.lovelace < LOW_LOVELACE ? "the API key's wallet needs tADA" : null));
 
   const waitingMine = mine.filter((t) => t.ticket.status === "waiting").length;
   const overFrequency = reading !== null && BigInt(waitingMine) >= reading.terms.claimsPerCycle;
@@ -310,12 +310,12 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
           <span className="chip">API key's wallet</span>
           <Ident value={signer.address} keep={12} />
           <span>
-            <strong>{reading ? ada(reading.lovelace) : "…"}</strong> test ADA
+            <strong>{reading ? ada(reading.lovelace) : "…"}</strong> tADA
           </span>
         </div>
         {reading !== null && reading.lovelace < LOW_LOVELACE && (
           <p className="warn">
-            The API key's wallet needs test ADA to place and pay claims. Send it at least 10 from your own wallet or the{" "}
+            The API key's wallet needs tADA to place and pay claims. Send it at least 10 from your own wallet or the{" "}
             <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
               Cardano testnet faucet
             </a>

@@ -221,7 +221,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const why = !business
     ? "connect your Cardano crypto wallet"
     : lovelace < 80_000_000n
-      ? "the wallet needs about 80 test ADA"
+      ? "the wallet needs about 80 tADA"
       : setup
         ? null
         : !name.trim()
@@ -409,7 +409,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         steps
       ) : (
         <p className="fine">
-          Creating a vault takes three steps, each signed in your wallet. About 60 test ADA stays locked with the
+          Creating a vault takes three steps, each signed in your wallet. About 60 tADA stays locked with the
           vault's published rules.
         </p>
       )}
