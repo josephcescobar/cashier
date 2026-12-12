@@ -192,8 +192,8 @@ export function AssetProxyView() {
             connected wallet, to list it or deposit it, will not see it.
           </li>
           <li>
-            <strong>ADA at the proxy address is staked by the hot wallet,</strong> which also receives its rewards. The
-            desk sends only the small amount of ADA that must travel with the assets.
+            <strong>tADA at the proxy address is staked by the hot wallet,</strong> which also receives its rewards. The
+            desk sends only the small amount of tADA that must travel with the assets.
           </li>
           <li>
             <strong>The hot wallet is not asked.</strong> A proxy address can name any stake key, so check the stake
@@ -310,7 +310,7 @@ export function AssetProxyView() {
             </Action>
           </div>
           <p className="fine">
-            One signature from your cold wallet. Quantities are in the asset's smallest unit. A little ADA travels with
+            One signature from your cold wallet. Quantities are in the asset's smallest unit. A little tADA travels with
             the assets, as every Cardano output needs, and comes back with them.
           </p>
         </Card>
@@ -361,7 +361,7 @@ export function AssetProxyView() {
                     </tbody>
                   </table>
                   <p className="fine">
-                    {ada(p.lovelace)} ADA travels with them · proxy address <Ident value={p.address} keep={10} /> ·{" "}
+                    {ada(p.lovelace)} tADA travels with them · proxy address <Ident value={p.address} keep={10} /> ·{" "}
                     {shown ? "your wallet lists these assets" : "your wallet does not list these assets. They are still yours: only this wallet's key can move them"}
                   </p>
                 </div>

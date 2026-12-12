@@ -179,7 +179,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
         <ul className="plain">
           <li>A vault with funds in it, and its API key (My Vaults → Manage Vault → Keys).</li>
           <li>
-            A few tADA in the API key's wallet: each claim holds a 2 ADA deposit, returned with the payout, and pays
+            A few tADA in the API key's wallet: each claim holds a 2 tADA deposit, returned with the payout, and pays
             a network fee.
           </li>
         </ul>
@@ -503,7 +503,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
         </div>
         <p className="fine">
           {reading
-            ? `${reading.tickets.length} claim(s) in the queue, ${coin(reading.pool.state.waitingTotal)} ${token} waiting in total. A paid claim's ${token} arrives at its payout address with the claim's 2 ADA deposit.`
+            ? `${reading.tickets.length} claim(s) in the queue, ${coin(reading.pool.state.waitingTotal)} ${token} waiting in total. A paid claim's ${token} arrives at its payout address with the claim's 2 tADA deposit.`
             : "Reading the queue…"}
         </p>
       </Card>

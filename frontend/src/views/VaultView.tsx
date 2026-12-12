@@ -323,7 +323,7 @@ function VaultDetails() {
           </li>
           <li>
             Protocol fee: {percent(deployment.payFeeBps)} of each paid claim, paid by the vault on top of the claim
-            {deployment.placeFee > 0 ? `, and ${ada(BigInt(deployment.placeFee))} ADA to place a claim` : ""}.
+            {deployment.placeFee > 0 ? `, and ${ada(BigInt(deployment.placeFee))} tADA to place a claim` : ""}.
             {deployment.payFeeBps !== serviceFee.payFeeBps &&
               ` Cashier's standard rate is ${percent(serviceFee.payFeeBps)}.`}
             {deployment.feeAddress !== serviceFee.address && " This vault's fees do not go to Cashier's fee address."}

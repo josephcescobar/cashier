@@ -202,10 +202,10 @@ export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
         <Reference
           head={["Cost", "Amount", "When"]}
           rows={[
-            ["Network fee", "Typically under 1 ADA", "Every transaction your server sends"],
+            ["Network fee", "Typically under 1 tADA", "Every transaction your server sends"],
             [
               "Claim deposit",
-              "2 ADA",
+              "2 tADA",
               "Every claim your server submits. The deposit is held with the claim and delivered to the member with their payout.",
             ],
           ]}

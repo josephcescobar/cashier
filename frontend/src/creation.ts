@@ -10,7 +10,7 @@ export type Stage = { step: number; phase: Phase; note?: string };
 export const CREATION_STEPS = [
   {
     title: "Record your approval key and the terms",
-    what: "Names your wallet as the one that approves every claim and payment, puts the vault's terms on chain where members can read them, and sets aside a little ADA the vault is created from.",
+    what: "Names your wallet as the one that approves every claim and payment, puts the vault's terms on chain where members can read them, and sets aside a little tADA the vault is created from.",
   },
   {
     title: "Publish the vault's rules",

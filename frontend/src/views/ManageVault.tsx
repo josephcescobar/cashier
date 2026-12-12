@@ -589,7 +589,7 @@ export function ManageVault() {
               <Copy text={fresh.apiKey} label="Copy the key only" />
             </div>
             <p>
-              The key has its own wallet, which pays the transaction fee and the {ada(TICKET_DEPOSIT)} ADA deposit of
+              The key has its own wallet, which pays the transaction fee and the {ada(TICKET_DEPOSIT)} tADA deposit of
               each claim it places. Send it some tADA before your server starts:
             </p>
             <p className="key-line">

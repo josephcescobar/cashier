@@ -148,7 +148,7 @@ It has three parts:
   queue. The key is held in the page's memory only.
 
 Each part needs a Cardano wallet installed in the browser as an extension
-(CIP-30), set to preprod and holding test ADA from the
+(CIP-30), set to preprod and holding tADA (test ADA) from the
 [Cardano testnet faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 **Connect my wallet** lists the wallets the browser has and connects the one
 you choose. The page never holds a wallet's key: the wallet signs, and asks

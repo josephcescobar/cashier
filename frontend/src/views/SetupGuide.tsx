@@ -37,7 +37,7 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
             transactions.
           </li>
           <li>
-            <strong>No funds of your own.</strong> The Cash Out Desk runs on a test network. The ADA and the stablecoin
+            <strong>No funds of your own.</strong> The Cash Out Desk runs on a test network. The tADA and the stablecoin
             you use in this guide are free and have no value.
           </li>
         </ul>
@@ -252,7 +252,7 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
           rows={[
             [
               "1. Record your approval key and the terms",
-              "Names your wallet as the one that approves claims and payments, publishes your terms on chain, and sets aside a little ADA that the vault is created from.",
+              "Names your wallet as the one that approves claims and payments, publishes your terms on chain, and sets aside a little tADA that the vault is created from.",
             ],
             ["2. Publish the vault's rules", "Puts the rules that the vault must follow on chain."],
             ["3. Create the vault", "Opens the vault under those rules and records it under your wallet."],

@@ -54,11 +54,12 @@ const POLL_MS = isDevnet ? 5_000 : 30_000;
 const ANY_WITNESS = config.network !== "mainnet";
 
 /** A pair the desk trades: its base asset against the stablecoin trades are sized in. */
-type Pair = { id: string; base: "ADA" | DemoCoin; stable: DemoCoin };
+/** On the test networks ADA is tADA, and that is the name the desk shows. */
+type Pair = { id: string; base: "tADA" | DemoCoin; stable: DemoCoin };
 
 const PAIRS: Pair[] = [
-  { id: "ada-usdcx", base: "ADA", stable: "tUSDCx" },
-  { id: "ada-usdm", base: "ADA", stable: "tUSDM" },
+  { id: "ada-usdcx", base: "tADA", stable: "tUSDCx" },
+  { id: "ada-usdm", base: "tADA", stable: "tUSDM" },
   { id: "usdm-usdcx", base: "tUSDM", stable: "tUSDCx" },
 ];
 
@@ -70,21 +71,21 @@ const PAIRS: Pair[] = [
 type Way = "adaToStable" | "stableToAda" | "stableToStable";
 
 const WAYS: [Way, string, string][] = [
-  ["adaToStable", "ADA to Stable", "Sell ADA for a stablecoin"],
-  ["stableToAda", "Stable to ADA", "Sell a stablecoin for ADA"],
+  ["adaToStable", "tADA to Stable", "Sell tADA for a stablecoin"],
+  ["stableToAda", "Stable to tADA", "Sell a stablecoin for tADA"],
   ["stableToStable", "Stable to Stable", "Swap between stablecoins"],
 ];
 
 /** The pair a way trades on, given the stablecoin chosen for the ADA ways. */
 const pairOf = (way: Way, coin: DemoCoin): Pair =>
-  way === "stableToStable" ? PAIRS[2]! : PAIRS.find((p) => p.base === "ADA" && p.stable === coin)!;
+  way === "stableToStable" ? PAIRS[2]! : PAIRS.find((p) => p.base === "tADA" && p.stable === coin)!;
 
 /** The side a trader's own offer takes on a way: fixed on the ADA ways, theirs to choose on a swap. */
 const sideOf = (way: Way): Side | null =>
   way === "adaToStable" ? "sellBase" : way === "stableToAda" ? "sellStable" : null;
 
 /** Whether both sides of the pair are stablecoins, so the fee can be paid in either. */
-const twoCoins = (pair: Pair) => pair.base !== "ADA";
+const twoCoins = (pair: Pair) => pair.base !== "tADA";
 
 /** Each pair is a desk of its own, with the service's fee address. */
 function deskConfig(pair: Pair): DeskConfig {
@@ -93,7 +94,7 @@ function deskConfig(pair: Pair): DeskConfig {
     return { policyId, name };
   };
   return {
-    base: pair.base === "ADA" ? "ada" : coin(pair.base),
+    base: pair.base === "tADA" ? "ada" : coin(pair.base),
     stable: coin(pair.stable),
     feeAddress: serviceFee.address,
   };
@@ -103,7 +104,7 @@ const dollars = (units: bigint) => `$${amount(units, STABLE_DECIMALS)}`;
 
 /** An amount of the pair's base asset, in words. */
 const baseText = (pair: Pair, units: bigint) =>
-  pair.base === "ADA" ? `${ada(units)} ADA` : `${amount(units, STABLE_DECIMALS)} ${pair.base}`;
+  pair.base === "tADA" ? `${ada(units)} tADA` : `${amount(units, STABLE_DECIMALS)} ${pair.base}`;
 
 /** An amount of the pair's stablecoin, in words. */
 const stableText = (pair: Pair, units: bigint) => `${amount(units, STABLE_DECIMALS)} ${pair.stable}`;
@@ -626,7 +627,7 @@ function GlobalOrderbook({
   return (
     <Card
       title="Global Orderbook"
-      tip="Every open order on the OTC Desk, the largest first. An order's name says what its maker trades: an ADA to Stable order sells ADA for a stablecoin. Private orders show only to their two parties."
+      tip="Every open order on the OTC Desk, the largest first. An order's name says what its maker trades: a tADA to Stable order sells tADA for a stablecoin. Private orders show only to their two parties."
       aside={books !== null ? <span className="chip">{all.length}</span> : undefined}
     >
       {problem && <p className="warn">{problem}</p>}
@@ -870,7 +871,7 @@ export function OtcDeskView() {
       {tab !== "book" && tab !== "stableToStable" && (
         <div className="row">
           <span className="field-label">Stablecoin</span>
-          <span className="choices" role="group" aria-label="The stablecoin to trade ADA against">
+          <span className="choices" role="group" aria-label="The stablecoin to trade tADA against">
             {(["tUSDCx", "tUSDM"] as DemoCoin[]).map((c) => (
               <button key={c} type="button" className={c === coin ? "choice on" : "choice"} aria-pressed={c === coin} onClick={() => setCoin(c)}>
                 {c}

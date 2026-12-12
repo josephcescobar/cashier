@@ -273,7 +273,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           keep({ ...progress, terms: launched.record });
         }
         if (!progress.seedUtxo) {
-          const tell = begin(0, "Setting aside the ADA the vault is created from");
+          const tell = begin(0, "Setting aside the tADA the vault is created from");
           const { seed, built } = await vaultSeed(chain!, w.wallet);
           if (built !== null) await send("The vault's seed set aside", built, [w], tell);
           keep({ ...progress, seedUtxo: seed });
