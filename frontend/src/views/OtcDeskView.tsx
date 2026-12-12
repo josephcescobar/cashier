@@ -8,6 +8,7 @@ import {
   type FeeIn,
   fillTerms,
   hasDeskValidator,
+  makerPrepaid,
   MIN_NOTIONAL,
   notionalOf,
   type Offer,
@@ -27,6 +28,7 @@ import { useApp } from "../app";
 import { config, isDevnet } from "../env";
 import { serviceFee } from "../fees";
 import { ada, amount, dateTime, duration, errorText, percent, untilText } from "../format";
+import { type Balance, heldOf } from "../wallets";
 import { WITNESSES } from "../witnesses";
 import { Action, Card, Field, Ident, Stat } from "./parts";
 import { WalletCard } from "./WalletCard";
@@ -109,6 +111,25 @@ const baseText = (pair: Pair, units: bigint) =>
 /** An amount of the pair's stablecoin, in words. */
 const stableText = (pair: Pair, units: bigint) => `${amount(units, STABLE_DECIMALS)} ${pair.stable}`;
 
+/** tADA a wallet keeps back for the network fee and the change a transaction leaves. */
+const FEE_ROOM = 5_000_000n;
+
+/**
+ * What a wallet holds of one side of a pair when that is less than the
+ * `units` a trade takes from it, or null when it holds enough. Paying in tADA
+ * leaves room for the network fee. A balance not read yet passes: the
+ * transaction itself says when the funds are missing.
+ */
+function lacks(balance: Balance | undefined, pair: Pair, which: "base" | "stable", units: bigint): { name: string; held: string } | null {
+  if (balance === undefined) return null;
+  const name = which === "base" ? pair.base : pair.stable;
+  if (name === "tADA") {
+    return balance.lovelace >= units + FEE_ROOM ? null : { name, held: ada(balance.lovelace) };
+  }
+  const held = heldOf(balance, demoToken(name).unit);
+  return held >= units ? null : { name, held: amount(held, STABLE_DECIMALS) };
+}
+
 /** A witness's name when the platform lists them, else their address. */
 function witnessName(address: string) {
   const listed = WITNESSES.find((w) => w.address === address);
@@ -187,7 +208,7 @@ function PostOffer({
   fixedSide: Side | null;
   onPosted: () => void;
 }) {
-  const { wallets, run, send, now } = useApp();
+  const { wallets, balances, run, send, now } = useApp();
   const wallet = wallets.business;
   const { base, stable: token } = pair;
   const [chosenSide, setSide] = useState<Side>("sellBase");
@@ -228,11 +249,23 @@ function PostOffer({
   const belowMinimum = notional !== null && notional < MIN_NOTIONAL;
   const tooSmallForWitness = witness !== null && terms !== null && notional !== null && notional <= terms.fee + terms.witnessFee;
 
+  // What the offer locks up: what it sells, and with a witness the maker's half of the witness fee.
+  const short =
+    quote === null
+      ? null
+      : lacks(
+          balances.business,
+          pair,
+          side === "sellBase" ? "base" : "stable",
+          quote.give + makerPrepaid({ side, ...quote, witness }),
+        );
+
   const why = !wallet
     ? "connect your wallet first"
     : quote === null
       ? "enter an amount and a price"
       : (takerProblem ??
+        (short ? `your wallet holds ${short.held} ${short.name}: enter a smaller amount, or add ${short.name} to it` : null) ??
         witnessProblem ??
         (tooSmallForWitness ? "too small for a witness" : null) ??
         (belowMinimum && config.network === "mainnet" ? "below the desk minimum" : null));
@@ -403,7 +436,7 @@ function OfferRow({
   compact?: boolean;
   onChanged: () => void;
 }) {
-  const { wallets, run, send, now } = useApp();
+  const { wallets, balances, run, send, now } = useApp();
   const wallet = wallets.business;
   const { ref, offer } = entry;
   const isMine = wallet !== undefined && paymentKeyHash(offer.maker) === wallet.keyHash;
@@ -411,6 +444,8 @@ function OfferRow({
   const expired = offer.expiresAt !== null && left === null;
   const terms = fillTerms(offer, twoCoins(pair) ? feeIn : "stable");
   const witnessed = offer.witness !== null;
+  // The taker pays in the side the offer asks for.
+  const short = isMine ? null : lacks(balances.business, pair, offer.side === "sellBase" ? "stable" : "base", terms.pays);
   const take = () => {
     // Fees are on top of what the taker pays, or out of what they get.
     const paid = terms.pays > offer.ask ? " (fees included)" : "";
@@ -493,7 +528,20 @@ function OfferRow({
             {witnessed ? "Accept" : "Fill"}
           </button>
         ) : (
-          <Action why={!wallet ? "connect your wallet" : expired ? "expired" : null} onClick={take}>
+          <Action
+            why={
+              !wallet
+                ? "connect your wallet"
+                : expired
+                  ? "expired"
+                  : short
+                    ? compact
+                      ? `not enough ${short.name}`
+                      : `your wallet holds ${short.held} ${short.name}`
+                    : null
+            }
+            onClick={take}
+          >
             {witnessed ? "Accept" : "Fill"}
           </Action>
         )}

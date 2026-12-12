@@ -145,7 +145,8 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 @media (prefers-reduced-motion: reduce) { .status-on .status-dot { animation: none; } }
 
 .banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: var(--radius); }
-.banner.error { background: var(--danger-soft); color: var(--danger); }
+/* Stays in view while the page is scrolled, so a failed action is never missed. */
+.banner.error { background: var(--danger-soft); color: var(--danger); position: sticky; top: 8px; z-index: 3; box-shadow: 0 2px 10px rgba(27, 31, 28, 0.12); }
 .banner.busy { background: var(--accent-soft); color: var(--accent); justify-content: flex-start; position: sticky; top: 8px; z-index: 2; }
 .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
