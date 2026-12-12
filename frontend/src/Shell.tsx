@@ -77,7 +77,6 @@ export function Shell() {
         {!desk && (
           <div className="hero">
             <h2 className="hero-line">Trade, Cash Out or Delegate</h2>
-            <p className="hero-sub">Choose a desk</p>
           </div>
         )}
       </header>
