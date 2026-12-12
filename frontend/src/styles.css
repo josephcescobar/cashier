@@ -210,6 +210,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .card-foot p { margin: 0; }
 .card-foot > :last-child { margin-left: auto; }
 /* A later part of a section that holds several. */
+.card-part { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .card h3.part { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 
 /* A two-way switch, and the form that asks for the key Auto fill signs with. */

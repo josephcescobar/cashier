@@ -28,7 +28,7 @@ import { useApp } from "../app";
 import { config, isDevnet } from "../env";
 import { dateTime, duration, errorText, percent, untilText } from "../format";
 import { WITNESSES } from "../witnesses";
-import { Action, Card, Field, Ident, Stat } from "./parts";
+import { Action, Card, Field, Ident, Stat, Tip } from "./parts";
 import {
   baseText,
   deskConfig,
@@ -709,7 +709,7 @@ function GlobalOrderbook({
         </span>
       </div>
       {books !== null && visible.length > 0 && mine === null && (
-        <p className="fine">Connect your wallet, under My Wallet above, to fill an order.</p>
+        <p className="fine">Connect your wallet, under My Wallet below, to fill an order.</p>
       )}
       {books === null ? (
         <p className="muted">Reading the desk…</p>
@@ -757,9 +757,10 @@ const OUTCOMES: Record<Outcome, [string, string]> = {
 };
 
 /**
- * The connected wallet's orders that are no longer open: the ones that ran out
- * and still hold its funds, then the ones that were filled or cancelled, the
- * latest first. The second kind are read from the wallet's own transactions.
+ * The connected wallet, and under it, in the same card, its orders that are no
+ * longer open: the ones that ran out and still hold its funds, then the ones
+ * that were filled or cancelled, the latest first. The second kind are read
+ * from the wallet's own transactions.
  */
 function MyOrdersHistory({
   desks,
@@ -824,14 +825,21 @@ function MyOrdersHistory({
   const count = expired.length + rows.length;
 
   return (
-    <Card
-      title="My Orders History"
-      tip="Your orders that are no longer open: expired, filled or cancelled, as their maker or as their taker. An expired order still holds what you put in it until you take it back. Past orders are read from your wallet's last 50 transactions."
-      aside={wallet && !reading ? <span className="chip">{count}</span> : undefined}
-    >
+    <WalletCard role="business" decimals={STABLE_DECIMALS}>
+      <div className="card-head card-part">
+        <div className="card-title">
+          <h2>My Orders History</h2>
+          <Tip text="Your orders that are no longer open: expired, filled or cancelled, as their maker or as their taker. An expired order still holds what you put in it until you take it back. Past orders are read from your wallet's last 50 transactions." />
+        </div>
+        {wallet && !reading && (
+          <div className="card-aside">
+            <span className="chip">{count}</span>
+          </div>
+        )}
+      </div>
       {problem && <p className="warn">{problem}</p>}
       {!wallet ? (
-        <p className="muted">Connect your wallet, under My Wallet above, to see your orders.</p>
+        <p className="muted">Your orders show here once your wallet is connected.</p>
       ) : count === 0 ? (
         <p className="muted">{reading ? "Reading your orders…" : "No past orders yet."}</p>
       ) : (
@@ -894,7 +902,7 @@ function MyOrdersHistory({
           </table>
         </div>
       )}
-    </Card>
+    </WalletCard>
   );
 }
 
@@ -1123,7 +1131,8 @@ export function OtcDeskView() {
           </button>
         ))}
       </nav>
-      <WalletCard role="business" decimals={STABLE_DECIMALS} />
+      {/* On the Global Orderbook the wallet is in one card with its orders, under the book. */}
+      {tab !== "book" && <WalletCard role="business" decimals={STABLE_DECIMALS} />}
       {tab === "rfq" ? (
         <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
       ) : tab === "book" ? (

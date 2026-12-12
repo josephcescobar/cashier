@@ -1,5 +1,5 @@
 import { DEMO_COINS, demoToken, mintDemoToken, STANDARD_UNITS, unitsOf } from "cashier-off-chain";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
@@ -92,12 +92,15 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
 /**
  * Connect, fund and inspect the wallet that plays one role. It shows the
  * wallet's test ADA (tADA) and both demo stablecoins, each with a button to mint it.
+ * Whatever is given as `children` follows the wallet in the same card: a
+ * section that is about this wallet, such as its orders.
  */
 export function WalletCard({
   role,
   stable,
   decimals,
   collapsible = false,
+  children,
 }: {
   role: Role;
   /** A vault's stablecoin, shown too when it is neither of the demo ones. */
@@ -105,6 +108,7 @@ export function WalletCard({
   /** The stablecoins' decimal places. By default those of the open vault, else a new vault's. */
   decimals?: number;
   collapsible?: boolean;
+  children?: ReactNode;
 }) {
   const { chain, vault, wallets, balances, disconnectRole, run, send } = useApp();
   const [picking, setPicking] = useState(false);
@@ -130,6 +134,7 @@ export function WalletCard({
           </p>
         )}
         {picking && <WalletPicker role={role} onClose={() => setPicking(false)} />}
+        {children}
       </Card>
     );
   }
@@ -201,6 +206,7 @@ export function WalletCard({
             </Action>
           ))}
       </div>
+      {children}
     </Card>
   );
 }
