@@ -100,6 +100,7 @@ export function WalletCard({
   stable,
   decimals,
   collapsible = false,
+  minting,
   children,
 }: {
   role: Role;
@@ -108,6 +109,8 @@ export function WalletCard({
   /** The stablecoins' decimal places. By default those of the open vault, else a new vault's. */
   decimals?: number;
   collapsible?: boolean;
+  /** More buttons that mint to this wallet, shown after the stablecoins' once it is connected. */
+  minting?: ReactNode;
   children?: ReactNode;
 }) {
   const { chain, vault, wallets, balances, disconnectRole, run, send } = useApp();
@@ -205,6 +208,7 @@ export function WalletCard({
               Mint 10,000 {coin}
             </Action>
           ))}
+        {minting}
       </div>
       {children}
     </Card>

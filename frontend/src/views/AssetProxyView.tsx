@@ -248,7 +248,18 @@ export function AssetProxyView() {
       </p>
 
       {tab === "assets" && (
-        <WalletCard role="business">
+        <WalletCard
+          role="business"
+          minting={
+            <Action
+              kind="plain"
+              onClick={mintNfts}
+              why={(balances.business?.lovelace ?? 0n) < 5_000_000n ? "needs tADA first" : null}
+            >
+              Mint {TEST_NFTS} test NFTs
+            </Action>
+          }
+        >
           <Part
             title="My Delegated Assets"
             aside={
@@ -405,20 +416,11 @@ export function AssetProxyView() {
             />
           </Field>
 
-          <div className="row between">
-            <h3>Assets to delegate</h3>
-            <Action
-              kind="plain"
-              onClick={mintNfts}
-              why={(balances.business?.lovelace ?? 0n) < 5_000_000n ? "needs tADA first" : null}
-            >
-              Mint {TEST_NFTS} test NFTs
-            </Action>
-          </div>
+          <h3>Assets to delegate</h3>
           {holdings === null ? (
             <p className="muted">Reading your wallet…</p>
           ) : available.length === 0 ? (
-            <p className="muted">This wallet holds no tokens or NFTs to delegate. Mint some test NFTs below to try it.</p>
+            <p className="muted">This wallet holds no tokens or NFTs to delegate. Mint some test NFTs, in My Wallet above, to try it.</p>
           ) : (
             <table className="proxy-assets">
               <thead>
