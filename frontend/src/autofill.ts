@@ -2,9 +2,8 @@
 //
 // The queue comes first: a cancelled claim at its head is removed, a waiting
 // one is paid when the vault can cover it. Only when no claim can be dealt
-// with are the fees owed sent on, and only once they have built up to a floor:
-// every sending costs the key's wallet a network fee and the ADA that must
-// travel with the stablecoin.
+// with are the fees owed sent on, and only once they have built up past the
+// vault's floor, which the vault's contract enforces for every sending.
 
 export type AutoJob = "pay" | "skip" | "fees" | null;
 
@@ -16,7 +15,7 @@ export type AutoReading = {
   /** Stablecoin in the vault, and the part of it owed as fees. */
   balance: bigint;
   feesOwed: bigint;
-  /** Fees are sent once this much is owed. */
+  /** The vault's floor: fees are sent once more than this is owed. */
   feesFloor: bigint;
   /** Whether the fees were already sent from this very state of the vault. */
   feesSent: boolean;
@@ -28,6 +27,6 @@ export function nextAutoJob(r: AutoReading): AutoJob {
     if (!r.head.waiting) return "skip";
     if (r.head.cost <= r.balance - r.feesOwed) return "pay";
   }
-  if (r.feesSent || r.feesOwed <= 0n || r.feesOwed < r.feesFloor) return null;
+  if (r.feesSent || r.feesOwed <= 0n || r.feesOwed <= r.feesFloor) return null;
   return "fees";
 }

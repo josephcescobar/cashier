@@ -12,7 +12,8 @@ The vault's rules are enforced on Cardano, not by the business:
   paid, and only to the address on its ticket.
 - **The funds are a promise.** The business cannot take them back while a claim
   it could pay is waiting. It can withdraw only after a closing period, and
-  only what no claim can use.
+  only what no claim can use. The withdrawal pays the service fees still owed
+  in the same transaction: the vault cannot be emptied with fees unpaid.
 - **A claim limit that follows the balance.** The largest claim scales with
   what is available in the vault, so one member cannot empty it.
 - **Terms change with notice.** A new rate or limit is announced on chain and
@@ -120,9 +121,11 @@ It has three parts:
   change, and the vault's addresses and policy ids. Under
   Vault Controls, **Claim Fills** switches between Manual (the business presses
   Pay for each claim) and Auto (the page pays the queue by itself, clears
-  cancelled claims, and sends the fees owed to the fee address once 1 tUSDCx or
-  more has built up and no claim can be paid, signing with the vault's API
-  key). Auto asks for the API
+  cancelled claims, and sends the fees owed to the fee address once more than
+  25 of the vault's stablecoin has built up and no claim can be paid, signing
+  with the vault's API key). The vault's contract holds every sending of fees
+  to that floor, by hand or by Auto fill; fees under it are paid when the
+  vault is closed and withdrawn from. Auto asks for the API
   key, keeps it in the page's memory only, and runs while the browser tab
   stays open; a reload turns it off. It never turns itself off: when the
   vault cannot cover the next claim it waits and pays once the vault is

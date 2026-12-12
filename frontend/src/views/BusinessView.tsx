@@ -2,6 +2,7 @@ import {
   DEMO_COINS,
   type DemoCoin,
   demoToken,
+  feeSendFloorFor,
   fromUnits,
   launchKeys,
   launchTerms,
@@ -291,6 +292,8 @@ function CreateVault({ onDone }: { onDone: () => void }) {
             feeAddress: serviceFee.address,
             payFeeBps: serviceFee.payFeeBps,
             placeFee: 0,
+            // Fees are sent on their own once more than $25 is owed.
+            feeSendFloor: feeSendFloorFor(unitsOf({ units: progress.units }).stableDecimals),
             ...(progress.units ? { units: progress.units } : {}),
           };
           const prepared = await new Vault(chain!, draft).prepare(w.wallet);

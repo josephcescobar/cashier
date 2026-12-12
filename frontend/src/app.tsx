@@ -1,6 +1,7 @@
 import type { BuiltTx } from "@meshsdk/core";
 import {
   findVaults,
+  isCurrentDeployment,
   openApiKey,
   parseApiKey,
   payFee,
@@ -8,7 +9,6 @@ import {
   type Pool,
   type Terms,
   type TicketUtxo,
-  unitsOf,
   Vault,
   vaultStatus,
   waitForTx,
@@ -26,7 +26,6 @@ import {
 
 import { nextAutoJob } from "./autofill";
 import { type Chain, getChain, hasChain, isDevnet, networkId } from "./env";
-import { autoSendFloor } from "./fees";
 import { errorText } from "./format";
 import {
   closeSavedVault,
@@ -115,6 +114,8 @@ type App = {
   recorded: Set<string> | null;
   /** Why the business wallet's vaults could not be looked up on chain, if they could not. */
   lookupError: string | null;
+  /** How many of the wallet's recorded vaults this version of the contract cannot read. */
+  earlierVaults: number;
   /** Look the business wallet's vaults up on chain again. */
   findMyVaults: () => Promise<void>;
   /** Count a vault as recorded on chain, for one just created or recorded, ahead of the indexer. */
@@ -249,6 +250,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // history), and open one if none is open.
   const [recorded, setRecorded] = useState<Set<string> | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  // How many of the wallet's recorded vaults were made for an earlier version of the contract.
+  const [earlier, setEarlier] = useState(0);
   const findMyVaults = useCallback(async () => {
     const who = creatorRef.current;
     if (chain === null || who === null) return;
@@ -256,12 +259,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const found = await findVaults(chain, who);
       const fresh: SavedVault[] = [];
       for (const f of found) {
-        if (hasVault(f.deployment)) continue;
+        // A vault made for an earlier version of the contract cannot be read by this one.
+        if (!isCurrentDeployment(f.deployment) || hasVault(f.deployment)) continue;
         fresh.push(await withHistory(new Vault(chain, f.deployment), { name: f.name, deployment: f.deployment }));
       }
       if (creatorRef.current !== who) return;
       rememberVaults(fresh);
       setRecorded(new Set(found.map((f) => `${f.deployment.seedUtxo.txHash}#${f.deployment.seedUtxo.outputIndex}`)));
+      setEarlier(found.filter((f) => !isCurrentDeployment(f.deployment)).length);
       setLookupError(null);
       setSaved((open) => (open !== null && createdBy(open, who) ? open : currentVault(who)));
     } catch (e) {
@@ -274,11 +279,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setRecorded(null);
     setLookupError(null);
+    setEarlier(0);
     if (walletsReady && creator !== null) void findMyVaults();
   }, [walletsReady, creator, findMyVaults]);
 
   const vault = useMemo(
-    () => (chain && saved ? new Vault(chain, saved.deployment) : null),
+    () => (chain && saved && isCurrentDeployment(saved.deployment) ? new Vault(chain, saved.deployment) : null),
     [chain, saved],
   );
 
@@ -545,7 +551,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       handled: autoHandled.current,
       balance: data.pool.balance,
       feesOwed: data.pool.state.feesOwed,
-      feesFloor: autoSendFloor(unitsOf(vault.deployment).stableDecimals),
+      feesFloor: BigInt(vault.deployment.feeSendFloor),
       feesSent: autoFeesFrom.current === poolAt,
     });
     if (job === null) {
@@ -628,6 +634,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activity,
     recorded,
     lookupError,
+    earlierVaults: earlier,
     findMyVaults,
     noteRecorded,
     autoFill,

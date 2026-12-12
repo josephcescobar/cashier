@@ -35,9 +35,10 @@ describe("nextAutoJob", () => {
     expect(nextAutoJob(reading({ head: claim(0n, 101n), balance: 105n, feesOwed: 5n }))).toBe(null);
   });
 
-  it("sends the fees once the queue is clear and the floor is reached", () => {
+  it("sends the fees once the queue is clear and more than the floor is owed", () => {
     expect(nextAutoJob(reading({ feesOwed: 9n }))).toBe(null);
-    expect(nextAutoJob(reading({ feesOwed: 10n }))).toBe("fees");
+    expect(nextAutoJob(reading({ feesOwed: 10n }))).toBe(null);
+    expect(nextAutoJob(reading({ feesOwed: 11n }))).toBe("fees");
   });
 
   it("sends the fees while a claim waits for the vault to be funded", () => {
@@ -45,7 +46,7 @@ describe("nextAutoJob", () => {
   });
 
   it("does not send the same fees twice", () => {
-    expect(nextAutoJob(reading({ feesOwed: 10n, feesSent: true }))).toBe(null);
+    expect(nextAutoJob(reading({ feesOwed: 11n, feesSent: true }))).toBe(null);
   });
 
   it("waits out a reading that still shows a claim already dealt with", () => {

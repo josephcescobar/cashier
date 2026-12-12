@@ -76,7 +76,7 @@ Cashier reduces how much a member has to trust a business. It does not remove th
 
 ## 7. Fees
 
-- **Cashier fees.** A vault created in the interface pays a service fee of 1% of each claim it pays. The fee comes from the vault, on top of the claim, so the member receives the claim in full. The rate and the address the fee goes to are fixed when the vault is created and are public on chain. Placing or cancelling a claim carries no Cashier fee today.
+- **Cashier fees.** A vault created in the interface pays a service fee of 1% of each claim it pays. The fee comes from the vault, on top of the claim, so the member receives the claim in full. The rate and the address the fee goes to are fixed when the vault is created and are public on chain. The fees a vault owes are set aside in the vault and sent on once they come to more than 25 of its stablecoin. A business that closes its vault pays any fees still owed in the same transaction that withdraws its remaining funds. Placing or cancelling a claim carries no Cashier fee today.
 - **Network fees.** Every transaction on Cardano has a network fee, paid by whoever submits it. Placing a claim also needs a small deposit in ADA, which is returned when the claim is paid or cancelled.
 - The interface shows the amounts before you sign. On the test network all of these are paid in test tokens.
 

@@ -54,7 +54,7 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
             [
               "Service fee",
               "1% of each paid claim",
-              "Paid by the vault on top of the claim when a claim is paid. Nothing is charged for creating or funding a vault.",
+              "Paid by the vault on top of the claim when a claim is paid, and set aside in the vault. The fees owed are sent on once they come to more than 25 of the vault's stablecoin, and any still owed when the vault closes are paid with the withdrawal. Nothing is charged for creating or funding a vault.",
             ],
           ]}
         />
@@ -354,7 +354,9 @@ export function SetupGuide({ onOpenIntegration }: { onOpenIntegration: () => voi
         <p className="muted">
           To close a vault, select <strong>Start closing</strong> under Vault Controls. Claims continue to be paid in
           order during the waiting period you chose in step 6. When it ends, and every claim that can be paid has been
-          paid, select <strong>Withdraw</strong> to recover the funds that no claim can use. The vault moves to{" "}
+          paid, select <strong>Withdraw</strong> to recover the funds that no claim can use. If service fees are still
+          owed, the button reads <strong>Pay fees and withdraw</strong>: the same transaction pays them, and the
+          vault's contract does not allow the withdrawal without it. The vault moves to{" "}
           <strong>Vault History</strong> once it is closed and nothing is left in it. While closing is in progress,
           you can select <strong>Cancel closing</strong> to keep the vault open.
         </p>

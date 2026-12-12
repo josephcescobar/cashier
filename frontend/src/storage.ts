@@ -1,4 +1,4 @@
-import type { DemoCoin, SettingsRecord, Units, VaultDeployment } from "cashier-off-chain";
+import { type DemoCoin, isCurrentDeployment, type SettingsRecord, type Units, type VaultDeployment } from "cashier-off-chain";
 
 import { config, isDevnet } from "./env";
 
@@ -48,9 +48,13 @@ const allVaults = (): SavedVault[] => read<SavedVault[]>(VAULTS, []);
 export const createdBy = (vault: SavedVault, creator: string | null): boolean =>
   creator !== null && vault.deployment.creatorKeyHash === creator;
 
-/** The vaults in use that this wallet created and this browser knows. */
+/**
+ * The vaults in use that this wallet created and this browser knows. A vault
+ * made for an earlier version of the contract is kept, and left out: this
+ * version cannot read it.
+ */
 export const savedVaults = (creator: string | null): SavedVault[] =>
-  allVaults().filter((v) => !v.closed && createdBy(v, creator));
+  allVaults().filter((v) => !v.closed && createdBy(v, creator) && isCurrentDeployment(v.deployment));
 
 /** The vaults this wallet created that have closed, the latest to close first. */
 export const closedVaults = (creator: string | null): SavedVault[] =>
@@ -141,7 +145,11 @@ export type Setup = {
 
 const SETUP = `${SPACE}setup`;
 
-export const loadSetup = (): Setup | null => read<Setup | null>(SETUP, null);
+/** The setup under way. One whose vault was drafted for an earlier version of the contract is not resumed. */
+export function loadSetup(): Setup | null {
+  const setup = read<Setup | null>(SETUP, null);
+  return setup?.deployment && !isCurrentDeployment(setup.deployment) ? null : setup;
+}
 export const saveSetup = (setup: Setup) => write(SETUP, setup);
 export const clearSetup = () => localStorage.removeItem(SETUP);
 

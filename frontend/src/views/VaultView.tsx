@@ -23,7 +23,7 @@ export function termsLines(terms: Terms, token: string, units: Units): string[] 
  * below it the vaults that have closed.
  */
 export function VaultView() {
-  const { lookupError, findMyVaults, vault } = useApp();
+  const { lookupError, findMyVaults, vault, earlierVaults } = useApp();
   return (
     <>
       <WalletCard
@@ -37,6 +37,14 @@ export function VaultView() {
           <span>Your vaults could not be looked up on chain: {lookupError}</span>
           <button type="button" className="link" onClick={() => void findMyVaults()}>Try again</button>
         </div>
+      )}
+      {earlierVaults > 0 && (
+        <p className="warn">
+          {earlierVaults === 1 ? "One of this wallet's vaults was" : `${earlierVaults} of this wallet's vaults were`}{" "}
+          created with an earlier version of the vault contract and cannot be opened here. Nothing in{" "}
+          {earlierVaults === 1 ? "it" : "them"} has moved. To manage or close {earlierVaults === 1 ? "it" : "one"}, use
+          the version of this site it was created with.
+        </p>
       )}
       <VaultDetails />
       <OtherVaults />

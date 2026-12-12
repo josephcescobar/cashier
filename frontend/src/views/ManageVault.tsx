@@ -1,5 +1,6 @@
 import {
   apiKeyFor,
+  canSendFees,
   newApiKey,
   openApiKey,
   paymentKeyHash,
@@ -15,7 +16,7 @@ import { useState } from "react";
 
 import { useApp } from "../app";
 import { networkId } from "../env";
-import { AUTO_SEND_FEES_FROM, paysServiceFee } from "../fees";
+import { paysServiceFee } from "../fees";
 import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
 import { readQueue, whyNotPayNext } from "../queue";
 import { apiKeyAddress, saveApiKeyAddress } from "../storage";
@@ -195,6 +196,8 @@ export function ManageVault() {
 
   // What the vault holds to pay claims with: its balance, less the fees it owes.
   const claimFunds = pool.balance - state.feesOwed;
+  // Fees are sent on their own once more than this is owed.
+  const feeFloor = BigInt(deployment.feeSendFloor);
   const queue = readQueue(
     tickets.map((t) => t.ticket),
     claimFunds,
@@ -235,7 +238,6 @@ export function ManageVault() {
           <p className="muted">
             Its closing period ended on {dateTime(closingEnds!)} and its unused balance has been withdrawn. It takes no
             new claims. It moves to Vault History, below, once nothing is left in it.
-            {state.feesOwed > 0n ? ` Fees of ${coin(state.feesOwed)} ${token} are still owed: send them under Vault Controls.` : ""}
             {tickets.length > 0 ? " Claims are still in its line: their members can cancel them, or you can skip cancelled ones under Claims Queue." : ""}
           </p>
         </Card>
@@ -437,16 +439,23 @@ export function ManageVault() {
             </strong>
             <p className="fine">
               {percent(deployment.payFeeBps)} of each paid claim, set aside in the vault until it is sent to{" "}
-              {paysServiceFee(deployment) ? "Cashier's fee address" : "this vault's fee address"}.{" "}
-              {autoFill !== null
-                ? `Auto fill sends it by itself once ${amount(AUTO_SEND_FEES_FROM)} ${token} or more is owed and no claim can be paid.`
-                : "With Claim Fills on Auto it is sent by itself."}
+              {paysServiceFee(deployment) ? "Cashier's fee address" : "this vault's fee address"}. It can be sent once
+              more than {coin(feeFloor)} {token} is owed
+              {autoFill !== null ? ", and Auto fill then sends it by itself when no claim can be paid" : ""}. Whatever
+              is owed when the vault closes is paid with the withdrawal.
             </p>
           </div>
           <Action
             kind="plain"
             onClick={() => one("Send fees", `Fees sent: ${coin(state.feesOwed)} ${token}`, () => vault.collectFees(business!.wallet, key))}
-            why={notApprover ?? (state.feesOwed === 0n ? "nothing is owed" : null)}
+            why={
+              notApprover ??
+              (state.feesOwed === 0n
+                ? "nothing is owed"
+                : canSendFees(state.feesOwed, deployment)
+                  ? null
+                  : `possible once more than ${coin(feeFloor)} ${token} is owed`)
+            }
           >
             Send fees
           </Action>
@@ -467,7 +476,10 @@ export function ManageVault() {
             </div>
             <p className="fine">
               Unused vault balance after all possible payouts will be returned to the vault funding wallet. It can be
-              withdrawn {duration(deployment.closingPeriod)} after closing is announced.
+              withdrawn {duration(deployment.closingPeriod)} after closing is announced. The withdrawal also pays any
+              fees still owed
+              {state.feesOwed > 0n ? ` (${coin(state.feesOwed)} ${token} now)` : ""}, in the same transaction: the
+              vault cannot be emptied with fees unpaid.
             </p>
           </div>
           {closingEnds === null ? (
@@ -491,20 +503,26 @@ export function ManageVault() {
               <Action
                 kind="danger"
                 onClick={() =>
-                  fromTime("Withdraw unused funds", "Unused funds withdrawn", closingEnds, "the closing period", () =>
-                    vault.withdrawRemaining(business!.wallet, key),
+                  fromTime(
+                    "Withdraw unused funds",
+                    state.feesOwed > 0n
+                      ? `Fees of ${coin(state.feesOwed)} ${token} paid and unused funds withdrawn`
+                      : "Unused funds withdrawn",
+                    closingEnds,
+                    "the closing period",
+                    () => vault.withdrawRemaining(business!.wallet, key),
                   )
                 }
                 why={
                   notCreator ??
                   (untilText(closingEnds, now)
                     ? `possible in ${untilText(closingEnds, now)}`
-                    : pool.balance <= state.feesOwed
+                    : pool.balance <= 0n
                       ? "nothing is left to withdraw"
                       : null)
                 }
               >
-                Withdraw
+                {state.feesOwed > 0n ? "Pay fees and withdraw" : "Withdraw"}
               </Action>
             </span>
           )}

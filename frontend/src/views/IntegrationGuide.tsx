@@ -345,8 +345,11 @@ export function IntegrationGuide({ onOpenSetup }: { onOpenSetup: () => void }) {
             {c("vault.skip(wallet, keyHash)")}. Sign, submit and wait for it in the same way.
           </li>
           <li>
-            Each paid claim adds a 1% service fee, paid by the vault on top of the claim. Send the fees owed with{" "}
-            {c("vault.collectFees(wallet, keyHash)")}, which returns the transaction to sign and submit.
+            Each paid claim adds a 1% service fee, paid by the vault on top of the claim and set aside in it. Once
+            more than 25 of the vault's stablecoin is owed, send the fees with{" "}
+            {c("vault.collectFees(wallet, keyHash)")}, which returns the transaction to sign and submit. Below that
+            amount the vault's contract refuses the transaction; {c("canSendFees(pool.state.feesOwed, deployment)")}{" "}
+            tells you which it is.
           </li>
         </ul>
         <h3>Option B: Auto fill</h3>
