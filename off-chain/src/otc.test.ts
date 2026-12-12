@@ -6,6 +6,7 @@ import {
   deskScript,
   feeBps,
   fillTerms,
+  priceAgainstMarket,
   takerEdge,
   hasDeskValidator,
   makerHalf,
@@ -129,6 +130,27 @@ describe("a trade", () => {
     const swap = { side: "sellBase" as const, give: 25_000n * USD, ask: 25_000n * USD, witness: null };
     expect(takerEdge(swap, 1_000_000n)).toBeCloseTo(-62.5 / 25_062.5, 6);
     expect(takerEdge(swap, 1_000_000n, "base")).toBeCloseTo(-0.0025, 6);
+  });
+
+  it("prices an offer a given distance from the market, whichever side it sells", () => {
+    // ADA at $0.1252. Selling ADA 5% below its value is a price 5% lower.
+    expect(priceAgainstMarket("sellBase", 125_200n, -500)).toBe(118_940n);
+    expect(priceAgainstMarket("sellBase", 125_200n, 500)).toBe(131_460n);
+    // Selling a stablecoin 5% below its value asks for less ADA per coin: a higher price for ADA.
+    expect(priceAgainstMarket("sellStable", 125_200n, -500)).toBe(131_789n);
+    expect(priceAgainstMarket("sellStable", 125_200n, 500)).toBe(119_238n);
+    expect(priceAgainstMarket("sellBase", 125_200n, 0)).toBe(125_200n);
+    // Nothing sells 100% below its value.
+    expect(priceAgainstMarket("sellBase", 125_200n, -10_000)).toBeNull();
+    expect(priceAgainstMarket("sellStable", 125_200n, -10_000)).toBeNull();
+
+    // Whoever takes an offer priced 5% below the market is 5% ahead, less the desk fee.
+    const give = 10_000n * USD;
+    const price = priceAgainstMarket("sellStable", 125_200n, -500)!;
+    const offer = { side: "sellStable" as const, give, ask: (give * 1_000_000n) / price, witness: null };
+    expect(takerEdge(offer, 125_200n)!).toBeCloseTo(9_975 / 9_500 - 1, 4);
+    const selling = { side: "sellBase" as const, give: 80_000n * ADA, ask: (80_000n * ADA * 118_940n) / 1_000_000n, witness: null };
+    expect(takerEdge(selling, 125_200n)!).toBeCloseTo((80_000 * 0.1252) / (80_000 * 0.11894 * 1.0025) - 1, 4);
   });
 
   it("can have the fee in the base coin instead, on a desk that trades two stablecoins", () => {

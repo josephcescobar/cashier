@@ -273,6 +273,13 @@ another interface could ignore them without putting anyone's funds at risk.
   taken as one dollar, and two stablecoins as trading one for one. It is a
   reading for the trader. The contract knows no market price, and nothing
   about a trade depends on it.
+- **Pricing against the market**: the form an offer is posted with takes its
+  price either as typed, or as a percentage below or above the market
+  (`priceAgainstMarket`): 5% below sells what the offer sells for 5% less than
+  it is worth there, a discount for whoever takes it. The form says how far
+  the offer is from the market for its taker, and when the taker would gain
+  10% or more it warns and asks before posting, since such an offer gives
+  funds away. The contract takes any price.
 - **Expired offers**: an offer past its expiry cannot be filled, so the Global
   Orderbook does not list it. Its funds stay in it until its maker cancels
   it; the interface shows it to its maker under *My Orders History*, with

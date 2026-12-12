@@ -130,6 +130,7 @@ export function OtcDeskView() {
             key={tab}
             desks={desks.filter((d) => onWay(tab, d.pair))}
             fixedSide={sideOf(tab)}
+            market={market}
             onPosted={() => void read(true)}
           />
         </>

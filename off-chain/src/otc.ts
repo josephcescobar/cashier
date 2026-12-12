@@ -283,6 +283,24 @@ export function takerEdge(offer: Terms, basePrice: bigint, feeIn: FeeIn = "stabl
   return Number(((got - paid) * 1_000_000_000n) / paid) / 1_000_000_000;
 }
 
+/**
+ * The price at which an offer sells what it sells `bps` away from its market
+ * value: -500 is 5% below it, a discount for whoever takes the offer; 500 is
+ * 5% above it. The price is, as everywhere, stablecoin units for one whole
+ * unit of the base, and so is `basePrice`, the market's.
+ *
+ * Selling the base 5% below its value is a price 5% below the market's.
+ * Selling the stablecoin 5% below its value is asking for less of the base
+ * for each coin, which is a price for the base above the market's: the
+ * market's divided by 0.95. Null when there is no such price.
+ */
+export function priceAgainstMarket(side: Side, basePrice: bigint, bps: number): bigint | null {
+  const factor = 10_000n + BigInt(Math.round(bps));
+  if (factor <= 0n || basePrice <= 0n) return null;
+  const price = side === "sellBase" ? (basePrice * factor) / 10_000n : (basePrice * 10_000n) / factor;
+  return price > 0n ? price : null;
+}
+
 // ------------------------------------------------------------------ data
 
 const option = (value: Data | null): Data => (value === null ? mConStr1([]) : mConStr0([value]));
