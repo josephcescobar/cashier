@@ -1,8 +1,6 @@
 import {
   type DemoCoin,
-  demoToken,
   Desk,
-  type DeskConfig,
   type EscrowUtxo,
   feeBps,
   type FeeIn,
@@ -20,17 +18,26 @@ import {
   REVIEW_WINDOW_MS,
   type Side,
   STABLE_DECIMALS,
-  toUnits,
 } from "cashier-off-chain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useApp } from "../app";
 import { config, isDevnet } from "../env";
-import { serviceFee } from "../fees";
-import { ada, amount, dateTime, duration, errorText, percent, untilText } from "../format";
-import { type Balance, heldOf } from "../wallets";
+import { dateTime, duration, errorText, percent, untilText } from "../format";
 import { WITNESSES } from "../witnesses";
 import { Action, Card, Field, Ident, Stat } from "./parts";
+import {
+  baseText,
+  deskConfig,
+  dollars,
+  lacks,
+  type Pair,
+  PAIRS,
+  readNumber,
+  stableText,
+  twoCoins,
+} from "./otcShared";
+import { QuoteDesk } from "./QuoteDesk";
 import { WalletCard } from "./WalletCard";
 
 // The OTC Desk: one pair traded in one atomic transaction, or, with a
@@ -55,16 +62,6 @@ const POLL_MS = isDevnet ? 5_000 : 30_000;
 /** On a test network a trader may name any address as the witness, to try the flow. */
 const ANY_WITNESS = config.network !== "mainnet";
 
-/** A pair the desk trades: its base asset against the stablecoin trades are sized in. */
-/** On the test networks ADA is tADA, and that is the name the desk shows. */
-type Pair = { id: string; base: "tADA" | DemoCoin; stable: DemoCoin };
-
-const PAIRS: Pair[] = [
-  { id: "ada-usdcx", base: "tADA", stable: "tUSDCx" },
-  { id: "ada-usdm", base: "tADA", stable: "tUSDM" },
-  { id: "usdm-usdcx", base: "tUSDM", stable: "tUSDCx" },
-];
-
 /**
  * What a trader comes to do, which is how the desk is laid out: sell ADA for
  * a stablecoin, sell a stablecoin for ADA, or swap one stablecoin for the
@@ -85,50 +82,6 @@ const pairOf = (way: Way, coin: DemoCoin): Pair =>
 /** The side a trader's own offer takes on a way: fixed on the ADA ways, theirs to choose on a swap. */
 const sideOf = (way: Way): Side | null =>
   way === "adaToStable" ? "sellBase" : way === "stableToAda" ? "sellStable" : null;
-
-/** Whether both sides of the pair are stablecoins, so the fee can be paid in either. */
-const twoCoins = (pair: Pair) => pair.base !== "tADA";
-
-/** Each pair is a desk of its own, with the service's fee address. */
-function deskConfig(pair: Pair): DeskConfig {
-  const coin = (which: DemoCoin) => {
-    const { policyId, name } = demoToken(which);
-    return { policyId, name };
-  };
-  return {
-    base: pair.base === "tADA" ? "ada" : coin(pair.base),
-    stable: coin(pair.stable),
-    feeAddress: serviceFee.address,
-  };
-}
-
-const dollars = (units: bigint) => `$${amount(units, STABLE_DECIMALS)}`;
-
-/** An amount of the pair's base asset, in words. */
-const baseText = (pair: Pair, units: bigint) =>
-  pair.base === "tADA" ? `${ada(units)} tADA` : `${amount(units, STABLE_DECIMALS)} ${pair.base}`;
-
-/** An amount of the pair's stablecoin, in words. */
-const stableText = (pair: Pair, units: bigint) => `${amount(units, STABLE_DECIMALS)} ${pair.stable}`;
-
-/** tADA a wallet keeps back for the network fee and the change a transaction leaves. */
-const FEE_ROOM = 5_000_000n;
-
-/**
- * What a wallet holds of one side of a pair when that is less than the
- * `units` a trade takes from it, or null when it holds enough. Paying in tADA
- * leaves room for the network fee. A balance not read yet passes: the
- * transaction itself says when the funds are missing.
- */
-function lacks(balance: Balance | undefined, pair: Pair, which: "base" | "stable", units: bigint): { name: string; held: string } | null {
-  if (balance === undefined) return null;
-  const name = which === "base" ? pair.base : pair.stable;
-  if (name === "tADA") {
-    return balance.lovelace >= units + FEE_ROOM ? null : { name, held: ada(balance.lovelace) };
-  }
-  const held = heldOf(balance, demoToken(name).unit);
-  return held >= units ? null : { name, held: amount(held, STABLE_DECIMALS) };
-}
 
 /** A witness's name when the platform lists them, else their address. */
 function witnessName(address: string) {
@@ -190,23 +143,6 @@ function readQuote(side: Side, give: bigint, price: bigint) {
   // ADA and both stablecoins have 6 decimal places.
   const ask = side === "sellBase" ? (give * price) / 1_000_000n : (give * 1_000_000n) / price;
   return ask <= 0n ? null : { give, ask };
-}
-
-/**
- * A number as people type one into the form: "19,000", "$19000", ".15". Null
- * for nothing typed; otherwise its value in millionths, or what is wrong with
- * it, in words, so the form can say which field to fix.
- */
-function readNumber(text: string, what: string, example: string): { units: bigint } | { problem: string } | null {
-  const typed = text.trim().replace(/^\$/, "").replace(/[,\s]/g, "");
-  if (typed === "") return null;
-  const units = toUnits(typed, 6);
-  if (units === null) {
-    return /^\d*\.\d{7,}$/.test(typed)
-      ? { problem: `${what} can have at most 6 decimal places` }
-      : { problem: `${what} must be a number, like ${example}` };
-  }
-  return units > 0n ? { units } : { problem: `${what} must be above zero` };
 }
 
 function PostOffer({
@@ -316,10 +252,10 @@ function PostOffer({
             </select>
           </Field>
         )}
-        <Field label={`Sell ${sells}`} hint={`How much ${sells} you are selling`} problem={sizeProblem}>
+        <Field label={`Sell ${sells}`} hint={`How much ${sells} you are selling, to buy ${buys}`} problem={sizeProblem}>
           <input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} placeholder={sizeExample} />
         </Field>
-        <Field label={`Buy ${buys} at`} hint={`Your price: ${token} per 1 ${base}`} problem={priceProblem}>
+        <Field label="@ this stablecoin value" hint={`Your price for 1 ${base}, in ${token}`} problem={priceProblem}>
           <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={priceExample} />
         </Field>
         <Field label="Expires after">
@@ -878,8 +814,8 @@ function WitnessedTrades({
 export function OtcDeskView() {
   const { chain } = useApp();
   const ready = hasDeskValidator();
-  // The Global Orderbook, or one of the three ways to trade.
-  const [tab, setTab] = useState<Way | "book">("book");
+  // Request for quote, the Global Orderbook, or one of the three ways to post a fixed-price offer.
+  const [tab, setTab] = useState<Way | "book" | "rfq">("rfq");
   // The stablecoin the ADA ways trade against.
   const [coin, setCoin] = useState<DemoCoin>("tUSDCx");
   // Each pair is a desk of its own.
@@ -887,8 +823,8 @@ export function OtcDeskView() {
     () => (chain && ready ? PAIRS.map((pair) => ({ pair, desk: new Desk(chain, deskConfig(pair)) })) : null),
     [chain, ready],
   );
-  const pair = tab === "book" ? null : pairOf(tab, coin);
-  // What the tab on screen shows: every desk for the orderbook, else the one its pair trades on.
+  const pair = tab === "book" || tab === "rfq" ? null : pairOf(tab, coin);
+  // What the tab on screen shows: every desk for the orderbook and for quotes, else the one its pair trades on.
   const shown = useMemo(() => (desks ?? []).filter((d) => pair === null || d.pair === pair), [desks, pair]);
   const [found, setFound] = useState<Record<string, { offers: OfferUtxo[]; escrows: EscrowUtxo[] }> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -937,7 +873,11 @@ export function OtcDeskView() {
 
   return (
     <>
-      <nav className="subtabs plain" aria-label="What to trade">
+      <nav className="subtabs plain five" aria-label="What to trade">
+        <button type="button" className={tab === "rfq" ? "subtab on" : "subtab"} onClick={() => setTab("rfq")}>
+          <span>Request a Quote</span>
+          <small>Ask market makers for a price</small>
+        </button>
         <button type="button" className={tab === "book" ? "subtab on" : "subtab"} onClick={() => setTab("book")}>
           <span>Global Orderbook</span>
           <small>Every open order, largest first</small>
@@ -949,7 +889,7 @@ export function OtcDeskView() {
           </button>
         ))}
       </nav>
-      {tab !== "book" && tab !== "stableToStable" && (
+      {tab !== "book" && tab !== "rfq" && tab !== "stableToStable" && (
         <div className="row">
           <span className="field-label">Stablecoin</span>
           <span className="choices" role="group" aria-label="The stablecoin to trade tADA against">
@@ -962,7 +902,9 @@ export function OtcDeskView() {
         </div>
       )}
       <WalletCard role="business" decimals={STABLE_DECIMALS} />
-      {tab === "book" || current === null ? (
+      {tab === "rfq" ? (
+        <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read()} />
+      ) : tab === "book" || current === null ? (
         <GlobalOrderbook books={books} problem={problem} onChanged={() => void read()} />
       ) : (
         <>
@@ -976,14 +918,14 @@ export function OtcDeskView() {
             key={`${tab}-${current.pair.id}`}
             desk={current.desk}
             pair={current.pair}
-            fixedSide={sideOf(tab)}
+            fixedSide={sideOf(tab as Way)}
             onPosted={() => void read()}
           />
           <OfferBook
             key={`book-${tab}-${current.pair.id}`}
             desk={current.desk}
             pair={current.pair}
-            way={tab}
+            way={tab as Way}
             offers={found?.[current.pair.id]?.offers ?? null}
             problem={problem}
             onChanged={() => void read()}

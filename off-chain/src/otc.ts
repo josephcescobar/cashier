@@ -8,6 +8,7 @@ import {
   mConStr0,
   mConStr1,
   mConStr2,
+  type MetadataPart,
   networkConfig,
   type NetworkInput,
   output,
@@ -616,6 +617,8 @@ export class Desk {
     payer: TxWallet,
     ref: OutRef,
     feeIn: FeeIn = "stable",
+    /** Records the same transaction carries, as when a quote is accepted and its request closed. */
+    also: MetadataPart[] = [],
   ): Promise<{ built: BuiltTx; offer: Offer; fee: bigint }> {
     const { utxo, offer } = await this.findOffer(ref);
     if (offer.witness !== null) throw new Error("This offer needs its witness: accept it instead");
@@ -651,6 +654,7 @@ export class Desk {
           datum: tag,
         }),
       offer.expiresAt !== null && validity({ until }),
+      ...also,
     ];
     return { built: await this.builder.build(parts, { payer }), offer, fee };
   }

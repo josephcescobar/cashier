@@ -8,7 +8,7 @@ import {
 } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { demoToken } from "./cashier.js";
+import { demoToken, paymentKeyHash } from "./cashier.js";
 import {
   Desk,
   type DeskConfig,
@@ -23,6 +23,7 @@ import {
   type Side,
   takerContribution,
 } from "./otc.js";
+import { closeRequestPart, quoteFor } from "./rfq.js";
 
 // Every trade of the desk, built against a chain that exists only in this
 // file. Building a transaction that spends an offer runs the desk's real
@@ -181,6 +182,29 @@ describe.skipIf(!hasDeskValidator())("a trade without a witness", () => {
   it("an ADA desk takes its fee in its stablecoin only", async () => {
     const { desk, wallet, ref } = await posted(PAIRS[0]![1], "sellBase", 50_000n * ADA, 25_000n * USD);
     await expect(desk.fill(wallet(TAKER, rich), ref, "base" as FeeIn)).rejects.toThrow("its stablecoin only");
+  });
+
+  it("a quote is an offer private to the client, and accepting it can close the request in the same transaction", async () => {
+    // The client sells 19,000 tUSDCx; a maker quotes 0.50 per ADA, privately, for ten minutes.
+    const request = { sells: "stable" as const, amount: 19_000n * USD };
+    const quote = quoteFor(request, 500_000n)!;
+    const w = world(PAIRS[0]![1]);
+    const { built: sent, offer } = await w.desk.post(w.wallet(MAKER, rich), {
+      ...quote,
+      taker: paymentKeyHash(TAKER),
+      expiresAt: Date.now() + 600_000,
+      witness: null,
+    });
+    const placed = w.land(sent, otcDatum.offer(offer));
+    const { built, fee } = await w.desk.fill(w.wallet(TAKER, rich), refOf(placed), "stable", [
+      closeRequestPart("ab".repeat(32), TAKER),
+    ]);
+    // The maker is paid exactly what the client said they sell; the client pays the fee on top.
+    expect(to(built, MAKER)[0]!.value[usdcx.unit]).toBe(19_000n * USD);
+    expect(to(built, FEES)[0]!.value[usdcx.unit]).toBe(fee);
+    expect(fee).toBe(otcFee(19_000n * USD));
+    // Nobody but the client can take it.
+    await expect(w.desk.fill(w.wallet(WITNESS, rich), refOf(placed))).rejects.toThrow("private to another wallet");
   });
 
   it("the maker cancels, and gets everything the offer held", async () => {

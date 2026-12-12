@@ -173,7 +173,7 @@ export function isNotFound(error: unknown): boolean {
 }
 
 /** Whether an input of the transaction is at an address of the payment key `creator`. */
-async function paidBy(chain: Chain, txHash: string, creator: string): Promise<boolean> {
+export async function paidBy(chain: Chain, txHash: string, creator: string): Promise<boolean> {
   const utxos = (await chain.provider.get(`txs/${txHash}/utxos`)) as { inputs?: { address: string }[] };
   return (utxos.inputs ?? []).some((input) => {
     try {

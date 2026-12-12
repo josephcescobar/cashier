@@ -78,9 +78,12 @@ cashier/
 
 The platform's second desk trades in blocks too large for Cardano's DEX pools,
 on three pairs: ADA against USDCx, ADA against USDM, and USDM against USDCx
-(on test networks, the demo tokens tUSDCx and tUSDM). The page has four tabs:
-the **Global Orderbook**, which lists every open order on every pair, the
-largest first, with a filter by kind; and one tab for each kind of order,
+(on test networks, the demo tokens tUSDCx and tUSDM). The page has five tabs:
+**Request a Quote**, where a client says what they sell and how much, market
+makers answer with firm prices good for a few minutes, and the client accepts
+the best; the **Global Orderbook**, which lists every open order on every
+pair, the largest first, with a filter by kind; and one tab for each kind of
+fixed-price order,
 **ADA to Stable**, **Stable to ADA** and **Stable to Stable**, where an order
 of that kind is posted and the open ones are listed. A maker posts a firm
 quote, public or private to one wallet, with an optional expiry; a taker fills
@@ -96,7 +99,9 @@ funds wait in escrow, and the witness approves or rejects by hand. With no
 decision within 96 hours, each party takes their own funds back, with no fees.
 The list of witnesses is `frontend/src/witnesses.ts`. The rules are in
 [`spec/otc.md`](spec/otc.md); the validator is `on-chain/validators/otc_offer.ak`
-and the transactions are in `off-chain/src/otc.ts`.
+and the transactions are in `off-chain/src/otc.ts`. Requests for quote need
+nothing new from the contract: a request is a record on chain, a quote is a
+private offer, and both are in `off-chain/src/rfq.ts`.
 
 ## Run the interface
 

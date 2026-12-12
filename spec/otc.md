@@ -267,6 +267,44 @@ another interface could ignore them without putting anyone's funds at risk.
 - **Quote lifetime**: the interface offers expiries from 15 minutes to 7 days,
   or none.
 
+## Request for quote (off-chain only)
+
+This is how a traditional desk trades: a client asks, dealers answer with firm
+prices, and the client takes the best. Here the dealers are **market makers**:
+any wallet. The desk holds no funds of its own and runs no server, and the
+contract is unchanged. A request for quote is made of two things the protocol
+already has.
+
+- A **request** is a metadata record under label `61212`, in a transaction
+  the client pays for: `{ v: 1, kind: "request", by, data }`, where `by` is
+  the client's payment key hash and `data` is the request as JSON (`baseUnit`,
+  `stableUnit`, `sells`: `"base"` or `"stable"`, `amount`, `requester`: the
+  client's address, `expiresAt`). It locks nothing up. A record is believed
+  only when an input of its transaction belongs to the key it names, so
+  nobody can ask in another wallet's name. A request lasts at most 7 days.
+- A **quote** is an ordinary offer on the pair's desk: private to the client
+  (`taker` is the client's key), asking for exactly the amount the client
+  sells, with an expiry no later than the request's, and no witness. The
+  maker's funds are in it, so the price is firm: the client can take it
+  without the maker doing anything more, and the maker gets them back by
+  `Cancel` at any time before that.
+- **Accepting** is a `Fill` of the chosen quote. The same transaction carries
+  `{ v: 1, kind: "close", by, request }`, which closes the request. The client
+  is the taker, so the client pays the desk fee.
+- A request is **closed** by its expiry, or by a close record its own
+  requester paid for. Closing a request does nothing to the quotes already
+  on it: each maker takes theirs back, or lets it expire.
+
+The price a maker types is the stablecoin value of one unit of the base, as on
+a fixed-price offer. No price feed is read: the market is whatever the makers
+quote, and the client compares the quotes.
+
+What follows from this, and is accepted: a request is public, so anyone can
+see what a client wants to trade and how much; a maker who quotes locks funds
+for the quote's lifetime; and a client is never obliged to accept. Another
+interface can ignore requests entirely. A quote is still an offer the contract
+protects in full.
+
 ## Transactions
 
 | Transaction | Inputs | Outputs | Signers |
@@ -274,6 +312,10 @@ another interface could ignore them without putting anyone's funds at risk.
 | Post an offer | Maker's UTxOs | The offer, at the script, with its datum | Maker |
 | Fill | The offer (redeemer `Fill`), taker's UTxOs | Maker's payment (tagged), fee (tagged), taker's change | Taker |
 | Cancel | The offer (redeemer `Cancel`) | Back to the maker | Maker |
+| Request quotes | Client's UTxOs | Client's change; the request, as metadata | Client |
+| Send a quote | As *Post an offer*, private to the client | The offer | Maker |
+| Accept a quote | As *Fill*, with the close record as metadata | As *Fill* | Client |
+| Close a request | Client's UTxOs | Client's change; the close record, as metadata | Client |
 | Accept (witnessed) | The offer (`Accept`), taker's UTxOs | The escrow | Taker |
 | Approve | The escrow (`Approve`), witness's UTxOs for the network fee | Maker, taker, fee, witness (all tagged) | Witness |
 | Reject | The escrow (`Reject`) | Maker and taker refunds (tagged) | Witness |

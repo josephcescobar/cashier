@@ -13,4 +13,5 @@ export * from "./chain.js";
 export * from "./registry.js";
 export * from "./info.js";
 export * from "./otc.js";
+export * from "./rfq.js";
 export * from "./proxy.js";
