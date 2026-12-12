@@ -167,6 +167,23 @@ export function saveApiKeyAddress(keyHash: string, address: string): void {
   write(API_KEY_ADDRESSES, { ...read<Record<string, string>>(API_KEY_ADDRESSES, {}), [keyHash]: address });
 }
 
+// ---------------------------------------------------------------- delegations
+// The hot wallets a cold wallet has delegated assets to from this browser, by
+// the cold wallet's payment key hash: their stake addresses, which are public.
+// What is delegated is always read from the chain; this is one of the ways
+// the desk knows where to look (see `findProxied` in the off-chain library).
+
+const HOT_WALLETS = `${SPACE}hotWallets`;
+
+export const hotWalletsOf = (coldKeyHash: string): string[] =>
+  read<Record<string, string[]>>(HOT_WALLETS, {})[coldKeyHash] ?? [];
+
+export function rememberHotWallet(coldKeyHash: string, stakeAddress: string): void {
+  const all = read<Record<string, string[]>>(HOT_WALLETS, {});
+  const known = all[coldKeyHash] ?? [];
+  if (!known.includes(stakeAddress)) write(HOT_WALLETS, { ...all, [coldKeyHash]: [...known, stakeAddress] });
+}
+
 // ---------------------------------------------------------------- wallets
 // Which installed wallet each role connected last, by the wallet's id. No key
 // is ever kept: the wallet holds its own.

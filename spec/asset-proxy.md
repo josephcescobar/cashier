@@ -56,10 +56,29 @@ arrangement the cold wallet spends the output to an address of its own.
 
 ## Reading
 
-The interface keeps nothing in the browser. What a wallet has proxied is read
-from the chain: the outputs under its payment key (`addr_vkh…`, as indexers
-take a payment credential in place of an address) whose stake key is not its
-own. So a wallet finds its proxies wherever it connects.
+What a wallet has proxied is read from the chain: outputs at an address with
+its payment key and a stake key that is not its own. The interface looks for
+such addresses in three places, because none is sure by itself:
+
+- among the addresses the wallet itself lists outputs at: a wallet that
+  follows its payment keys lists what it has proxied, and many do not;
+- at the indexer, asked for the outputs under the wallet's payment key
+  (`addr_vkh…`, as indexers take a payment credential in place of an
+  address): not every indexer answers this, and one that does not is passed
+  over;
+- at the proxy addresses of the hot wallets this browser remembers the wallet
+  delegated to: their stake addresses, which are public, are kept in the
+  browser's local storage when a delegation is sent.
+
+So a wallet finds its proxies wherever it connects when its wallet software or
+the indexer can tell, and otherwise in the browser it delegated from. What the
+wallet holds to delegate is read from the wallet, apart from this, so a
+failure to read the proxies does not hide it.
+
+The transaction that brings assets back names the cold wallet's payment key
+among its required signers. A wallet signs for the outputs it knows as its
+own, and may not know one at a proxy address; it does sign for a key of its
+own that a transaction asks for.
 
 ## Test NFTs
 

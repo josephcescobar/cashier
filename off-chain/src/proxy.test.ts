@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { demoToken } from "./cashier.js";
 import {
   findProxied,
+  hasForeignStake,
   MAX_TEST_NFTS,
   mintTestNfts,
   paymentCredential,
@@ -75,25 +76,62 @@ describe("finding what a wallet has proxied", () => {
       },
     }) as never;
 
+  const held = {
+    [proxy]: [
+      utxo(proxy, [{ unit: "lovelace", quantity: "1500000" }, { unit: nft, quantity: "1" }]),
+      utxo(proxy, [{ unit: "lovelace", quantity: "1200000" }, { unit: nft, quantity: "2" }], 1),
+    ],
+  };
+  /** An indexer that does not look outputs up by payment key, and says so with `status`. */
+  const without = (status: number, at: Record<string, unknown[]>) =>
+    ({
+      network: "preprod",
+      provider: {
+        get: async () => {
+          throw JSON.stringify({ status, message: "Invalid address for this network or malformed address format." });
+        },
+        fetchAddressUTxOs: async (address: string) => at[address] ?? [],
+      },
+    }) as never;
+
   it("lists the outputs under its payment key whose stake key is another wallet's", async () => {
-    const found = await findProxied(
-      chainOf([{ address: cold }, { address: proxy }, { address: proxy }], {
-        [proxy]: [
-          utxo(proxy, [{ unit: "lovelace", quantity: "1500000" }, { unit: nft, quantity: "1" }]),
-          utxo(proxy, [{ unit: "lovelace", quantity: "1200000" }, { unit: nft, quantity: "2" }], 1),
-        ],
-      }),
-      [cold],
-      0,
-    );
+    const found = await findProxied(chainOf([{ address: cold }, { address: proxy }, { address: proxy }], held), cold, [cold], 0);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ address: proxy, holder: stakeHolder(hot, 0), assets: { [nft]: 3n }, lovelace: 2_700_000n });
     expect(found[0]!.utxos).toHaveLength(2);
   });
 
   it("finds nothing for a wallet with no proxy, or a key nothing was sent to", async () => {
-    expect(await findProxied(chainOf([{ address: cold }], {}), [cold], 0)).toEqual([]);
-    expect(await findProxied(chainOf([], {}), [hot], 0)).toEqual([]);
+    expect(await findProxied(chainOf([{ address: cold }], {}), cold, [cold], 0)).toEqual([]);
+    expect(await findProxied(chainOf([], {}), hot, [hot], 0)).toEqual([]);
+  });
+
+  it("takes a proxy address the wallet lists as one, not as an address of the wallet's own", async () => {
+    // A wallet that follows its payment key lists the proxied outputs among its own.
+    for (const chain of [chainOf([{ address: cold }, { address: proxy }], held), without(400, held)]) {
+      const found = await findProxied(chain, cold, [cold, proxy], 0);
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ address: proxy, holder: stakeHolder(hot, 0), assets: { [nft]: 3n } });
+    }
+  });
+
+  it("is not stopped by an indexer that does not look outputs up by payment key", async () => {
+    // Whether it answers 400, 404 or 500, what is known another way is still found.
+    for (const status of [400, 404, 500]) {
+      expect(await findProxied(without(status, held), cold, [cold], 0)).toEqual([]);
+      const found = await findProxied(without(status, held), cold, [cold], 0, [stakeHolder(hot, 0)]);
+      expect(found.map((p) => p.address)).toEqual([proxy]);
+    }
+    // A hot wallet nothing is delegated to any more is left out, and so is the wallet's own stake key.
+    expect(await findProxied(without(400, {}), cold, [cold], 0, [stakeHolder(hot, 0), stakeHolder(cold, 0)])).toEqual([]);
+  });
+
+  it("tells a proxy address from the wallet's own by its stake key", () => {
+    expect(hasForeignStake(cold, proxy)).toBe(true);
+    expect(hasForeignStake(cold, cold)).toBe(false);
+    // An address with no stake key is the wallet's own.
+    expect(hasForeignStake(cold, "addr_test1vr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d4gj5gvrg")).toBe(false);
+    expect(hasForeignStake(cold, "not an address")).toBe(false);
   });
 });
 
@@ -147,6 +185,10 @@ describe("the two transactions", () => {
     expect(outputs[0]).toMatchObject({ address: cold, change: true });
     expect(outputs[0]!.value[nft]).toBe(2n);
     expect(built.missing.map((k) => k.keyHash)).toEqual([coldPayment]);
+    // The transaction itself names the key (its required signers), so a wallet
+    // that does not list the output as its own still signs for it.
+    expect(built.missing[0]!.roles).toContain("guard");
+    expect(built.tx).toContain(`0ed9010281581c${coldPayment}`);
   });
 
   it("minting test NFTs gives the payer one of each, under a policy of their own, with their metadata", async () => {

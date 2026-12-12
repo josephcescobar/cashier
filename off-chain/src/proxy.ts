@@ -1,6 +1,7 @@
 import {
   type BuiltTx,
   deserializeAddress,
+  guard,
   metadata,
   mint,
   type NativeScript,
@@ -17,7 +18,6 @@ import {
 } from "@meshsdk/core";
 
 import type { CashierProvider } from "./cashier.js";
-import { isNotFound } from "./registry.js";
 
 // The Delegation Desk (first named Asset Proxy, which the names in this file
 // keep): a holder keeps an asset under one wallet's payment key and another
@@ -155,33 +155,88 @@ export type Proxied = {
 const MAX_PAGES = 5;
 
 /**
- * Everything the wallet of `coldAddresses` holds at proxy addresses, read from
- * the chain: outputs under one of its payment keys whose stake key is another
- * wallet's. Nothing is kept anywhere else, so this is also how a wallet finds
- * its proxies again in another browser.
+ * Whether `address` is a proxy address of the wallet whose own address is
+ * `coldAddress`: it has a stake key, and not the wallet's own. Asked of an
+ * address the wallet lists outputs at, where the payment key is the wallet's
+ * by the wallet's own word.
  */
-export async function findProxied(chain: Chain, coldAddresses: string[], networkId: 0 | 1): Promise<Proxied[]> {
-  const own = coldAddresses.map(ownKeys);
-  const ownStakes = new Set(own.map((k) => k.stake));
-  const paymentKeys = [...new Set(own.map((k) => k.payment))];
+export function hasForeignStake(coldAddress: string, address: string): boolean {
+  try {
+    const { stakeCredentialHash } = deserializeAddress(address);
+    return Boolean(stakeCredentialHash) && stakeCredentialHash !== ownKeys(coldAddress).stake;
+  } catch {
+    return false;
+  }
+}
 
+/**
+ * Everything a wallet holds at proxy addresses, read from the chain. The
+ * wallet is known by `coldAddress`, an address of its own (the one it takes
+ * change at), which gives its stake key.
+ *
+ * Proxy addresses are looked for in three places, because none of them is
+ * sure by itself:
+ *
+ * - `listed`, the addresses the wallet itself lists outputs at. A wallet that
+ *   follows its payment keys lists what it has proxied, at an address with
+ *   another wallet's stake key; many wallets do not.
+ * - the indexer, asked for every output under the wallet's payment keys
+ *   (`addr_vkh…` in place of an address). Not every indexer answers this.
+ *   One that does not is passed over: it is not an error.
+ * - `hot`, stake keys the wallet is known to have delegated to, for instance
+ *   from this browser before. Their proxy addresses are read directly.
+ *
+ * Whatever is found is read at its own address, so an address that holds
+ * nothing any more is left out.
+ */
+export async function findProxied(
+  chain: Chain,
+  coldAddress: string,
+  listed: string[],
+  networkId: 0 | 1,
+  hot: StakeHolder[] = [],
+): Promise<Proxied[]> {
+  const cold = ownKeys(coldAddress);
+  // A proxy address, and the stake key it names.
   const addresses = new Map<string, string>();
+  const paymentKeys = new Set([cold.payment]);
+
+  for (const address of listed) {
+    let parts: ReturnType<typeof deserializeAddress>;
+    try {
+      parts = deserializeAddress(address);
+    } catch {
+      continue;
+    }
+    if (!parts.pubKeyHash) continue;
+    if (parts.stakeCredentialHash && parts.stakeCredentialHash !== cold.stake) addresses.set(address, parts.stakeCredentialHash);
+    else paymentKeys.add(parts.pubKeyHash);
+  }
+
+  for (const holder of hot) {
+    if (holder.stakeKeyHash === cold.stake) continue;
+    addresses.set(serializeAddressObj(pubKeyAddress(cold.payment, holder.stakeKeyHash, false), networkId), holder.stakeKeyHash);
+  }
+
   for (const key of paymentKeys) {
     for (let page = 1; page <= MAX_PAGES; page++) {
       let outputs: { address: string }[];
       try {
         outputs = await chain.provider.get(`addresses/${paymentCredential(key)}/utxos?count=100&page=${page}`);
-      } catch (error) {
-        // A key nothing was ever sent to.
-        if (isNotFound(error)) break;
-        throw error;
+      } catch {
+        // A key nothing was ever sent to, or an indexer that does not look outputs up by key.
+        break;
       }
       if (!Array.isArray(outputs)) break;
       for (const { address } of outputs) {
         if (addresses.has(address)) continue;
-        const { pubKeyHash, stakeCredentialHash } = deserializeAddress(address);
-        if (pubKeyHash === key && stakeCredentialHash && !ownStakes.has(stakeCredentialHash)) {
-          addresses.set(address, stakeCredentialHash);
+        try {
+          const { pubKeyHash, stakeCredentialHash } = deserializeAddress(address);
+          if (pubKeyHash === key && stakeCredentialHash && stakeCredentialHash !== cold.stake) {
+            addresses.set(address, stakeCredentialHash);
+          }
+        } catch {
+          // Not an address this desk reads.
         }
       }
       if (outputs.length < 100) break;
@@ -240,8 +295,12 @@ export async function proxyAssets(
  */
 export async function returnAssets(chain: Chain, payer: TxWallet, utxos: UTxO[]): Promise<BuiltTx> {
   if (utxos.length === 0) throw new Error("There is nothing to bring back");
+  // A wallet signs for the outputs it knows as its own. One at a proxy
+  // address it may not know, so the transaction also names the key that must
+  // sign: a wallet signs for a key of its own that a transaction asks for.
+  const keys = [...new Set(utxos.map((utxo) => ownKeys(utxo.output.address).payment))];
   return new TxBuilder(chain).build(
-    utxos.map((utxo) => spend.pubKey({ utxo })),
+    [...utxos.map((utxo) => spend.pubKey({ utxo })), ...keys.map((keyHash) => guard.pubKey({ keyHash }))],
     { payer },
   );
 }

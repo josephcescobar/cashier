@@ -1,6 +1,7 @@
 import { TxBuilder } from "@meshsdk/core";
 import {
   findProxied,
+  hasForeignStake,
   MAX_PROXY_ASSETS,
   mintTestNfts,
   type Proxied,
@@ -15,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../app";
 import { isDevnet, networkId } from "../env";
 import { ada, amount, errorText, short, tokenLabel } from "../format";
+import { hotWalletsOf, rememberHotWallet } from "../storage";
 import { Action, Card, Field, Ident, Part } from "./parts";
 import { WalletCard } from "./WalletCard";
 
@@ -23,9 +25,10 @@ import { WalletCard } from "./WalletCard";
 // wallet, by holding them at an address with its own payment key and the hot
 // wallet's stake key (see proxy.ts in the off-chain library).
 //
-// Nothing is kept in this browser. What the connected wallet has delegated is
-// read from the chain by its payment key, so it is the same wherever the
-// wallet connects.
+// What the connected wallet has delegated is read from the chain. The desk
+// looks for it where the wallet lists its outputs, under the wallet's payment
+// key at the indexer, and at the hot wallets this browser remembers it
+// delegated to (their stake addresses, kept in local storage).
 
 /** An asset's name as people write it, and its policy. */
 function assetName(unit: string): { name: string; policy: string } {
@@ -61,8 +64,11 @@ export function AssetProxyView() {
   const [holdings, setHoldings] = useState<Holdings | null>(null);
   const [proxied, setProxied] = useState<Proxied[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // What went wrong reading the delegated assets, apart from the wallet's own.
+  const [proxiedProblem, setProxiedProblem] = useState<string | null>(null);
 
   const coldAddress = cold?.address ?? null;
+  const coldKey = cold?.keyHash ?? null;
   const coldWallet = cold?.wallet ?? null;
 
   // What the wallet holds is asked of the wallet; what it has proxied is read
@@ -72,30 +78,47 @@ export function AssetProxyView() {
     if (chain === null || coldAddress === null || coldWallet === null) return;
     // Only the latest read is shown: an earlier one may finish after it.
     const mine = ++turn.current;
+    let listed: string[];
     try {
       const { utxos } = await new TxBuilder(chain).readPayer(coldWallet);
-      const addresses = [...new Set([coldAddress, ...utxos.map((u) => u.address)])].slice(0, 10);
-      const found = await findProxied(chain, addresses, networkId);
-      const proxies = new Set(found.map((p) => p.address));
+      listed = [...new Set(utxos.map((u) => u.address))];
+      // What the wallet lists at a delegation address is delegated already: it is not there to delegate again.
       const assets: Record<string, bigint> = {};
       for (const u of utxos) {
-        if (proxies.has(u.address)) continue;
+        if (hasForeignStake(coldAddress, u.address)) continue;
         for (const [unit, quantity] of Object.entries(u.value)) {
           if (unit !== "lovelace") assets[unit] = (assets[unit] ?? 0n) + quantity;
         }
       }
       if (mine !== turn.current) return;
-      setHoldings({ assets, addresses, listed: new Set(utxos.map((u) => `${u.txHash}#${u.outputIndex}`)) });
-      setProxied(found);
+      setHoldings({ assets, addresses: listed, listed: new Set(utxos.map((u) => `${u.txHash}#${u.outputIndex}`)) });
       setProblem(null);
     } catch (e) {
       if (mine === turn.current) setProblem(errorText(e));
+      return;
     }
-  }, [chain, coldAddress, coldWallet]);
+    // The delegated assets are read apart: a failure there does not hide what the wallet holds.
+    try {
+      const remembered = (coldKey === null ? [] : hotWalletsOf(coldKey)).flatMap((stake) => {
+        try {
+          return [stakeHolder(stake, networkId)];
+        } catch {
+          return [];
+        }
+      });
+      const found = await findProxied(chain, coldAddress, listed.slice(0, 50), networkId, remembered);
+      if (mine !== turn.current) return;
+      setProxied(found);
+      setProxiedProblem(null);
+    } catch (e) {
+      if (mine === turn.current) setProxiedProblem(errorText(e));
+    }
+  }, [chain, coldAddress, coldKey, coldWallet]);
 
   useEffect(() => {
     setHoldings(null);
     setProxied(null);
+    setProxiedProblem(null);
     setChosen({});
     void load();
   }, [load]);
@@ -144,6 +167,8 @@ export function AssetProxyView() {
   const proxy = () =>
     void run("Delegate assets", async (report) => {
       const built = await proxyAssets(chain!, cold!.wallet, target!, picked);
+      // Remembered before it is sent, so the assets are found here whatever happens after.
+      rememberHotWallet(cold!.keyHash, hot!.stakeAddress);
       await send(`${count} asset${count === 1 ? "" : "s"} delegated to ${short(hot!.stakeAddress, 8)}`, built, [cold!], report);
       setChosen({});
       reloadSoon();
@@ -207,12 +232,18 @@ export function AssetProxyView() {
               Connect your cold wallet, the one that holds the assets. The assets you have delegated show here once it is
               connected.
             </p>
+          ) : proxiedProblem ? (
+            <p className="warn">
+              Your delegated assets could not be read: {proxiedProblem}.{" "}
+              <button type="button" className="link" onClick={() => void load()}>
+                Try again
+              </button>
+            </p>
           ) : proxied === null ? (
             <p className="muted">Looking on chain…</p>
           ) : proxied.length === 0 ? (
             <p className="muted">
-              This wallet has nothing delegated yet. Assets you delegate are listed here, wherever you connect this
-              wallet.
+              This wallet has nothing delegated yet. Assets you delegate are listed here.
             </p>
           ) : (
             proxied.map((p) => {
