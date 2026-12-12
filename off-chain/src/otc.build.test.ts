@@ -23,6 +23,7 @@ import {
   type Side,
   takerContribution,
 } from "./otc.js";
+import { orderHistory } from "./history.js";
 import { closeRequestPart, quoteFor } from "./rfq.js";
 
 // Every trade of the desk, built against a chain that exists only in this
@@ -286,5 +287,101 @@ describe.skipIf(!hasDeskValidator())("a witnessed trade", () => {
     const refund = await w.desk.refund(w.wallet(FEES, { lovelace: 20n * ADA }), ref);
     expect(to(refund, MAKER)[0]!.value[usdm.unit]).toBe(25_000n * USD);
     expect(to(refund, TAKER)[0]!.value[usdcx.unit]).toBe(takerContribution(escrow.offer));
+  });
+});
+
+// The history is read from transactions as a provider serves them. The ones
+// here are the ones the desk really builds, put in the provider's form.
+describe.skipIf(!hasDeskValidator())("the history of a wallet's orders", () => {
+  type Side_ = { txHash: string; outputIndex: number; address: string; datum?: { data: { content: string } } };
+  const config = PAIRS[0]![1];
+
+  /** A provider that has seen `txs`, in the order given, a minute apart. */
+  const chainOf = (txs: unknown[], from = NOW) => {
+    const all = txs as { txHash: string; inputs: Side_[]; outputs: Side_[] }[];
+    const utxos = Object.fromEntries(
+      all.map((t) => [
+        t.txHash,
+        {
+          inputs: t.inputs.map((i) => ({
+            address: i.address,
+            tx_hash: i.txHash,
+            output_index: i.outputIndex,
+            inline_datum: i.datum?.data.content ?? null,
+            collateral: false,
+            reference: false,
+          })),
+          outputs: t.outputs.map((o) => ({ address: o.address, inline_datum: o.datum?.data.content ?? null, collateral: false })),
+        },
+      ]),
+    );
+    const list = all.map((t, n) => ({ tx_hash: t.txHash, block_time: (from + n * 60_000) / 1000 })).reverse();
+    return {
+      network: "preprod",
+      provider: {
+        get: async (path: string) => {
+          if (path.startsWith("addresses/")) return list;
+          const hash = path.match(/^txs\/([0-9a-f]+)\/utxos$/)?.[1];
+          if (hash && utxos[hash]) return utxos[hash];
+          throw new Error(`not served: ${path}`);
+        },
+      },
+    } as never;
+  };
+
+  it("a filled order is filled for its maker and for its taker, and nobody else's", async () => {
+    const { desk, wallet, ref, offer } = await posted(config, "sellBase", 50_000n * ADA, 25_000n * USD);
+    const { built } = await desk.fill(wallet(TAKER, rich), ref);
+    const chain = chainOf([built]);
+
+    const [mine] = await orderHistory(chain, [desk], MAKER);
+    expect(mine).toMatchObject({ ref, role: "maker", outcome: "filled", at: NOW, offer: { give: offer.give, ask: offer.ask } });
+    expect(mine!.desk).toBe(desk);
+
+    const [theirs] = await orderHistory(chain, [desk], TAKER);
+    expect(theirs).toMatchObject({ ref, role: "taker", outcome: "filled" });
+
+    // The fee wallet is paid by the fill, and it is no party to the order.
+    expect(await orderHistory(chain, [desk], FEES)).toEqual([]);
+    // A desk the order was not on does not know it.
+    expect(await orderHistory(chain, [new Desk(chain, PAIRS[1]![1])], MAKER)).toEqual([]);
+  });
+
+  it("a cancelled order is cancelled", async () => {
+    const { desk, wallet, ref } = await posted(config, "sellStable", 25_000n * USD, 50_000n * ADA);
+    const built = await desk.cancel(wallet(MAKER, { lovelace: 10n * ADA }), ref);
+    expect(await orderHistory(chainOf([built]), [desk], MAKER)).toMatchObject([{ ref, role: "maker", outcome: "cancelled" }]);
+  });
+
+  it("a witnessed trade is over when its witness decides, not when it is accepted", async () => {
+    const w = await posted(config, "sellBase", 50_000n * ADA, 25_000n * USD, WITNESS);
+    const accept = await w.desk.accept(w.wallet(TAKER, rich), w.ref);
+    expect(await orderHistory(chainOf([accept.built]), [w.desk], MAKER)).toEqual([]);
+
+    const escrowRef = refOf(w.land(accept.built, otcDatum.escrow(accept.escrow)));
+    const approve = await w.desk.approve(w.wallet(WITNESS, { lovelace: 20n * ADA }), escrowRef);
+    const approved = chainOf([accept.built, approve]);
+    // The order is named by its offer, whichever UTxO held it last.
+    expect(await orderHistory(approved, [w.desk], MAKER)).toMatchObject([{ ref: w.ref, role: "maker", outcome: "approved" }]);
+    expect(await orderHistory(approved, [w.desk], TAKER)).toMatchObject([{ ref: w.ref, role: "taker", outcome: "approved" }]);
+
+    const reject = await w.desk.reject(w.wallet(WITNESS, { lovelace: 20n * ADA }), escrowRef);
+    expect(await orderHistory(chainOf([accept.built, reject]), [w.desk], TAKER)).toMatchObject([{ outcome: "rejected" }]);
+
+    w.pass(97 * 60 * 60 * 1000);
+    const refund = await w.desk.refund(w.wallet(FEES, { lovelace: 20n * ADA }), escrowRef);
+    const late = chainOf([refund], NOW + 97 * 60 * 60 * 1000);
+    expect(await orderHistory(late, [w.desk], MAKER)).toMatchObject([{ ref: w.ref, outcome: "refunded" }]);
+  });
+
+  it("is the latest first, and a wallet the chain has never seen has none", async () => {
+    const a = await posted(config, "sellBase", 50_000n * ADA, 25_000n * USD);
+    const first = await a.desk.cancel(a.wallet(MAKER, { lovelace: 10n * ADA }), a.ref);
+    const second = (await a.desk.fill(a.wallet(TAKER, rich), a.ref)).built;
+    const history = await orderHistory(chainOf([first, second]), [a.desk], MAKER);
+    expect(history.map((h) => h.outcome)).toEqual(["filled", "cancelled"]);
+
+    const unseen = { network: "preprod", provider: { get: async () => Promise.reject({ status: 404 }) } } as never;
+    expect(await orderHistory(unseen, [a.desk], MAKER)).toEqual([]);
   });
 });

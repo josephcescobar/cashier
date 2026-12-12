@@ -387,6 +387,21 @@ function decodeEscrowFields(value: Json | undefined, networkId: number): Escrow 
   };
 }
 
+/**
+ * The output reference an inline datum holds, or null when it holds anything
+ * else. Every payout of a trade is tagged with the reference of the desk UTxO
+ * it settles, which is how a payout is matched to its trade afterwards.
+ */
+export function decodeOutRef(datumCbor: string): OutRef | null {
+  try {
+    const { index, fields } = constr(deserializeDatum<Json>(datumCbor), "output reference");
+    if (index !== 0 || fields.length !== 2) return null;
+    return { txHash: bytes(fields[0], "transaction id"), outputIndex: Number(int(fields[1], "output index")) };
+  } catch {
+    return null;
+  }
+}
+
 /** A datum at the desk's address, decoded. Throws on anything else. */
 export function decodeOtcDatum(
   datumCbor: string,

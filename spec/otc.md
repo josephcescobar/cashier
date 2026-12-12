@@ -265,6 +265,18 @@ another interface could ignore them without putting anyone's funds at risk.
   allows any size, so the desk can be tried with demo tokens.
 - **Quote lifetime**: the interface offers expiries from 15 minutes to 7 days,
   or none.
+- **Expired offers**: an offer past its expiry cannot be filled, so the Global
+  Orderbook does not list it. Its funds stay in it until its maker cancels
+  it; the interface shows it to its maker under *My Orders History*, with
+  the button that takes the funds back.
+- **History**: an offer that was filled or cancelled is no longer a UTxO, so
+  the interface reads a wallet's past orders from that wallet's own
+  transactions (its last 50). An offer counts as *filled* only when the
+  transaction that spent it paid its maker an output tagged with it, which is
+  what `Fill` demands; otherwise it was *cancelled*. A witnessed trade is
+  *approved* when the transaction that spent its escrow paid more than the
+  maker and the taker, and otherwise *rejected*, or *refunded* when it came
+  after the deadline. The code is `off-chain/src/history.ts`.
 
 ## Request for quote (off-chain only)
 

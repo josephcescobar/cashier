@@ -11,6 +11,9 @@ import {
   notionalOf,
   type Offer,
   type OfferUtxo,
+  orderHistory,
+  type Outcome,
+  type PastOrder,
   paymentKeyHash,
   PLATFORM_SHARE,
   platformCut,
@@ -344,6 +347,9 @@ const bySize = (a: OfferUtxo, b: OfferUtxo) => {
   return x === y ? 0 : x > y ? -1 : 1;
 };
 
+/** Whether an offer has run out. Its funds stay in it until its maker takes them back. */
+const isExpired = (offer: Offer, now: number) => offer.expiresAt !== null && offer.expiresAt <= now;
+
 /** Whether the connected wallet may see an offer: a private one shows only to its two parties. */
 const canSee = (offer: Offer, mine: string | null) =>
   offer.taker === null || offer.taker === mine || paymentKeyHash(offer.maker) === mine;
@@ -444,13 +450,13 @@ function OfferRow({
           <Action
             kind="plain"
             onClick={() =>
-              void run("Cancel offer", async (report) => {
-                await send("Cancel an OTC offer", await desk.cancel(wallet!.wallet, ref), [wallet!], report);
+              void run(expired ? "Take back offer" : "Cancel offer", async (report) => {
+                await send(expired ? "Take back an expired OTC offer" : "Cancel an OTC offer", await desk.cancel(wallet!.wallet, ref), [wallet!], report);
                 onChanged();
               })
             }
           >
-            Cancel
+            {expired ? "Take back" : "Cancel"}
           </Action>
         ) : compact && !wallet ? (
           // The orderbook says once, above the list, that a wallet is needed.
@@ -590,12 +596,15 @@ function GlobalOrderbook({
   problem: string | null;
   onChanged: () => void;
 }) {
-  const { wallets } = useApp();
+  const { wallets, now } = useApp();
   const mine = wallets.business?.keyHash ?? null;
   const [show, setShow] = useState<Way | "all">("all");
 
   const all = (books ?? [])
-    .flatMap(({ pair, desk, offers }) => offers.filter(({ offer }) => canSee(offer, mine)).map((entry) => ({ pair, desk, entry })))
+    // An order that has run out cannot be taken: it is not in the book. Its maker finds it under My Orders History.
+    .flatMap(({ pair, desk, offers }) =>
+      offers.filter(({ offer }) => canSee(offer, mine) && !isExpired(offer, now)).map((entry) => ({ pair, desk, entry })),
+    )
     // Every pair's size is in a stablecoin, so sizes compare across pairs.
     .sort((a, b) => bySize(a.entry, b.entry));
   const count = (way: Way | "all") => (way === "all" ? all.length : all.filter((o) => wayOf(o.entry.offer, o.pair) === way).length);
@@ -645,6 +654,161 @@ function GlobalOrderbook({
                 onChanged={onChanged}
               />
             ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** A day and a time without the year or the seconds, for a narrow column. */
+const shortDate = (ms: number) =>
+  new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** How an order ended, in words, and the chip it is shown in. */
+const OUTCOMES: Record<Outcome, [string, string]> = {
+  filled: ["Filled", "chip chip-ok"],
+  cancelled: ["Cancelled", "chip"],
+  approved: ["Filled, witnessed", "chip chip-ok"],
+  rejected: ["Rejected by witness", "chip chip-warn"],
+  refunded: ["Refunded", "chip"],
+};
+
+/**
+ * The connected wallet's orders that are no longer open: the ones that ran out
+ * and still hold its funds, then the ones that were filled or cancelled, the
+ * latest first. The second kind are read from the wallet's own transactions.
+ */
+function MyOrdersHistory({
+  desks,
+  books,
+  onChanged,
+}: {
+  desks: { pair: Pair; desk: Desk }[];
+  /** Null until every desk has been read. */
+  books: DeskBook[] | null;
+  onChanged: () => void;
+}) {
+  const { chain, wallets, now, busy } = useApp();
+  const wallet = wallets.business;
+  const address = wallet?.address ?? null;
+  const [past, setPast] = useState<PastOrder[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // Another wallet has another history.
+  useEffect(() => {
+    setPast(null);
+    setProblem(null);
+  }, [address]);
+
+  // Read now, again whenever an action finishes, and on a timer while the page is visible.
+  useEffect(() => {
+    if (chain === null || address === null || busy !== null) return;
+    let stale = false;
+    const load = async () => {
+      try {
+        const found = await orderHistory(
+          chain,
+          desks.map((d) => d.desk),
+          address,
+        );
+        if (stale) return;
+        setPast(found);
+        setProblem(null);
+      } catch (e) {
+        if (!stale) setProblem(errorText(e));
+      }
+    };
+    void load();
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, POLL_MS);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+    };
+  }, [chain, address, desks, busy]);
+
+  const expired = (books ?? []).flatMap(({ pair, desk, offers }) =>
+    offers
+      .filter(({ offer }) => wallet !== undefined && paymentKeyHash(offer.maker) === wallet.keyHash && isExpired(offer, now))
+      .map((entry) => ({ pair, desk, entry })),
+  );
+  const rows = (past ?? []).flatMap((order) => {
+    const pair = desks.find((d) => d.desk === order.desk)?.pair;
+    return pair ? [{ pair, order }] : [];
+  });
+  const reading = books === null || (past === null && problem === null);
+  const count = expired.length + rows.length;
+
+  return (
+    <Card
+      title="My Orders History"
+      tip="Your orders that are no longer open: expired, filled or cancelled, as their maker or as their taker. An expired order still holds what you put in it until you take it back. Past orders are read from your wallet's last 50 transactions."
+      aside={wallet && !reading ? <span className="chip">{count}</span> : undefined}
+    >
+      {problem && <p className="warn">{problem}</p>}
+      {!wallet ? (
+        <p className="muted">Connect your wallet, under My Wallet above, to see your orders.</p>
+      ) : count === 0 ? (
+        <p className="muted">{reading ? "Reading your orders…" : "No past orders yet."}</p>
+      ) : (
+        <div className="orderbook">
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Selling</th>
+                <th>Asking</th>
+                <th className="num">Price</th>
+                <th className="num">Size</th>
+                <th>Result</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {expired.map(({ pair, desk, entry }) => (
+                <OfferRow
+                  key={`${pair.id}-${entry.ref.txHash}#${entry.ref.outputIndex}`}
+                  desk={desk}
+                  pair={pair}
+                  entry={entry}
+                  feeIn="stable"
+                  compact
+                  onChanged={onChanged}
+                />
+              ))}
+              {rows.map(({ pair, order }) => {
+                const { offer } = order;
+                const [label, chip] = OUTCOMES[order.outcome];
+                return (
+                  <tr key={`${order.txHash}-${order.ref.txHash}#${order.ref.outputIndex}`}>
+                    <td>
+                      <span className="chip">{WAY_NAMES[wayOf(offer, pair)]}</span>
+                    </td>
+                    <td>{selling(offer, pair)}</td>
+                    <td>{offer.side === "sellBase" ? stableText(pair, offer.ask) : baseText(pair, offer.ask)}</td>
+                    <td className="num">{priceOf(offer).toFixed(4)}</td>
+                    <td className="num">{dollars(notionalOf(offer))}</td>
+                    <td>
+                      <span className={chip}>{label}</span> <span className="fine">{order.role === "maker" ? "your order" : "you took it"}</span>
+                      <div className="fine" title={dateTime(order.at)}>
+                        {shortDate(order.at)}
+                        {!isDevnet && (
+                          <>
+                            {" · "}
+                            <a href={`https://${config.network}.cardanoscan.io/transaction/${order.txHash}`} target="_blank" rel="noreferrer">
+                              View
+                            </a>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                    <td />
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -897,7 +1061,10 @@ export function OtcDeskView() {
       {tab === "rfq" ? (
         <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
       ) : tab === "book" || current === null ? (
-        <GlobalOrderbook books={books} problem={problem} onChanged={() => void read(true)} />
+        <>
+          <GlobalOrderbook books={books} problem={problem} onChanged={() => void read(true)} />
+          <MyOrdersHistory desks={desks} books={books} onChanged={() => void read(true)} />
+        </>
       ) : (
         <>
           <WitnessedTrades
