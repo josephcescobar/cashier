@@ -1,10 +1,12 @@
 import { TxBuilder } from "@meshsdk/core";
 import {
   findProxied,
+  findReceived,
   hasForeignStake,
   MAX_PROXY_ASSETS,
   mintTestNfts,
   type Proxied,
+  type Received,
   proxyAddress,
   proxyAssets,
   returnAssets,
@@ -66,6 +68,9 @@ export function AssetProxyView() {
   const [problem, setProblem] = useState<string | null>(null);
   // What went wrong reading the delegated assets, apart from the wallet's own.
   const [proxiedProblem, setProxiedProblem] = useState<string | null>(null);
+  // The other side: what other wallets have delegated to this one. Null until read.
+  const [received, setReceived] = useState<Received[] | null>(null);
+  const [receivedProblem, setReceivedProblem] = useState<string | null>(null);
 
   // A reading the user asked for is shown while it runs, and so is when the chain was last read.
   const [refreshing, setRefreshing] = useState(false);
@@ -118,12 +123,23 @@ export function AssetProxyView() {
     } catch (e) {
       if (mine === turn.current) setProxiedProblem(errorText(e));
     }
+    // And what has been delegated to this wallet, which the wallet itself does not list.
+    try {
+      const found = await findReceived(chain, coldAddress, listed, networkId);
+      if (mine !== turn.current) return;
+      setReceived(found);
+      setReceivedProblem(null);
+    } catch (e) {
+      if (mine === turn.current) setReceivedProblem(errorText(e));
+    }
   }, [chain, coldAddress, coldKey, coldWallet]);
 
   useEffect(() => {
     setHoldings(null);
     setProxied(null);
     setProxiedProblem(null);
+    setReceived(null);
+    setReceivedProblem(null);
     setReadAt(null);
     setChosen({});
     void load();
@@ -253,8 +269,8 @@ export function AssetProxyView() {
           />
           {!cold ? (
             <p className="muted">
-              Connect your cold wallet, the one that holds the assets. The assets you have delegated show here once it is
-              connected.
+              Connect your cold wallet, the one that holds the assets, to see what you have delegated. Connect a hot wallet
+              to see what has been delegated to it.
             </p>
           ) : proxiedProblem ? (
             <p className="warn">
@@ -276,7 +292,8 @@ export function AssetProxyView() {
                 <div className="proxy-group" key={p.address}>
                   <div className="row between">
                     <div>
-                      <strong>Hot wallet</strong> <Ident value={p.holder.stakeAddress} keep={12} />
+                      <span className="chip chip-ok">Delegated to</span> <strong>Hot wallet</strong>{" "}
+                      <Ident value={p.holder.stakeAddress} keep={12} />
                     </div>
                     <Action kind="plain" onClick={() => bringBack(p)}>
                       Bring back
@@ -307,6 +324,56 @@ export function AssetProxyView() {
                 </div>
               );
             })
+          )}
+
+          <Part
+            title="Delegated to Me"
+            tip="Assets other wallets have delegated to this one. This wallet counts as their holder wherever holdings are read by stake key. It cannot move them, and your wallet app does not list them: only the wallet that delegated them can move them or take them back."
+            aside={cold && received !== null && !receivedProblem ? <span className="chip">{received.length}</span> : undefined}
+          />
+          {!cold ? (
+            <p className="muted">Connect a hot wallet to see the assets delegated to it.</p>
+          ) : receivedProblem ? (
+            <p className="warn">
+              The assets delegated to this wallet could not be read from the chain just now.{" "}
+              <button type="button" className="link" disabled={refreshing} onClick={() => void refresh()}>
+                {refreshing ? "Trying…" : "Try again"}
+              </button>
+            </p>
+          ) : received === null ? (
+            <p className="muted">Looking on chain…</p>
+          ) : received.length === 0 ? (
+            <p className="muted">Nothing is delegated to this wallet.</p>
+          ) : (
+            received.map((r) => (
+              <div className="proxy-group" key={r.address}>
+                <div>
+                  <span className="chip">Delegated from</span> <strong>Cold wallet</strong> <Ident value={r.fromAddress} keep={12} />
+                </div>
+                <table>
+                  <tbody>
+                    {Object.entries(r.assets).map(([unit, quantity]) => {
+                      const { name, policy } = assetName(unit);
+                      return (
+                        <tr key={unit}>
+                          <td>
+                            <strong>{name}</strong>{" "}
+                            <code className="fine" title={policy}>
+                              {short(policy, 6)}
+                            </code>
+                          </td>
+                          <td className="num">{amount(quantity)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p className="fine">
+                  Held under your stake key at delegation address <Ident value={r.address} keep={10} />. Only the cold wallet can
+                  move these assets or take them back.
+                </p>
+              </div>
+            ))
           )}
         </WalletCard>
       )}

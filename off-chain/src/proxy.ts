@@ -18,6 +18,7 @@ import {
 } from "@meshsdk/core";
 
 import type { CashierProvider } from "./cashier.js";
+import { isNotFound } from "./registry.js";
 
 // The Delegation Desk (first named Asset Proxy, which the names in this file
 // keep): a holder keeps an asset under one wallet's payment key and another
@@ -262,6 +263,76 @@ export async function findProxied(
     });
   }
   return found.sort((a, b) => a.holder.stakeAddress.localeCompare(b.holder.stakeAddress));
+}
+
+/** What one cold wallet has delegated to a hot wallet: the other side of a `Proxied`. */
+export type Received = {
+  /** The delegation address: the cold wallet's payment key, the hot wallet's stake key. */
+  address: string;
+  /** The cold wallet's payment key hash: whose assets these are, and the only key that moves them. */
+  from: string;
+  /** That key as an address, with no stake part, to show and to look up. */
+  fromAddress: string;
+  utxos: UTxO[];
+  /** Every token there, by unit, summed. */
+  assets: Record<string, bigint>;
+  lovelace: bigint;
+};
+
+/**
+ * Everything other wallets have delegated to the wallet whose own address is
+ * `hotAddress`: the outputs at addresses with its stake key and a payment key
+ * that is not its own. A wallet does not list these, since it cannot spend
+ * them, so they are read from the indexer by stake address.
+ *
+ * `listed` is every address the wallet lists outputs at: those are its own,
+ * whatever their payment key. An address paid to a script is left out too: a
+ * contract that holds a wallet's funds under its stake key, as an exchange's
+ * orders do, is not a delegation.
+ */
+export async function findReceived(chain: Chain, hotAddress: string, listed: string[], networkId: 0 | 1): Promise<Received[]> {
+  const own = ownKeys(hotAddress);
+  if (!own.stake) return [];
+  const mine = new Set([hotAddress, ...listed]);
+  const stakeAddress = serializeRewardAddress(own.stake, false, networkId);
+
+  const candidates = new Map<string, string>();
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    let rows: { address: string }[];
+    try {
+      rows = await chain.provider.get(`accounts/${stakeAddress}/addresses?count=100&page=${page}`);
+    } catch (e) {
+      // A stake key the chain has never seen has no addresses.
+      if (isNotFound(e)) break;
+      throw e;
+    }
+    if (!Array.isArray(rows)) break;
+    for (const { address } of rows) {
+      if (mine.has(address)) continue;
+      try {
+        const { pubKeyHash, stakeCredentialHash } = deserializeAddress(address);
+        if (pubKeyHash && pubKeyHash !== own.payment && stakeCredentialHash === own.stake) candidates.set(address, pubKeyHash);
+      } catch {
+        // Not an address this desk reads.
+      }
+    }
+    if (rows.length < 100) break;
+  }
+
+  const found: Received[] = [];
+  for (const [address, from] of candidates) {
+    const utxos = await chain.provider.fetchAddressUTxOs(address);
+    const assets: Record<string, bigint> = {};
+    let lovelace = 0n;
+    for (const { unit, quantity } of utxos.flatMap((u) => u.output.amount)) {
+      if (unit === "lovelace") lovelace += BigInt(quantity);
+      else assets[unit] = (assets[unit] ?? 0n) + BigInt(quantity);
+    }
+    // An address of the wallet's own that holds only ADA, or nothing, is not a delegation.
+    if (Object.keys(assets).length === 0) continue;
+    found.push({ address, from, fromAddress: serializeAddressObj(pubKeyAddress(from), networkId), utxos, assets, lovelace });
+  }
+  return found.sort((a, b) => a.address.localeCompare(b.address));
 }
 
 // -------------------------------------------------------------- transactions

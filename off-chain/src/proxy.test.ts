@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { demoToken } from "./cashier.js";
 import {
   findProxied,
+  findReceived,
   hasForeignStake,
   MAX_TEST_NFTS,
   mintTestNfts,
@@ -132,6 +133,53 @@ describe("finding what a wallet has proxied", () => {
     // An address with no stake key is the wallet's own.
     expect(hasForeignStake(cold, "addr_test1vr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d4gj5gvrg")).toBe(false);
     expect(hasForeignStake(cold, "not an address")).toBe(false);
+  });
+});
+
+describe("finding what has been delegated to a wallet", () => {
+  const nft = "ab".repeat(28) + "4e4654";
+  const hotStake = stakeHolder(hot, 0).stakeAddress;
+  const utxo = (address: string, amount: { unit: string; quantity: string }[], index = 0) => ({
+    input: { txHash: "f2".repeat(32), outputIndex: index },
+    output: { address, amount },
+  });
+  const tokens = [{ unit: "lovelace", quantity: "1500000" }, { unit: nft, quantity: "1" }];
+  // An exchange's order: paid to a script, under the hot wallet's stake key.
+  const order = "addr_test1zqk0x0lzwlmzk9lyp3aw5w05r2yrdsx0jtxzaa4mxhuw7fpjcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwqnhahpm";
+  const chainOf = (rows: unknown, at: Record<string, unknown[]>) =>
+    ({
+      network: "preprod",
+      provider: {
+        get: async (url: string) => {
+          if (!url.startsWith(`accounts/${hotStake}/addresses`)) throw new Error(`not asked for: ${url}`);
+          if (rows instanceof Error || typeof rows === "string") throw rows;
+          return rows;
+        },
+        fetchAddressUTxOs: async (address: string) => at[address] ?? [],
+      },
+    }) as never;
+
+  it("lists what sits under the wallet's stake key and another wallet's payment key", async () => {
+    const found = await findReceived(chainOf([{ address: hot }, { address: proxy }], { [proxy]: [utxo(proxy, tokens)], [hot]: [utxo(hot, tokens, 1)] }), hot, [hot], 0);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ address: proxy, from: coldPayment, assets: { [nft]: 1n }, lovelace: 1_500_000n });
+    // The cold wallet is shown by its payment key alone, as an address.
+    expect(found[0]!.fromAddress).toBe("addr_test1vr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d4gj5gvrg");
+  });
+
+  it("leaves out the wallet's own addresses, a contract's, and an address with no tokens", async () => {
+    // What the wallet lists is its own, whatever the indexer says of it.
+    expect(await findReceived(chainOf([{ address: proxy }], { [proxy]: [utxo(proxy, tokens)] }), hot, [hot, proxy], 0)).toEqual([]);
+    expect(await findReceived(chainOf([{ address: order }], { [order]: [utxo(order, tokens)] }), hot, [hot], 0)).toEqual([]);
+    expect(await findReceived(chainOf([{ address: proxy }], { [proxy]: [utxo(proxy, [{ unit: "lovelace", quantity: "5000000" }])] }), hot, [hot], 0)).toEqual([]);
+    expect(await findReceived(chainOf([{ address: proxy }], {}), hot, [hot], 0)).toEqual([]);
+  });
+
+  it("finds nothing under a stake key the chain has never seen, and says when the indexer cannot be asked", async () => {
+    expect(await findReceived(chainOf(JSON.stringify({ status: 404 }), {}), hot, [hot], 0)).toEqual([]);
+    await expect(findReceived(chainOf(new Error("the indexer is down"), {}), hot, [hot], 0)).rejects.toThrow("the indexer is down");
+    // A wallet with no stake key has nothing delegated to it.
+    expect(await findReceived(chainOf([], {}), "addr_test1vr2ha8jjvqvtnpzg6tn26mr3430teh730jh9cwqex0a6d4gj5gvrg", [], 0)).toEqual([]);
   });
 });
 

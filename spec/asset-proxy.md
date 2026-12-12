@@ -80,6 +80,23 @@ among its required signers. A wallet signs for the outputs it knows as its
 own, and may not know one at a proxy address; it does sign for a key of its
 own that a transaction asks for.
 
+### What has been delegated to a wallet
+
+The hot wallet's side is read too, and shown as *Delegated to Me*: the outputs
+at addresses with the connected wallet's stake key and another wallet's
+payment key, each tagged with the cold wallet it came from. A wallet does not
+list these, since it cannot spend them, so they are read from the indexer by
+stake address (`accounts/{stake address}/addresses`, then each address).
+Left out: the addresses the wallet lists as its own, addresses paid to a
+script (a contract holding the wallet's funds under its stake key is not a
+delegation), and addresses that hold no token. The code is `findReceived` in
+`off-chain/src/proxy.ts`.
+
+This section is where the hot wallet's holder sees what it holds. Wallet
+software shows a delegated asset in the cold wallet, as if nothing had
+happened, and not in the hot wallet; the desk is for uses that read holdings
+by stake key, and says so.
+
 ## Test NFTs
 
 So that the desk can be tried, the interface mints test NFTs to the connected
