@@ -33,9 +33,10 @@ import { WalletCard } from "./WalletCard";
 
 // The OTC Desk: one pair traded in one atomic transaction, or, with a
 // witness, through an escrow the witness approves. See spec/otc.md. The pairs
-// are ADA against each stablecoin, and one stablecoin against the other. On
-// the test networks the stablecoins are tUSDCx and tUSDM, standing in for
-// USDCx and USDM.
+// are ADA against each stablecoin, and one stablecoin against the other. The
+// page is laid out by what a trader comes to do (ADA to Stable, Stable to
+// ADA, Stable to Stable) and picks the pair from that. On the test networks
+// the stablecoins are tUSDCx and tUSDM, standing in for USDCx and USDM.
 
 const MINUTE = 60_000;
 const EXPIRIES: [number | null, string][] = [
@@ -59,6 +60,27 @@ const PAIRS: Pair[] = [
   { id: "ada-usdm", base: "ADA", stable: "tUSDM" },
   { id: "usdm-usdcx", base: "tUSDM", stable: "tUSDCx" },
 ];
+
+/**
+ * What a trader comes to do, which is how the desk is laid out: sell ADA for
+ * a stablecoin, sell a stablecoin for ADA, or swap one stablecoin for the
+ * other. The first two trade on the ADA pair of the stablecoin chosen.
+ */
+type Way = "adaToStable" | "stableToAda" | "stableToStable";
+
+const WAYS: [Way, string, string][] = [
+  ["adaToStable", "ADA to Stable", "Sell ADA for a stablecoin"],
+  ["stableToAda", "Stable to ADA", "Sell a stablecoin for ADA"],
+  ["stableToStable", "Stable to Stable", "Swap one stablecoin for the other"],
+];
+
+/** The pair a way trades on, given the stablecoin chosen for the ADA ways. */
+const pairOf = (way: Way, coin: DemoCoin): Pair =>
+  way === "stableToStable" ? PAIRS[2]! : PAIRS.find((p) => p.base === "ADA" && p.stable === coin)!;
+
+/** The side a trader's own offer takes on a way: fixed on the ADA ways, theirs to choose on a swap. */
+const sideOf = (way: Way): Side | null =>
+  way === "adaToStable" ? "sellBase" : way === "stableToAda" ? "sellStable" : null;
 
 /** Whether both sides of the pair are stablecoins, so the fee can be paid in either. */
 const twoCoins = (pair: Pair) => pair.base !== "ADA";
@@ -151,11 +173,23 @@ function readQuote(side: Side, size: string, price: string) {
   return { give: giveUnits, ask };
 }
 
-function PostOffer({ desk, pair, onPosted }: { desk: Desk; pair: Pair; onPosted: () => void }) {
+function PostOffer({
+  desk,
+  pair,
+  fixedSide,
+  onPosted,
+}: {
+  desk: Desk;
+  pair: Pair;
+  /** The side every offer posted here takes, or null when the trader chooses it. */
+  fixedSide: Side | null;
+  onPosted: () => void;
+}) {
   const { wallets, run, send, now } = useApp();
   const wallet = wallets.business;
   const { base, stable: token } = pair;
-  const [side, setSide] = useState<Side>("sellBase");
+  const [chosenSide, setSide] = useState<Side>("sellBase");
+  const side = fixedSide ?? chosenSide;
   const [size, setSize] = useState("");
   const [price, setPrice] = useState("");
   const [privateTo, setPrivateTo] = useState("");
@@ -204,12 +238,14 @@ function PostOffer({ desk, pair, onPosted }: { desk: Desk; pair: Pair; onPosted:
   return (
     <Card title="Post an offer" tip="An offer is a firm quote. It holds what you sell until someone takes it or you cancel it.">
       <div className="grid">
-        <Field label="I want to">
-          <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-            <option value="sellBase">Sell {base} for {token}</option>
-            <option value="sellStable">Sell {token} for {base}</option>
-          </select>
-        </Field>
+        {fixedSide === null && (
+          <Field label="I want to">
+            <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
+              <option value="sellBase">Sell {base} for {token}</option>
+              <option value="sellStable">Sell {token} for {base}</option>
+            </select>
+          </Field>
+        )}
         <Field label={side === "sellBase" ? `${base} to sell` : `${token} to sell`}>
           <input
             inputMode="decimal"
@@ -334,12 +370,15 @@ function PostOffer({ desk, pair, onPosted }: { desk: Desk; pair: Pair; onPosted:
 function OfferBook({
   desk,
   pair,
+  mySide,
   offers,
   problem,
   onChanged,
 }: {
   desk: Desk;
   pair: Pair;
+  /** The side the trader's own offers take here, or null where both sides are shown. */
+  mySide: Side | null;
   offers: OfferUtxo[] | null;
   problem: string | null;
   onChanged: () => void;
@@ -350,13 +389,30 @@ function OfferBook({
   // Where both sides are stablecoins, the taker chooses which one pays the desk fee.
   const [feeIn, setFeeIn] = useState<FeeIn>("stable");
 
-  // Private offers are shown only to the two parties.
-  const visible = (offers ?? []).filter(
-    ({ offer }) => offer.taker === null || offer.taker === mine || paymentKeyHash(offer.maker) === mine,
-  );
+  // Private offers are shown only to the two parties. On an ADA way, the
+  // offers shown are the ones that trade the trader's way: other people's
+  // offers they can take, and their own offers, which sell what they sell.
+  const visible = (offers ?? []).filter(({ offer }) => {
+    const isMine = paymentKeyHash(offer.maker) === mine;
+    if (offer.taker !== null && offer.taker !== mine && !isMine) return false;
+    return mySide === null || (isMine ? offer.side === mySide : offer.side !== mySide);
+  });
+  const trade =
+    mySide === null
+      ? `${pair.base} and ${pair.stable}`
+      : mySide === "sellBase"
+        ? `${pair.base} for ${pair.stable}`
+        : `${pair.stable} for ${pair.base}`;
 
   return (
-    <Card title="Open offers" tip="Every offer on the desk you can take or cancel. Private offers show only to their two parties.">
+    <Card
+      title="Open offers"
+      tip={
+        mySide === null
+          ? "Every offer on the desk you can take or cancel. Private offers show only to their two parties."
+          : `The offers you can take to trade ${trade}, and your own. Private offers show only to their two parties.`
+      }
+    >
       {problem && <p className="warn">{problem}</p>}
       {twoCoins(pair) && (
         <Field
@@ -372,7 +428,7 @@ function OfferBook({
       {offers === null ? (
         <p className="muted">Reading the desk…</p>
       ) : visible.length === 0 ? (
-        <p className="muted">No open offers yet. Post one above.</p>
+        <p className="muted">No open offers to trade {trade} yet. Post one above.</p>
       ) : (
         <table>
           <thead>
@@ -587,7 +643,11 @@ function WitnessedTrades({
 export function OtcDeskView() {
   const { chain } = useApp();
   const ready = hasDeskValidator();
-  const [pair, setPair] = useState<Pair>(PAIRS[0]!);
+  const [way, setWay] = useState<Way>("adaToStable");
+  // The stablecoin the ADA ways trade against.
+  const [coin, setCoin] = useState<DemoCoin>("tUSDCx");
+  const pair = pairOf(way, coin);
+  const mySide = sideOf(way);
   const desk = useMemo(() => (chain && ready ? new Desk(chain, deskConfig(pair)) : null), [chain, ready, pair]);
   const [offers, setOffers] = useState<OfferUtxo[] | null>(null);
   const [escrows, setEscrows] = useState<EscrowUtxo[] | null>(null);
@@ -633,20 +693,38 @@ export function OtcDeskView() {
 
   return (
     <>
-      <nav className="subtabs plain" aria-label="Trading pair">
-        {PAIRS.map((p) => (
-          <button key={p.id} type="button" className={p.id === pair.id ? "subtab on" : "subtab"} onClick={() => setPair(p)}>
-            <span>
-              {p.base} / {p.stable}
-            </span>
-            <small>{twoCoins(p) ? "One stablecoin for the other" : `ADA against ${p.stable}`}</small>
+      <nav className="subtabs plain" aria-label="What to trade">
+        {WAYS.map(([id, label, note]) => (
+          <button key={id} type="button" className={id === way ? "subtab on" : "subtab"} onClick={() => setWay(id)}>
+            <span>{label}</span>
+            <small>{note}</small>
           </button>
         ))}
       </nav>
+      {way !== "stableToStable" && (
+        <div className="row">
+          <span className="field-label">Stablecoin</span>
+          <span className="choices" role="group" aria-label="The stablecoin to trade ADA against">
+            {(["tUSDCx", "tUSDM"] as DemoCoin[]).map((c) => (
+              <button key={c} type="button" className={c === coin ? "choice on" : "choice"} aria-pressed={c === coin} onClick={() => setCoin(c)}>
+                {c}
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
       <WalletCard role="business" decimals={STABLE_DECIMALS} />
       <WitnessedTrades desk={desk} pair={pair} escrows={escrows} onChanged={() => void read()} />
-      <PostOffer key={pair.id} desk={desk} pair={pair} onPosted={() => void read()} />
-      <OfferBook key={`book-${pair.id}`} desk={desk} pair={pair} offers={offers} problem={problem} onChanged={() => void read()} />
+      <PostOffer key={`${way}-${pair.id}`} desk={desk} pair={pair} fixedSide={mySide} onPosted={() => void read()} />
+      <OfferBook
+        key={`book-${way}-${pair.id}`}
+        desk={desk}
+        pair={pair}
+        mySide={mySide}
+        offers={offers}
+        problem={problem}
+        onChanged={() => void read()}
+      />
       <Compare />
     </>
   );
