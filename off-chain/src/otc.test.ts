@@ -6,6 +6,7 @@ import {
   deskScript,
   feeBps,
   fillTerms,
+  takerEdge,
   hasDeskValidator,
   makerHalf,
   makerPrepaid,
@@ -112,6 +113,22 @@ describe("a trade", () => {
     const terms = fillTerms(sellStable);
     expect(terms.pays).toBe(50_000n * ADA);
     expect(terms.gets).toBe(24_937_500_000n);
+  });
+
+  it("says how far from the market a trade is for whoever takes it, fees included", () => {
+    // 50,000 ADA for $25,000 is $0.50 an ADA. With ADA at $0.50 the taker is behind by the fee alone.
+    expect(takerEdge(sellBase, 500_000n)).toBeCloseTo(-62.5 / 25_062.5, 6);
+    // With ADA at $0.55 the same order is a bargain: $27,500 of ADA for $25,062.50.
+    expect(takerEdge(sellBase, 550_000n)).toBeCloseTo((27_500 - 25_062.5) / 25_062.5, 6);
+    // With ADA at $0.45 it is dear.
+    expect(takerEdge(sellBase, 450_000n)!).toBeLessThan(-0.1);
+    // The other way round: the taker pays 50,000 ADA and gets $24,937.50.
+    expect(takerEdge(sellStable, 500_000n)).toBeCloseTo(-0.0025, 6);
+    expect(takerEdge(sellStable, 450_000n)).toBeCloseTo((24_937.5 - 22_500) / 22_500, 6);
+    // Two stablecoins trade one for one, so an order at 1.0000 is behind by the fee, in either coin.
+    const swap = { side: "sellBase" as const, give: 25_000n * USD, ask: 25_000n * USD, witness: null };
+    expect(takerEdge(swap, 1_000_000n)).toBeCloseTo(-62.5 / 25_062.5, 6);
+    expect(takerEdge(swap, 1_000_000n, "base")).toBeCloseTo(-0.0025, 6);
   });
 
   it("can have the fee in the base coin instead, on a desk that trades two stablecoins", () => {

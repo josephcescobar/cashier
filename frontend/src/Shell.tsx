@@ -96,7 +96,9 @@ export function Shell() {
         </Card>
       ) : (
         <>
-          <button type="button" className="link back" onClick={() => setDesk(null)}>← All desks</button>
+          <button type="button" className="button back" onClick={() => setDesk(null)}>
+            <span aria-hidden="true">←</span> All desks
+          </button>
           {desk === "cash-out" && (
             <nav className="tabs" aria-label="Sections">
               {TABS.map(([id, label, note]) => (

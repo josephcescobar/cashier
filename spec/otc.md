@@ -265,6 +265,14 @@ another interface could ignore them without putting anyone's funds at risk.
   allows any size, so the desk can be tried with demo tokens.
 - **Quote lifetime**: the interface offers expiries from 15 minutes to 7 days,
   or none.
+- **vs market**: beside each open offer the interface shows how far it is
+  from the market for whoever fills it: what they would get, at the market's
+  price, against what they would pay, all fees included, as a percentage of
+  what they pay (`takerEdge` in `off-chain/src/otc.ts`). The market's price of
+  ADA is read from CoinMarketCap, a few minutes old at most; a stablecoin is
+  taken as one dollar, and two stablecoins as trading one for one. It is a
+  reading for the trader. The contract knows no market price, and nothing
+  about a trade depends on it.
 - **Expired offers**: an offer past its expiry cannot be filled, so the Global
   Orderbook does not list it. Its funds stay in it until its maker cancels
   it; the interface shows it to its maker under *My Orders History*, with

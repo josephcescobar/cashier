@@ -262,6 +262,27 @@ export function fillTerms(offer: Terms, feeIn: FeeIn = "stable"): {
       };
 }
 
+/**
+ * How much better or worse than the market a trade is for whoever takes it,
+ * all fees included: what they get, at the market's price, against what they
+ * pay, as a fraction of what they pay. 0.01 is 1% ahead of the market, -0.01
+ * is 1% behind. `basePrice` is the market's price of one whole unit of the
+ * base, in stablecoin units: 500_000n when one ADA is worth $0.50, and
+ * 1_000_000n on the pair of two stablecoins, which the market trades one for
+ * one. Null when the taker would pay nothing.
+ *
+ * This is a reading for the page to show. The contract knows no market price.
+ */
+export function takerEdge(offer: Terms, basePrice: bigint, feeIn: FeeIn = "stable"): number | null {
+  const { pays, gets } = fillTerms(offer, feeIn);
+  // The base and the stablecoins all have 6 decimal places.
+  const worth = (base: bigint) => (base * basePrice) / 1_000_000n;
+  const paid = offer.side === "sellBase" ? pays : worth(pays);
+  const got = offer.side === "sellBase" ? worth(gets) : gets;
+  if (paid <= 0n) return null;
+  return Number(((got - paid) * 1_000_000_000n) / paid) / 1_000_000_000;
+}
+
 // ------------------------------------------------------------------ data
 
 const option = (value: Data | null): Data => (value === null ? mConStr1([]) : mConStr0([value]));

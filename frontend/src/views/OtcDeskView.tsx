@@ -20,6 +20,7 @@ import {
   REVIEW_WINDOW_MS,
   type Side,
   STABLE_DECIMALS,
+  takerEdge,
 } from "cashier-off-chain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -39,6 +40,7 @@ import {
   stableText,
   twoCoins,
 } from "./otcShared";
+import { adaInUnits, type Market, useAdaPrice } from "../price";
 import { steady } from "../steady";
 import { QuoteDesk } from "./QuoteDesk";
 import { WalletCard } from "./WalletCard";
@@ -371,6 +373,44 @@ const isExpired = (offer: Offer, now: number) => offer.expiresAt !== null && off
 const canSee = (offer: Offer, mine: string | null) =>
   offer.taker === null || offer.taker === mine || paymentKeyHash(offer.maker) === mine;
 
+/** What the "vs market" column is, said once for its heading. */
+const EDGE_TIP = "What whoever fills the order gains (+) or loses (−) against the market price, with the desk's fees counted.";
+
+/**
+ * How far an order is from the market for whoever fills it, as "+1.20%" or
+ * "−0.25%". An ADA pair needs the market's price of ADA; two stablecoins are
+ * taken to trade one for one.
+ */
+function edgeText(offer: Offer, pair: Pair, market: Market | null, feeIn: FeeIn) {
+  const basePrice = twoCoins(pair) ? 1_000_000n : market ? adaInUnits(market) : null;
+  const edge = basePrice === null ? null : takerEdge(offer, basePrice, feeIn);
+  if (edge === null) return <span className="edge">–</span>;
+  const shown = (Math.abs(edge) * 100).toFixed(2);
+  const flat = Number(shown) === 0;
+  return (
+    <span className={flat ? "edge" : edge > 0 ? "edge up" : "edge down"} title={EDGE_TIP}>
+      {flat ? "" : edge > 0 ? "+" : "−"}
+      {shown}%
+    </span>
+  );
+}
+
+/** Under a list of orders: the price its "vs market" column was worked out with. */
+function MarketNote({ market, now }: { market: Market | null; now: number }) {
+  return market ? (
+    <p className="fine">
+      vs market: what whoever fills an order gains or loses against the market, fees included. Market price: 1 ADA = $
+      {market.ada.toFixed(4)}, from CoinMarketCap, {now - market.at < 90_000 ? "just now" : `${duration(now - market.at)} ago`}. tADA is
+      priced as ADA, and a stablecoin as $1.
+    </p>
+  ) : (
+    <p className="fine">
+      vs market: what whoever fills an order gains or loses against the market, fees included. The market price of ADA could not be
+      read just now, so orders in tADA show none.
+    </p>
+  );
+}
+
 /** One open offer, as a table row, with the button to take it or, for its maker, to cancel it. */
 function OfferRow({
   desk,
@@ -378,6 +418,7 @@ function OfferRow({
   entry,
   feeIn,
   compact = false,
+  market,
   onChanged,
 }: {
   desk: Desk;
@@ -387,6 +428,8 @@ function OfferRow({
   feeIn: FeeIn;
   /** The short row of the Global Orderbook: what kind of order, what it sells and asks, and its size. */
   compact?: boolean;
+  /** The market's price of ADA, or null when it is not known. Left out, the row has no "vs market" cell. */
+  market?: Market | null;
   onChanged: () => void;
 }) {
   const { wallets, balances, run, send, now } = useApp();
@@ -397,6 +440,7 @@ function OfferRow({
   const expired = offer.expiresAt !== null && left === null;
   const terms = fillTerms(offer, twoCoins(pair) ? feeIn : "stable");
   const witnessed = offer.witness !== null;
+  const edge = market === undefined ? undefined : <td className="num">{edgeText(offer, pair, market, terms.feeIn)}</td>;
   // The taker pays in the side the offer asks for.
   const short = isMine ? null : lacks(balances.business, pair, offer.side === "sellBase" ? "stable" : "base", terms.pays);
   const take = () => {
@@ -437,12 +481,14 @@ function OfferRow({
         <>
           <td>
             <span className="chip">{WAY_NAMES[wayOf(offer, pair)]}</span>
+            {/* In the orderbook the terms sit under the order's name, which leaves room for "vs market". */}
+            {edge !== undefined && (offer.taker !== null || witnessed || expired || left) && <div className="order-marks">{marks}</div>}
           </td>
           <td>{selling(offer, pair)}</td>
           <td>{offer.side === "sellBase" ? stableText(pair, offer.ask) : baseText(pair, offer.ask)}</td>
           <td className="num">{priceOf(offer).toFixed(4)}</td>
           <td className="num">{dollars(notionalOf(offer))}</td>
-          <td>{marks}</td>
+          {edge ?? <td>{marks}</td>}
         </>
       ) : (
         <>
@@ -451,6 +497,7 @@ function OfferRow({
             {priceOf(offer).toFixed(4)} <span className="fine">{pair.stable}</span>
           </td>
           <td className="num">{dollars(notionalOf(offer))}</td>
+          {edge}
           <td className="num">
             {dollars(terms.fee + terms.witnessFee)}
             {witnessed && <div className="fine">incl. witness {dollars(terms.witnessFee)}</div>}
@@ -507,6 +554,11 @@ function OfferRow({
 
 /** The column headings of a list of offers; the Global Orderbook's is the compact one. */
 function OfferHead({ compact = false }: { compact?: boolean }) {
+  const edge = (
+    <th className="num" title={EDGE_TIP}>
+      vs market
+    </th>
+  );
   return (
     <thead>
       {compact ? (
@@ -516,7 +568,7 @@ function OfferHead({ compact = false }: { compact?: boolean }) {
           <th>Asking</th>
           <th className="num">Price</th>
           <th className="num">Size</th>
-          <th />
+          {edge}
           <th />
         </tr>
       ) : (
@@ -524,6 +576,7 @@ function OfferHead({ compact = false }: { compact?: boolean }) {
           <th>Selling</th>
           <th className="num">Price</th>
           <th className="num">Size</th>
+          {edge}
           <th className="num">Fees</th>
           <th>Terms</th>
           <th />
@@ -537,16 +590,18 @@ function OfferHead({ compact = false }: { compact?: boolean }) {
 function OfferBook({
   way,
   books,
+  market,
   problem,
   onChanged,
 }: {
   way: Way;
   /** The desks this way trades on, with their offers. Null until they have been read. */
   books: DeskBook[] | null;
+  market: Market | null;
   problem: string | null;
   onChanged: () => void;
 }) {
-  const { wallets } = useApp();
+  const { wallets, now } = useApp();
   const mine = wallets.business?.keyHash ?? null;
   // Where both sides are stablecoins, the taker chooses which one pays the desk fee.
   const [feeIn, setFeeIn] = useState<FeeIn>("stable");
@@ -592,12 +647,14 @@ function OfferBook({
                 pair={pair}
                 entry={entry}
                 feeIn={feeIn}
+                market={market}
                 onChanged={onChanged}
               />
             ))}
           </tbody>
         </table>
       )}
+      {visible.length > 0 && <MarketNote market={market} now={now} />}
     </Card>
   );
 }
@@ -608,11 +665,13 @@ type DeskBook = { pair: Pair; desk: Desk; offers: OfferUtxo[] };
 /** Every open offer on the OTC Desk, on every pair, the largest first. */
 function GlobalOrderbook({
   books,
+  market,
   problem,
   onChanged,
 }: {
   /** Null until every desk has been read. */
   books: DeskBook[] | null;
+  market: Market | null;
   problem: string | null;
   onChanged: () => void;
 }) {
@@ -671,6 +730,7 @@ function GlobalOrderbook({
                 entry={entry}
                 feeIn="stable"
                 compact
+                market={market}
                 onChanged={onChanged}
               />
             ))}
@@ -678,6 +738,7 @@ function GlobalOrderbook({
           </table>
         </div>
       )}
+      {visible.length > 0 && <MarketNote market={market} now={now} />}
     </Card>
   );
 }
@@ -959,6 +1020,8 @@ function WitnessedTrades({
 export function OtcDeskView() {
   const { chain } = useApp();
   const ready = hasDeskValidator();
+  // What one ADA is worth on the market, for the lists' "vs market" column.
+  const market = useAdaPrice();
   // Request for quote, the Global Orderbook, or one of the three ways to post a fixed-price offer.
   const [tab, setTab] = useState<Way | "book" | "rfq">("rfq");
   // Each pair is a desk of its own.
@@ -1065,7 +1128,7 @@ export function OtcDeskView() {
         <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
       ) : tab === "book" ? (
         <>
-          <GlobalOrderbook books={books} problem={problem} onChanged={() => void read(true)} />
+          <GlobalOrderbook books={books} market={market} problem={problem} onChanged={() => void read(true)} />
           <MyOrdersHistory desks={desks} books={books} onChanged={() => void read(true)} />
         </>
       ) : (
@@ -1091,6 +1154,7 @@ export function OtcDeskView() {
             key={`book-${tab}`}
             way={tab}
             books={books?.filter((b) => onWay(tab, b.pair)) ?? null}
+            market={market}
             problem={problem}
             onChanged={() => void read(true)}
           />

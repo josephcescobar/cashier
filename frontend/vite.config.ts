@@ -15,7 +15,26 @@ import { nodePolyfills } from "vite-plugin-node-polyfills";
 // CARDANO_NETWORK and INDEXER_URL come from the project's shared ../.env; keys
 // go in frontend/.env.local (see .env.example).
 
+// The OTC Desk also asks, at /price, what one ADA is worth, to show how far
+// each order is from the market. That goes to CoinMarketCap: with CMC_API_KEY
+// set, with that key; without, through its keyless access. The hosted copy's
+// api/price.js asks for the same thing: keep the two the same.
+
 type Source = "devnet" | "blockfrost" | "demeter" | "none";
+
+function priceProxy(env: Record<string, string>): Record<string, ProxyOptions> {
+  const key = (env.CMC_API_KEY ?? "").trim();
+  const quote = "/v3/cryptocurrency/quotes/latest?slug=cardano&convert=USD";
+  return {
+    "/price": {
+      target: "https://pro-api.coinmarketcap.com",
+      changeOrigin: true,
+      headers: key ? { "X-CMC_PRO_API_KEY": key } : undefined,
+      // One fixed request, whatever the page sends.
+      rewrite: () => (key ? quote : `/public-api${quote}`),
+    },
+  };
+}
 
 const NETWORKS = ["preview", "preprod", "mainnet"];
 
@@ -66,7 +85,9 @@ export default defineConfig(({ mode }) => {
   // The shared ../.env first, then this component's own files; the process
   // environment wins over both.
   const env = { ...loadEnv(mode, "..", ""), ...loadEnv(mode, ".", "") };
-  const { source, proxy } = chainProxy(env);
+  const chain = chainProxy(env);
+  const { source } = chain;
+  const proxy = { ...chain.proxy, ...priceProxy(env) };
   const network = NETWORKS.includes(env.CARDANO_NETWORK ?? "") ? env.CARDANO_NETWORK! : "preprod";
 
   return {

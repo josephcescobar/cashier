@@ -4,5 +4,8 @@
   "installCommand": "npm ci --no-fund --no-audit",
   "buildCommand": "bash scripts/hosted-build.sh",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/chain/(.*)", "destination": "/api/chain?path=$1" }]
+  "rewrites": [
+    { "source": "/chain/(.*)", "destination": "/api/chain?path=$1" },
+    { "source": "/price", "destination": "/api/price" }
+  ]
 }

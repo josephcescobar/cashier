@@ -91,7 +91,9 @@ quote, public or private to one wallet, with an optional expiry; a taker fills
 it whole in one transaction that pays the maker and the desk's fee (0.25%
 below $100,000, 0.15% to $1,000,000, 0.10% above). Nobody holds anyone's funds
 in between. The fee is paid in the pair's stablecoin; on the pair of two
-stablecoins the taker may pay it in either.
+stablecoins the taker may pay it in either. Each open order shows, under
+**vs market**, what whoever fills it gains or loses against the market price
+of ADA (from CoinMarketCap), fees included.
 
 A trade can optionally name a **witness**, a security specialist the platform
 lists, for an extra 0.10% (at least $100), split half and half between maker
@@ -190,6 +192,12 @@ that for Vercel, with `frontend/` as the project's root directory:
   in the host's environment), so the key is never
   sent to the page. It forwards to test networks only, and lets the page send
   nothing but transactions.
+- [`frontend/api/price.js`](frontend/api/price.js) asks CoinMarketCap what one
+  ADA is worth, for the OTC Desk's "vs market" column, and the host keeps the
+  answer for five minutes. With `CMC_API_KEY` set in the host's environment
+  (CoinMarketCap's free plan is enough) it uses that key; without one it uses
+  CoinMarketCap's keyless access, which is rate-limited and meant for trying
+  things out.
 
 ## Build and test
 

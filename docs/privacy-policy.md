@@ -49,6 +49,7 @@ These stay on your device. They are not sent to us. Clearing your browser's site
 To read the blockchain and submit transactions, the interface relies on services that we do not run:
 
 - **A blockchain data provider**, such as Demeter. The page sends its requests to the server it was loaded from, which is your own computer when you run the interface yourself, or the web host when you use a hosted copy. That server adds the provider key and passes them on. The provider receives the addresses being looked up and the transactions being submitted, together with technical details such as the IP address of the server.
+- **A price service**, CoinMarketCap, for the market price of ADA the OTC Desk compares orders with. The page asks the server it was loaded from, and that server asks CoinMarketCap. The request is the same for everyone and says nothing about you: CoinMarketCap receives technical details of the server, such as its IP address, and nothing about your wallet or your orders.
 - **Your wallet software.** It holds your keys and handles signing. Cashier never sees your recovery phrase or private keys.
 - **The web host**, if you use a hosted copy of the interface rather than running it yourself. Like any web host, it may record technical details of visits, such as IP address and time.
 
