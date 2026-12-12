@@ -32,7 +32,11 @@ The **Delegation Desk**, a third desk of Over the Counter (first named Asset
 Proxy, which the file and function names keep), lets a holder keep assets
 in a cold wallet and have a hot wallet count as their holder: the assets sit
 at an address with the cold wallet's payment key and the hot wallet's stake
-key. It uses no validator. To try it, the desk mints test NFTs to the
+key. The asset keeps its utility wherever holdings are checked by stake key
+(token-gated access, snapshots, airdrops) without leaving cold storage. Wallet
+software does not show a delegation, so the desk is where both sides see it:
+what a wallet delegated and to whom, and what was delegated to it and from
+whom. It uses no validator. To try it, the desk mints test NFTs to the
 connected wallet. See [`spec/asset-proxy.md`](spec/asset-proxy.md).
 
 ## Team

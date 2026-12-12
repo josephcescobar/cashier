@@ -50,7 +50,8 @@ export function Landing({ onOpen }: Props) {
           </div>
           <h3>Delegation Desk</h3>
           <p className="muted">
-            Delegate an Assets utility from a cold storage wallet to a hot wallet. Max utility + Max Security.
+            Keep your assets in cold storage while a hot wallet counts as their holder for token-gated access,
+            snapshots and airdrops. The assets never leave your cold wallet's control.
           </p>
           <button type="button" className="button primary" onClick={() => onOpen("delegation")}>
             Open Delegation Desk

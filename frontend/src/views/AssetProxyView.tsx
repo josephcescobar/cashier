@@ -54,7 +54,7 @@ type Tab = "assets" | "how";
 
 const TABS: [Tab, string, string][] = [
   ["assets", "My Delegated Assets", "See and manage the assets you have delegated."],
-  ["how", "How it works", "Learn how it works and the benefits of delegating assets from cold to hot wallets."],
+  ["how", "Learn About", "Learn how it works and the benefits of delegating assets from cold to hot wallets."],
 ];
 
 export function AssetProxyView() {
@@ -500,10 +500,11 @@ export function AssetProxyView() {
       )}
 
       {tab === "how" && (
-        <Card title="How it works">
+        <Card title="Learn About">
           <p>
-            Keep your assets in cold storage and still use them from a hot wallet. The Delegation Desk lets a hot wallet count as
-            the holder of assets that only your cold wallet can move.
+            Keep your assets in cold storage and let a hot wallet count as their holder. The asset itself never leaves your
+            cold wallet's control, and it keeps its utility wherever holdings are checked by stake key: token-gated access,
+            holder checks, snapshots and airdrops.
           </p>
           <ol className="howto">
             <li>
@@ -515,8 +516,12 @@ export function AssetProxyView() {
               cold wallet's spending key and your hot wallet's stake key.
             </li>
             <li>
-              <strong>Use them from the hot wallet.</strong> Apps that look up holdings by stake key, such as token-gated
-              access, holder checks and snapshots, now see the hot wallet as the holder.
+              <strong>Use them from the hot wallet.</strong> Sites and tools that look up holdings by stake key now see the
+              hot wallet as the holder, so you connect the hot wallet to them and leave the cold wallet offline.
+            </li>
+            <li>
+              <strong>See both sides here.</strong> With the cold wallet connected, this desk lists what you delegated and to
+              whom. With the hot wallet connected, it lists what was delegated to it and from whom.
             </li>
             <li>
               <strong>Bring them back at any time.</strong> One signature from the cold wallet returns them to its own
@@ -530,8 +535,13 @@ export function AssetProxyView() {
               even if it is compromised.
             </li>
             <li>
-              <strong>It works with apps that check by stake key.</strong> An app that needs the asset inside the
-              connected wallet, to list it or deposit it, will not see it.
+              <strong>Your wallet apps will not show the delegation.</strong> The cold wallet's app still lists the asset, as if
+              nothing had happened, and the hot wallet's app does not list it, because it cannot spend it. That is expected.
+              This desk is where you see who holds what.
+            </li>
+            <li>
+              <strong>It works where holdings are checked by stake key.</strong> An app that needs the asset inside the
+              connected wallet, to list it, sell it or deposit it, will not see it in the hot wallet.
             </li>
             <li>
               <strong>tADA at the delegation address is staked by the hot wallet,</strong> which also receives its rewards. The
