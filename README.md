@@ -153,7 +153,7 @@ transactions are sent with the command-line tool.
 ### A hosted copy
 
 A copy of the interface is running against preprod at
-**<https://cashier-zeta-six.vercel.app>**, so it can be opened without
+**<https://www.overthecounter.io>**, so it can be opened without
 installing anything. [`frontend/vercel.json`](frontend/vercel.json) describes
 that for Vercel, with `frontend/` as the project's root directory:
 
