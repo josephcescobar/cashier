@@ -157,12 +157,15 @@ export function AssetProxyView() {
 
   return (
     <>
-      <Card title="Asset Proxy">
+      <Card
+        collapsible
+        title="How it works"
+        tip="What Asset Proxy does, step by step, and what to know before you use it."
+      >
         <p>
           Keep your assets in cold storage and still use them from a hot wallet. Asset Proxy lets a hot wallet count as
           the holder of assets that only your cold wallet can move.
         </p>
-        <h3>How it works</h3>
         <ol className="howto">
           <li>
             <strong>Connect your cold wallet</strong>, the one that holds the assets, and enter your hot wallet's
@@ -200,11 +203,12 @@ export function AssetProxyView() {
             address before you sign.
           </li>
         </ul>
-        <p className="fine">
-          Asset Proxy is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
-          assets that have real value.
-        </p>
       </Card>
+      {/* Not behind the fold: it is the one thing to know before using the desk. */}
+      <p className="fine center">
+        Asset Proxy is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
+        assets that have real value.
+      </p>
 
       <WalletCard role="business" />
       {!cold && <p className="fine center">Connect your cold wallet, the one that holds the assets.</p>}
