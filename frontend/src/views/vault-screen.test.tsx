@@ -1,0 +1,163 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { LanguageProvider, loadMessages } from "../i18n";
+import { LANGUAGES } from "../i18n/languages";
+import { VaultView } from "./VaultView";
+
+// An open vault's screen, in every language. The page's own test browser has
+// no vault to open, so this is where the vault's details and its controls are
+// rendered: with an app that is made up here, and nothing read from a chain.
+
+const KEY = "a1".repeat(28);
+const API_KEY = "b2".repeat(28);
+const HOUR = 3_600_000;
+const NOW = Date.UTC(2026, 11, 12, 12);
+
+const fake = vi.hoisted(() => ({ app: {} as Record<string, unknown>, open: false }));
+vi.mock("../app", () => ({ useApp: () => fake.app }));
+// Most of the screen is behind a heading that opens it. With `fake.open`,
+// everything that starts closed starts open, so its words are rendered too.
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  const useState = (initial: unknown) => react.useState(initial === false && fake.open ? true : initial);
+  return { ...react, default: { ...react, useState }, useState };
+});
+
+const deployment = {
+  seedUtxo: { txHash: "c3".repeat(32), outputIndex: 0 },
+  keys: { authKeyHash: KEY, applyDelay: 60_000 },
+  terms: { authKeyHash: KEY, applyDelay: 24 * HOUR },
+  stable: { policyId: "d4".repeat(28), name: "7455534443" },
+  creatorKeyHash: KEY,
+  closingPeriod: 48 * HOUR,
+  feeAddress: "addr_test1qpcrq9lzumkzvur6e5f80r0e799lhwrwkdh5c0ujxfmve7gaunwmvk88vl86dtfdqctutus2k37sjtrjkfh2k69fgwsq5tq74u",
+  payFeeBps: 100,
+  placeFee: 0,
+  feeSendFloor: 25,
+  contract: 2,
+};
+
+const terms = { rateNum: 1n, rateDen: 10n, lowBalanceLevel: 2_500n, maxClaimAtLow: 25n, claimsPerCycle: 2n, cycleDays: 7n };
+
+const ticket = (number: number, amount: bigint, status: "waiting" | "cancelled") => ({
+  ticket: { number: BigInt(number), amount, points: amount * 10n, payout: deployment.feeAddress, status, memberRef: "c0ffee" },
+});
+
+const script = (seed: string) => ({ hash: seed.repeat(28), address: deployment.feeAddress, policyId: seed.repeat(28), unit: seed.repeat(28) });
+
+function app(over: { closingSince?: bigint | null; balance?: bigint; pending?: boolean; autoFill?: boolean; paused?: boolean; tickets?: unknown[] }) {
+  const balance = over.balance ?? 1_000n;
+  const noop = () => undefined;
+  return {
+    chain: { provider: {}, networkId: 0 },
+    chainError: null,
+    wallets: { business: { keyHash: KEY, address: deployment.feeAddress, wallet: {}, name: "Lace", id: "lace" } },
+    balances: { business: { lovelace: 50_000_000n, coins: { [deployment.stable.policyId + deployment.stable.name]: 12_000n } } },
+    saved: { name: "Rewards vault", deployment },
+    vault: {
+      deployment,
+      scripts: { cashier: script("e5"), wallet: script("f6"), keys: script("07"), terms: script("18"), stableUnit: deployment.stable.policyId + deployment.stable.name },
+    },
+    data: {
+      pool: {
+        balance,
+        available: balance > 600n ? balance - 600n : 0n,
+        state: { nextTicket: 9n, nextToServe: 5n, waitingTotal: 1_300n, feesOwed: 30n, paused: over.paused ?? false, closingSince: over.closingSince ?? null },
+      },
+      terms,
+      pending: over.pending ? { terms: { ...terms, cycleDays: 30n, claimsPerCycle: 1n }, applyAfter: NOW + 5 * HOUR } : null,
+      tickets: over.tickets ?? [ticket(5, 100n, "waiting"), ticket(6, 200n, "waiting"), ticket(7, 50n, "cancelled"), ticket(8, 5_000n, "waiting")],
+      keys: [KEY, API_KEY],
+    },
+    dataError: null,
+    busy: null,
+    error: null,
+    activity: [],
+    recorded: new Set([`${deployment.seedUtxo.txHash}#0`]),
+    lookupError: null,
+    autoFill: over.autoFill ? { address: deployment.feeAddress, lovelace: 12_000_000n, stopped: false } : null,
+    now: NOW,
+    connectWallet: noop,
+    disconnectRole: noop,
+    openVault: noop,
+    closeVault: noop,
+    refresh: noop,
+    clearError: noop,
+    run: noop,
+    send: noop,
+    findMyVaults: noop,
+    noteRecorded: noop,
+    startAutoFill: noop,
+    resumeAutoFill: noop,
+    stopAutoFill: noop,
+  };
+}
+
+/** The vault in each of the states its screen has words for. */
+const STATES = {
+  active: app({ pending: true }),
+  auto: app({ autoFill: true, paused: true }),
+  short: app({ balance: 40n, tickets: [ticket(5, 100n, "waiting")] }),
+  cancelledFirst: app({ tickets: [ticket(5, 100n, "cancelled"), ticket(6, 20n, "waiting")] }),
+  closing: app({ closingSince: BigInt(NOW - HOUR) }),
+  closed: app({ closingSince: BigInt(NOW - 72 * HOUR), balance: 0n }),
+};
+
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+async function screen(lang: (typeof LANGUAGES)[number]["code"], state: keyof typeof STATES) {
+  await loadMessages(lang);
+  fake.app = STATES[state];
+  // Once as it opens, and once with every section, tip and form open.
+  return [false, true]
+    .map((open) => {
+      fake.open = open;
+      return renderToStaticMarkup(
+        <LanguageProvider opening={lang}>
+          <VaultView />
+        </LanguageProvider>,
+      );
+    })
+    .join("\n");
+}
+
+/** Names that are the same in every language. */
+const NAMES = /\b(tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
+
+describe("an open vault's screen", () => {
+  for (const { code } of LANGUAGES) {
+    it(`renders in ${code}, with every word filled in`, async () => {
+      for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
+        const html = await screen(code, state);
+        expect(html, `${code} ${state}`).not.toMatch(/\{[a-zA-Z]+\}/);
+        expect(html, `${code} ${state}`).not.toContain("undefined");
+        expect(html, `${code} ${state}`).not.toContain("NaN");
+        expect(html.length, `${code} ${state}`).toBeGreaterThan(15_000);
+      }
+    });
+  }
+
+  // A language that is not written in Latin letters shows what was left in English.
+  for (const code of ["ar", "zh", "hi", "ru", "ur", "bn"] as const) {
+    it(`leaves nothing in English in ${code}`, async () => {
+      for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
+        const html = await screen(code, state);
+        const left = text(html)
+          .map((line) => line.replace(NAMES, ""))
+          .filter((line) => /[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(line) && !/^(addr_test|[0-9a-f]{20,})/.test(line));
+        expect(left, `${code} ${state}`).toEqual([]);
+      }
+    });
+  }
+});

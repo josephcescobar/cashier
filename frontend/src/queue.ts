@@ -1,5 +1,9 @@
 import { payFee, type Ticket } from "cashier-off-chain";
 
+import type { Translate } from "./i18n";
+import { en } from "./i18n/en";
+import { fill } from "./i18n/text";
+
 // A vault's claims queue as the business reads it: every claim in line, in
 // the order it is paid, with what it costs and whether the vault can pay it
 // now.
@@ -66,11 +70,14 @@ export function readQueue(tickets: readonly Ticket[], funds: bigint, payFeeBps: 
  * It can when claims are filled by hand, a claim is at the front of the
  * line, and the vault holds enough to pay it in full.
  */
-export function whyNotPayNext(queue: Queue, auto: boolean): string | null {
+/** The page's words in English, for whoever asks without a language. */
+const inEnglish: Translate = (key, words) => fill(en[key], words);
+
+export function whyNotPayNext(queue: Queue, auto: boolean, t: Translate = inEnglish): string | null {
   const head = queue.lines[0];
-  if (head === undefined) return "no claims are pending";
-  if (auto) return "Claim Fills is set to Auto: switch it to Manual to pay by hand";
-  if (head.state === "cancelled") return `claim #${head.ticket.number} was cancelled: remove it first`;
-  if (head.state === "short") return "the vault cannot pay the next claim in full yet: fund it first";
+  if (head === undefined) return t("qNone");
+  if (auto) return t("qAuto");
+  if (head.state === "cancelled") return t("qCancelled", { number: String(head.ticket.number) });
+  if (head.state === "short") return t("qShort");
   return null;
 }

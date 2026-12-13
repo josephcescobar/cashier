@@ -25,6 +25,7 @@ import { CREATION_STEPS, creationProgress, PHASE_TEXT, type Stage, stepsDone } f
 import { config } from "../env";
 import { serviceFee } from "../fees";
 import { amount, MINUTE, percent, tokenLabel } from "../format";
+import { type I18n, type Translate, useI18n } from "../i18n";
 import { clearSetup, loadSetup, saveSetup, type Setup } from "../storage";
 import { Action, Card, Field, Ident, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
@@ -83,22 +84,22 @@ export function parseTerms(text: TermsText, units: Units): Terms | null {
 }
 
 /** What to say while a terms form cannot be read. */
-export const termsHelp = (units: Units) =>
-  units.stableDecimals === 0
-    ? "every term must be a whole number above zero"
-    : `every term must be a number above zero: amounts with up to ${units.stableDecimals} decimal places, points with up to ${units.pointDecimals}`;
+export const termsHelp = (units: Units, t: Translate) =>
+  units.stableDecimals === 0 ? t("tfHelpWhole") : t("tfHelpDecimals", { stable: units.stableDecimals, points: units.pointDecimals });
 
 /** The terms a form holds, said in one go. */
-function termsSentence(terms: Terms, token: string, units: Units): string {
-  const plural = (n: bigint, word: string) => `${amount(n)} ${word}${n === 1n ? "" : "s"}`;
+function termsSentence(terms: Terms, token: string, units: Units, { t, span }: I18n): string {
   const coin = (n: bigint) => amount(n, units.stableDecimals);
-  const points = `${amount(terms.rateDen, units.pointDecimals)} point${terms.rateDen === 10n ** BigInt(units.pointDecimals) ? "" : "s"}`;
-  return (
-    `${points} will grant ${coin(terms.rateNum)} ${token} worth of value, ` +
-    `in claims of up to ${coin(terms.maxClaimAtLow)} ${token} per claim. ` +
-    `Members can make ${plural(terms.claimsPerCycle, "claim")} every ${plural(terms.cycleDays, "day")}. ` +
-    `Note: The size of the max claim increases based on vault balance.`
-  );
+  const points =
+    terms.rateDen === 10n ** BigInt(units.pointDecimals)
+      ? t("unitPointOne")
+      : t("unitPointMany", { count: amount(terms.rateDen, units.pointDecimals) });
+  const claims = terms.claimsPerCycle === 1n ? t("unitClaimOne") : t("unitClaimMany", { count: amount(terms.claimsPerCycle) });
+  return [
+    t("tsGrant", { points, amount: coin(terms.rateNum), token, max: coin(terms.maxClaimAtLow) }),
+    t("tsMake", { claims, days: span(Number(terms.cycleDays), "day") }),
+    t("tsNote"),
+  ].join(" ");
 }
 
 export function TermsFields({
@@ -112,6 +113,8 @@ export function TermsFields({
   token: string;
   units: Units;
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const input = (key: keyof Terms) => (
     <input inputMode="decimal" value={text[key]} onChange={(e) => onChange({ ...text, [key]: e.target.value })} />
   );
@@ -119,38 +122,38 @@ export function TermsFields({
   return (
     <>
       <div className="grid">
-        <Field label="Points" tip="Where you assign the number of points equals how much money.">
+        <Field label={t("vtColPoints")} tip={t("tfPointsTip")}>
           {input("rateDen")}
         </Field>
         <Field
-          label={`are worth (${token})`}
-          tip="Where you assign how much money equals the previously assigned equivalent of points."
+          label={t("tfWorth", { token })}
+          tip={t("tfWorthTip")}
         >
           {input("rateNum")}
         </Field>
         <Field
-          label={`Max claim size (${token})`}
-          tip="Maximum claim at vault balance."
-          hint="while the vault balance below, or less, is available"
+          label={t("tfMax", { token })}
+          tip={t("tfMaxTip")}
+          hint={t("tfMaxHint")}
         >
           {input("maxClaimAtLow")}
         </Field>
         <Field
-          label={`Vault balance (${token})`}
-          tip="The vault balance that goes with the max claim size. At this balance or less, the largest claim is the max claim size. Above it, the largest claim grows with the balance."
-          hint="above it, the max claim size grows in step"
+          label={t("tfBalance", { token })}
+          tip={t("tfBalanceTip")}
+          hint={t("tfBalanceHint")}
         >
           {input("lowBalanceLevel")}
         </Field>
-        <Field label="Claims per member" tip="How many claims can a member make.">
+        <Field label={t("tfPerMember")} tip={t("tfPerMemberTip")}>
           {input("claimsPerCycle")}
         </Field>
-        <Field label="Claim cycle (days)" tip="How often the member can claim.">
+        <Field label={t("tfCycle")} tip={t("tfCycleTip")}>
           {input("cycleDays")}
         </Field>
       </div>
       <p className={terms ? "notice" : "fine"}>
-        {terms ? termsSentence(terms, token, units) : `To read the terms in words, ${termsHelp(units)}.`}
+        {terms ? termsSentence(terms, token, units, i18n) : t("tfToRead", { help: termsHelp(units, t) })}
       </p>
     </>
   );
@@ -207,6 +210,7 @@ function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
 
 function CreateVault({ onDone }: { onDone: () => void }) {
   const { chain, wallets, balances, run, send, openVault, noteRecorded } = useApp();
+  const { t } = useI18n();
   const business = wallets.business;
   const [setup, setSetup] = useState<Setup | null>(() => loadSetup());
   const [name, setName] = useState("My rewards vault");
@@ -232,7 +236,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
         : !name.trim()
           ? "give the vault a name"
           : !parsed
-            ? termsHelp(units)
+            ? termsHelp(units, t)
             : null;
 
   const create = () =>

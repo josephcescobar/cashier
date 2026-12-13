@@ -1,11 +1,13 @@
 import type { Messages } from "../en";
 import { book } from "./book";
 import { common } from "./common";
+import { controls } from "./controls";
 import { delegation } from "./delegation";
+import { fills } from "./fills";
 import { learn } from "./learn";
 import { quote } from "./quote";
 import { trade } from "./trade";
 import { vault } from "./vault";
 import { wallet } from "./wallet";
 
-export const id: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault };
+export const id: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault, ...fills, ...controls };

@@ -16,7 +16,8 @@ import { useState } from "react";
 import { useApp } from "../app";
 import { networkId } from "../env";
 import { paysServiceFee } from "../fees";
-import { ada, amount, dateTime, duration, errorText, percent, tokenLabel, untilText } from "../format";
+import { ada, amount, errorText, percent, tokenLabel } from "../format";
+import { useI18n } from "../i18n";
 import { readQueue, whyNotPayNext } from "../queue";
 import { apiKeyAddress, saveApiKeyAddress } from "../storage";
 import { heldOf } from "../wallets";
@@ -30,6 +31,7 @@ import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Stat, Switch,
  */
 function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault cannot pay the next claim in full yet. */ short: boolean }) {
   const { autoFill, startAutoFill, resumeAutoFill, stopAutoFill } = useApp();
+  const { t, rich } = useI18n();
   const [asking, setAsking] = useState(false);
   const [keyText, setKeyText] = useState("");
   const [checking, setChecking] = useState(false);
@@ -63,44 +65,39 @@ function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault ca
     <div className="control">
       <div>
         <div className="control-head">
-          <strong>Claim Fills</strong>
-          <Tip text="Who pays the claims on queue: you, one claim at a time, or this page by itself." />
+          <strong>{t("mvClaimFills")}</strong>
+          <Tip text={t("mvClaimFillsTip")} />
           <span className={`status status-${!on ? "off" : autoFill.stopped || short ? "paused" : "on"}`} role="status">
             <span className="status-dot" aria-hidden="true" />
             {!on
-              ? "Manual claim fill"
+              ? t("mvManualFill")
               : autoFill.stopped
-                ? "Auto fill on, retrying"
+                ? t("mvAutoRetrying")
                 : short
-                  ? "Auto fill on, waiting for funds"
-                  : "Claim Auto fill"}
+                  ? t("mvAutoWaiting")
+                  : t("mvAutoOn")}
           </span>
         </div>
-        <p className="fine">
-          Manual: you press Pay for each claim. Auto: this page pays the queue by itself with the vault's API key, for
-          as long as this browser tab stays open.
-        </p>
+        <p className="fine">{t("mvFillsNote")}</p>
         {on && (
           <p className="fine">
-            Paying from the API key's wallet <Ident value={autoFill.address} keep={10} />
-            {autoFill.lovelace !== null && ` (${ada(autoFill.lovelace)} tADA)`}. It pays the network fees, so it
-            needs tADA.
+            {autoFill.lovelace !== null
+              ? rich("mvPayingFromHolds", { wallet: <Ident value={autoFill.address} keep={10} />, amount: ada(autoFill.lovelace) })
+              : rich("mvPayingFrom", { wallet: <Ident value={autoFill.address} keep={10} /> })}
           </p>
         )}
         {on && !autoFill.stopped && short && (
-          <p className="fine">
-            The vault cannot pay the next claim in full yet. Auto fill stays on and pays it by itself once the vault is
-            funded.
-          </p>
+          <p className="fine">{t("mvAutoShort")}</p>
         )}
         {on && autoFill.stopped && (
           <p className="warn" role="alert">
-            Three tries in a row failed. Auto fill stays on and tries again by itself in a couple of minutes, or as
-            soon as the vault changes. Check that the key's wallet holds tADA, or{" "}
-            <button type="button" className="link" onClick={resumeAutoFill}>
-              try again now
-            </button>
-            .
+            {rich("mvAutoStopped", {
+              a: (words) => (
+                <button type="button" className="link" onClick={resumeAutoFill}>
+                  {words}
+                </button>
+              ),
+            })}
           </p>
         )}
         {!on && asking && (
@@ -115,18 +112,16 @@ function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault ca
               type="password"
               autoComplete="off"
               spellCheck={false}
-              aria-label="The vault's API key"
-              placeholder="Paste the vault's API key"
+              aria-label={t("mvKeyAria")}
+              placeholder={t("mvKeyPlaceholder")}
               value={keyText}
               onChange={(e) => setKeyText(e.target.value)}
             />
             <button type="submit" className="button primary" disabled={checking || keyText.trim() === ""}>
-              {checking ? "Checking…" : "Turn on Auto fill"}
+              {checking ? t("mvChecking") : t("mvTurnOn")}
             </button>
             <p className="fine">
-              {hasApiKey
-                ? "The key is kept in this page's memory only: it is not stored, and a reload turns Auto fill off."
-                : "This vault has no API key yet. Create one under Keys below, then paste it here."}
+              {hasApiKey ? t("mvKeyMemory") : t("mvNoKeyYet")}
             </p>
             {problem && (
               <p className="warn" role="alert">
@@ -136,7 +131,7 @@ function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault ca
           </form>
         )}
       </div>
-      <Switch checked={on} off="Manual" on="Auto" label="Claim Auto fill" onClick={flip} />
+      <Switch checked={on} off={t("mvManual")} on={t("mvAuto")} label={t("mvAutoOn")} onClick={flip} />
     </div>
   );
 }
@@ -150,6 +145,7 @@ const freshKeys = new Map<string, { apiKey: string; address: string }>();
 
 export function ManageVault() {
   const { chain, vault, data, wallets, balances, run, send, now, autoFill } = useApp();
+  const { t, duration, dateTime } = useI18n();
   const [fundText, setFundText] = useState("10000");
   const [termsText, setTermsText] = useState<TermsText | null>(null);
   const [showKeys, setShowKeys] = useState(false);
@@ -165,11 +161,11 @@ export function ManageVault() {
   const units = unitsOf(deployment);
   const coin = (value: bigint) => amount(value, units.stableDecimals);
   const key = business?.keyHash ?? "";
-  const noWallet = !business ? "connect your Cardano crypto wallet" : null;
-  const notApprover = noWallet ?? (!keys.includes(key) ? "this wallet is not an approval key of the vault" : null);
-  const notCreator = notApprover ?? (key !== deployment.creatorKeyHash ? "only the wallet that created the vault can do this" : null);
-  const notTermsOwner = noWallet ?? (key !== deployment.terms.authKeyHash ? "only the wallet that created the vault can do this" : null);
-  const notKeysOwner = noWallet ?? (key !== deployment.keys.authKeyHash ? "only the wallet that created the vault can do this" : null);
+  const noWallet = !business ? t("mvWhyWallet") : null;
+  const notApprover = noWallet ?? (!keys.includes(key) ? t("mvWhyNotApprover") : null);
+  const notCreator = notApprover ?? (key !== deployment.creatorKeyHash ? t("mvWhyCreatorOnly") : null);
+  const notTermsOwner = noWallet ?? (key !== deployment.terms.authKeyHash ? t("mvWhyCreatorOnly") : null);
+  const notKeysOwner = noWallet ?? (key !== deployment.keys.authKeyHash ? t("mvWhyCreatorOnly") : null);
 
   // The owner's key stays registered, because pausing, paying, closing and
   // withdrawing need an approval key's signature as well as the creator's.
@@ -178,16 +174,16 @@ export function ManageVault() {
   const apiKeys = keys.filter((k) => k !== deployment.creatorKeyHash);
   const fresh = freshKeys.get(vaultId);
   const makeApiKey = () =>
-    void run(apiKeys.length === 0 ? "Create API key" : "Rotate API key", async (report) => {
+    void run(apiKeys.length === 0 ? t("mvCreateKey") : t("mvRotateKey"), async (report) => {
       const apiKey = newApiKey();
       const address = await (await openApiKey({ apiKey, networkId })).getChangeAddress();
       const hash = paymentKeyHash(address);
       // A short validity window: the new key can be in force as soon as it ends.
       const proposal = await vault.proposeApprovalKeys(business!.wallet, [deployment.creatorKeyHash, hash], 60_000);
-      await send("1 of 2: new API key named", proposal.built, [business!], report);
-      report("Waiting for the chain to pass the proposal's time");
+      await send(t("mvKey1"), proposal.built, [business!], report);
+      report(t("mvKeyWaiting"));
       await waitUntil(chain!.provider, proposal.applyAfter);
-      await send("2 of 2: new API key in force", await vault.applyApprovalKeys(business!.wallet), [business!], report);
+      await send(t("mvKey2"), await vault.applyApprovalKeys(business!.wallet), [business!], report);
       saveApiKeyAddress(hash, address);
       // As the admin gets it, the key names this vault, so a server finds the vault with the key alone.
       freshKeys.set(vaultId, { apiKey: apiKeyFor(apiKey, deployment.seedUtxo), address });
@@ -198,7 +194,7 @@ export function ManageVault() {
   // Fees are sent on their own once more than this is owed.
   const feeFloor = BigInt(deployment.feeSendFloor);
   const queue = readQueue(
-    tickets.map((t) => t.ticket),
+    tickets.map((line) => line.ticket),
     claimFunds,
     deployment.payFeeBps,
   );
@@ -223,9 +219,9 @@ export function ManageVault() {
   // page runs on this computer's clock; the chain goes by the time of its
   // latest block, which is a little behind. So the action first waits, saying
   // so, until the chain has reached the time, and only then asks for a signature.
-  const fromTime = (title: string, done: string, time: number, what: string, build: () => Promise<Parameters<typeof send>[1]>) =>
+  const fromTime = (title: string, done: string, time: number, waiting: string, build: () => Promise<Parameters<typeof send>[1]>) =>
     void run(title, async (report) => {
-      report(`Waiting for the network to confirm that ${what} has ended. This usually takes under a minute`);
+      report(waiting);
       await waitUntil(chain!.provider, time);
       await send(done, await build(), [business!], report);
     });
@@ -233,111 +229,104 @@ export function ManageVault() {
   return (
     <>
       {status === "closed" && (
-        <Card title="This vault is closed" aside={<span className="chip">Closed</span>}>
+        <Card title={t("mvClosedTitle")} aside={<span className="chip">{t("vtClosed")}</span>}>
           <p className="muted">
-            Its closing period ended on {dateTime(closingEnds!)} and its unused balance has been withdrawn. It takes no
-            new claims. It moves to Vault History, below, once nothing is left in it.
-            {tickets.length > 0 ? " Claims are still in its line: their members can cancel them, or you can skip cancelled ones under Claims Queue." : ""}
+            {t("mvClosedNote", { date: dateTime(closingEnds!) })}
+            {tickets.length > 0 ? ` ${t("mvClosedClaims")}` : ""}
           </p>
         </Card>
       )}
-      <Card collapsible title="Vault Funding" tip="This is where you fund the vault with funds.">
+      <Card collapsible title={t("mvFunding")} tip={t("mvFundingTip")}>
         <div className="form-row">
-          <Field label={`Amount (${token})`}>
+          <Field label={t("mvAmountOf", { token })}>
             <input inputMode="numeric" value={fundText} onChange={(e) => setFundText(e.target.value)} />
           </Field>
           <Action
-            onClick={() => one("Fund the vault", `Vault funded with ${coin(fundAmount!)} ${token}`, () => vault.fund(business!.wallet, fundAmount!))}
+            onClick={() => one(t("mvFundBusy"), t("mvFunded", { amount: coin(fundAmount!), token }), () => vault.fund(business!.wallet, fundAmount!))}
             why={
               noWallet ??
               (fundAmount === null || fundAmount === 0n
-                ? "enter an amount"
+                ? t("mvEnterAmount")
                 : fundAmount > held
-                  ? `the wallet holds ${coin(held)} ${token}`
+                  ? t("mvWalletHolds", { amount: coin(held), token })
                   : null)
             }
           >
-            Fund
+            {t("mvFund")}
           </Action>
         </div>
-        <p className="fine">
-          Funds in the vault are a promise to the future claiming members: the funds can only leave as pay out claims,
-          fees, or after closing the vault.
-        </p>
+        <p className="fine">{t("mvFundNote")}</p>
       </Card>
 
       <Card
         collapsible
-        title="Claims Queue"
-        tip="Every claim waiting to be paid, first come, first served. Pay next claim pays the one at the front of the line."
+        title={t("mvQueue")}
+        tip={t("mvQueueTip")}
       >
         <div className="stats">
           <Stat
-            label="Pending claims"
+            label={t("mvPending")}
             value={queue.pending}
             note={
               queue.pending === 0
-                ? "nobody is waiting"
+                ? t("mvNobody")
                 : cancelledAhead
-                  ? `${queue.payable} can be paid once #${head.ticket.number} is removed`
-                  : `${queue.payable} can be paid now`
+                  ? t("mvPayableAfter", { count: queue.payable, number: String(head.ticket.number) })
+                  : t("mvPayableNow", { count: queue.payable })
             }
           />
           <Stat
-            label="Pending total"
+            label={t("mvPendingTotal")}
             value={`${coin(queue.pendingTotal)} ${token}`}
-            note={queue.pendingFees > 0n ? `plus ${coin(queue.pendingFees)} ${token} in fees` : undefined}
+            note={queue.pendingFees > 0n ? t("mvPlusFees", { amount: coin(queue.pendingFees), token }) : undefined}
           />
-          <Stat label="Funds to pay claims" value={`${coin(claimFunds)} ${token}`} note="vault balance, less fees owed" />
+          <Stat label={t("mvFundsToPay")} value={`${coin(claimFunds)} ${token}`} note={t("mvFundsToPayNote")} />
         </div>
 
         <div className="row">
           <Action
             onClick={() =>
-              void run("Pay next claim", async (report) => {
+              void run(t("mvPayNext"), async (report) => {
                 const paid = await vault.pay(business!.wallet, key);
-                await send(`Claim #${paid.ticket.number} paid: ${coin(paid.ticket.amount)} ${token}`, paid.built, [business!], report);
+                await send(t("mvPaid", { number: String(paid.ticket.number), amount: coin(paid.ticket.amount), token }), paid.built, [business!], report);
               })
             }
-            why={whyNotPayNext(queue, autoFill !== null) ?? notApprover}
+            why={whyNotPayNext(queue, autoFill !== null, t) ?? notApprover}
           >
-            Pay next claim
+            {t("mvPayNext")}
           </Action>
           {cancelledAhead && (
             <Action
               kind="plain"
               onClick={() =>
-                void run("Remove cancelled claim", async (report) => {
+                void run(t("mvRemoveBusy"), async (report) => {
                   const skipped = await vault.skip(business!.wallet, key);
-                  await send(`Cancelled claim #${skipped.ticket.number} removed from the line`, skipped.built, [business!], report);
+                  await send(t("mvRemoved", { number: String(skipped.ticket.number) }), skipped.built, [business!], report);
                 })
               }
               why={notApprover}
             >
-              Remove cancelled claim #{String(head.ticket.number)}
+              {t("mvRemoveButton", { number: String(head.ticket.number) })}
             </Action>
           )}
         </div>
         <p className="fine">
-          {autoFill !== null
-            ? "Claim Fills is set to Auto: claims are paid by themselves, in order, as the vault's funds allow."
-            : "Claim Fills is set to Manual: each press pays the claim at the front of the line, in full."}{" "}
-          Change it under Vault Controls.
+          {autoFill !== null ? t("mvFillsAuto") : t("mvFillsManual")}
         </p>
 
         {queue.lines.length === 0 ? (
-          <p className="muted">No claims are pending payment.</p>
+          <p className="muted">{t("mvNoPending")}</p>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Claim</th>
-                  <th>Paid to</th>
-                  <th className="num">Points</th>
-                  <th className="num">Amount</th>
-                  {deployment.payFeeBps > 0 && <th className="num">Fee</th>}
-                  <th>Status</th>
+                  <th>{t("vtColClaim")}</th>
+                  <th>{t("vtColPaidTo")}</th>
+                  <th className="num">{t("vtColPoints")}</th>
+                  <th className="num">{t("vtColAmount")}</th>
+                  {deployment.payFeeBps > 0 && <th className="num">{t("mvColFee")}</th>}
+                  <th>{t("vtColStatus")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -354,13 +343,13 @@ export function ManageVault() {
                     {deployment.payFeeBps > 0 && <td className="num">{line === "cancelled" ? "" : coin(fee)}</td>}
                     <td>
                       {line === "next" ? (
-                        <span className="chip chip-ok">Next to be paid</span>
+                        <span className="chip chip-ok">{t("mvLineNext")}</span>
                       ) : line === "funded" ? (
-                        <span className="chip">Pending</span>
+                        <span className="chip">{t("mvLinePending")}</span>
                       ) : line === "short" ? (
-                        <span className="chip chip-warn">Waiting for funds</span>
+                        <span className="chip chip-warn">{t("mvLineShort")}</span>
                       ) : (
-                        <span className="chip">Cancelled by member</span>
+                        <span className="chip">{t("mvLineCancelled")}</span>
                       )}
                     </td>
                   </tr>
@@ -370,93 +359,84 @@ export function ManageVault() {
           </div>
         )}
         {queue.pending > 0 && (
-          <p className="fine">Claims are paid strictly in this order, each in full: a claim cannot be paid ahead of one before it.</p>
+          <p className="fine">{t("mvOrderNote")}</p>
         )}
       </Card>
 
-      <Card collapsible title="Vault Terms" tip="This is where you set or update the vault's claim terms.">
+      <Card collapsible title={t("mvTerms")} tip={t("mvTermsTip")}>
         <TermsFields text={editing} onChange={setTermsText} token={token} units={units} />
         <div className="row">
           <Action
             onClick={() =>
-              void run("Announce new terms", async (report) => {
+              void run(t("mvAnnounce"), async (report) => {
                 const proposal = await vault.proposeTerms(business!.wallet, newTerms!);
-                await send(`New terms announced; they can take effect from ${dateTime(proposal.applyAfter)}`, proposal.built, [business!], report);
+                await send(t("mvAnnounced", { date: dateTime(proposal.applyAfter) }), proposal.built, [business!], report);
                 setTermsText(null);
               })
             }
-            why={notTermsOwner ?? (!newTerms ? termsHelp(units) : sameTerms ? "change a term first" : null)}
+            why={notTermsOwner ?? (!newTerms ? termsHelp(units, t) : sameTerms ? t("mvChangeFirst") : null)}
           >
-            Announce new terms
+            {t("mvAnnounce")}
           </Action>
           {pending && (
             <Action
               kind="plain"
               onClick={() =>
-                fromTime("Put the announced terms into force", "Announced terms are now in force", pending.applyAfter, "the notice period", () =>
-                  vault.applyTerms(business!.wallet),
-                )
+                fromTime(t("mvApply"), t("mvApplied"), pending.applyAfter, t("mvWaitNotice"), () => vault.applyTerms(business!.wallet))
               }
-              why={notTermsOwner ?? (untilText(pending.applyAfter, now) ? `possible in ${untilText(pending.applyAfter, now)}` : null)}
+              why={notTermsOwner ?? (pending.applyAfter > now ? t("mvPossibleIn", { time: duration(pending.applyAfter - now) }) : null)}
             >
-              Put the announced terms into force
+              {t("mvApply")}
             </Action>
           )}
         </div>
-        <p className="fine">
-          New terms are announced on chain and can take effect {duration(deployment.terms.applyDelay)} after the
-          announcement is final, a few minutes after it is sent. Until
-          then the current terms apply.
-        </p>
+        <p className="fine">{t("mvTermsNote", { time: duration(deployment.terms.applyDelay) })}</p>
       </Card>
 
-      <Card collapsible title="Vault Controls" tip="This is where you control an active vault.">
+      <Card collapsible title={t("mvControls")} tip={t("mvControlsTip")}>
         <div className="control">
           <div>
             <div className="control-head">
-              <strong>Claims Status</strong>
-              <Tip text="Current claim status at claim point." />
+              <strong>{t("mvClaimsStatus")}</strong>
+              <Tip text={t("mvClaimsStatusTip")} />
               <IntakeStatus intake={intake} />
             </div>
-            <p className="fine">Pausing takes effect at once. Claims already in line are still paid.</p>
+            <p className="fine">{t("mvPauseNote")}</p>
           </div>
           <Switch
             checked={!state.paused}
-            off="Paused"
-            on="Active"
-            label="Take new claims"
+            off={t("mvPaused")}
+            on={t("mvActive")}
+            label={t("mvTakeNew")}
             waits
             why={notCreator}
-            onClick={() => one(state.paused ? "Resume new claims" : "Pause new claims", state.paused ? "New claims resumed" : "New claims paused", () => vault.setPaused(business!.wallet, key, !state.paused))}
+            onClick={() => one(state.paused ? t("mvResumeBusy") : t("mvPauseBusy"), state.paused ? t("mvResumed") : t("mvPausedDone"), () => vault.setPaused(business!.wallet, key, !state.paused))}
           />
         </div>
         <ClaimFills hasApiKey={apiKeys.length > 0} short={queue.lines[0]?.state === "short"} />
         <div className="control">
           <div>
             <strong>
-              {paysServiceFee(deployment) ? "Cashier service fee owed" : "Fees owed"}: {coin(state.feesOwed)} {token}
+              {t(paysServiceFee(deployment) ? "mvFeeOwedCashier" : "mvFeeOwed", { amount: coin(state.feesOwed), token })}
             </strong>
             <p className="fine">
-              {percent(deployment.payFeeBps)} of each paid claim, set aside in the vault until it is sent to{" "}
-              {paysServiceFee(deployment) ? "Cashier's fee address" : "this vault's fee address"}. It can be sent once
-              more than {coin(feeFloor)} {token} is owed
-              {autoFill !== null ? ", and Auto fill then sends it by itself when no claim can be paid" : ""}. Whatever
-              is owed when the vault closes is paid with the withdrawal.
+              {t(paysServiceFee(deployment) ? "mvFeeNoteCashier" : "mvFeeNoteOwn", { rate: percent(deployment.payFeeBps) })}{" "}
+              {t(autoFill !== null ? "mvFeeSendableAuto" : "mvFeeSendable", { amount: coin(feeFloor), token })} {t("mvFeeAtClose")}
             </p>
           </div>
           <Action
             kind="plain"
-            onClick={() => one("Send fees", `Fees sent: ${coin(state.feesOwed)} ${token}`, () => vault.collectFees(business!.wallet, key))}
+            onClick={() => one(t("mvSendFees"), t("mvFeesSent", { amount: coin(state.feesOwed), token }), () => vault.collectFees(business!.wallet, key))}
             why={
               notApprover ??
               (state.feesOwed === 0n
-                ? "nothing is owed"
+                ? t("mvNothingOwed")
                 : canSendFees(state.feesOwed, deployment)
                   ? null
-                  : `possible once more than ${coin(feeFloor)} ${token} is owed`)
+                  : t("mvPossibleOnce", { amount: coin(feeFloor), token }))
             }
           >
-            Send fees
+            {t("mvSendFees")}
           </Action>
         </div>
         <div className="control">
@@ -464,64 +444,60 @@ export function ManageVault() {
             <div className="control-head">
               <strong>
                 {closingEnds === null
-                  ? "Close Vault"
+                  ? t("mvCloseVault")
                   : status === "closed"
-                    ? "Closed: the unused balance has been withdrawn"
-                    : untilText(closingEnds, now)
-                      ? `Closing: unused funds can be withdrawn in ${untilText(closingEnds, now)}`
-                      : "Closing: unused funds can be withdrawn now"}
+                    ? t("mvClosedHead")
+                    : closingEnds > now
+                      ? t("mvClosingIn", { time: duration(closingEnds - now) })
+                      : t("mvClosingNow")}
               </strong>
-              <Tip text="This is where you start the process of closing the vault." />
+              <Tip text={t("mvCloseTip")} />
             </div>
             <p className="fine">
-              Unused vault balance after all possible payouts will be returned to the vault funding wallet. It can be
-              withdrawn {duration(deployment.closingPeriod)} after closing is announced. The withdrawal also pays any
-              fees still owed
-              {state.feesOwed > 0n ? ` (${coin(state.feesOwed)} ${token} now)` : ""}, in the same transaction: the
-              vault cannot be emptied with fees unpaid.
+              {state.feesOwed > 0n
+                ? t("mvCloseNoteOwed", { time: duration(deployment.closingPeriod), amount: coin(state.feesOwed), token })
+                : t("mvCloseNote", { time: duration(deployment.closingPeriod) })}
             </p>
           </div>
           {closingEnds === null ? (
             <Action
               kind="danger"
               onClick={() =>
-                void run("Start closing", async (report) => {
+                void run(t("mvStartClosing"), async (report) => {
                   const closing = await vault.startClosing(business!.wallet, key);
-                  await send(`Closing announced; funds can be withdrawn from ${dateTime(closing.withdrawAfter)}`, closing.built, [business!], report);
+                  await send(t("mvClosingAnnounced", { date: dateTime(closing.withdrawAfter) }), closing.built, [business!], report);
                 })
               }
               why={notCreator}
             >
-              Start closing
+              {t("mvStartClosing")}
             </Action>
           ) : (
             <span className="row">
-              <Action kind="plain" onClick={() => one("Cancel closing", "Closing cancelled", () => vault.cancelClosing(business!.wallet, key))} why={notCreator}>
-                Cancel closing
+              <Action kind="plain" onClick={() => one(t("mvCancelClosing"), t("mvClosingCancelled"), () => vault.cancelClosing(business!.wallet, key))} why={notCreator}>
+                {t("mvCancelClosing")}
               </Action>
               <Action
                 kind="danger"
                 onClick={() =>
                   fromTime(
-                    "Withdraw unused funds",
-                    state.feesOwed > 0n
-                      ? `Fees of ${coin(state.feesOwed)} ${token} paid and unused funds withdrawn`
-                      : "Unused funds withdrawn",
+                    t("mvWithdrawBusy"),
+                    state.feesOwed > 0n ? t("mvWithdrawnFees", { amount: coin(state.feesOwed), token }) : t("mvWithdrawn"),
                     closingEnds,
-                    "the closing period",
+                    t("mvWaitClosing"),
                     () => vault.withdrawRemaining(business!.wallet, key),
                   )
                 }
                 why={
                   notCreator ??
-                  (untilText(closingEnds, now)
-                    ? `possible in ${untilText(closingEnds, now)}`
+                  (closingEnds > now
+                    ? t("mvPossibleIn", { time: duration(closingEnds - now) })
                     : pool.balance <= 0n
-                      ? "nothing is left to withdraw"
+                      ? t("mvNothingLeft")
                       : null)
                 }
               >
-                {state.feesOwed > 0n ? "Pay fees and withdraw" : "Withdraw"}
+                {state.feesOwed > 0n ? t("mvPayAndWithdraw") : t("mvWithdraw")}
               </Action>
             </span>
           )}
@@ -530,59 +506,51 @@ export function ManageVault() {
 
       <Card
         collapsible
-        title="Keys"
-        tip="This is where you see the keys that can approve claims and payments, and create or replace the API key for your platform's server."
+        title={t("mvKeys")}
+        tip={t("mvKeysTip")}
       >
-        <p className="muted">
-          Two keys can approve claims and payments on this vault: your wallet's own key, and one API key for your
-          platform's server. Only your wallet can pause, close or change the keys.
-        </p>
+        <p className="muted">{t("mvKeysNote")}</p>
         <div className="control">
           <div>
             <div className="control-head">
-              <strong>Owner key</strong>
-              <Tip text="Your wallet's own key. It never leaves your wallet." />
+              <strong>{t("mvOwnerKey")}</strong>
+              <Tip text={t("mvOwnerKeyTip")} />
             </div>
-            <p className="fine">The key of the wallet that created this vault.</p>
+            <p className="fine">{t("mvOwnerKeyNote")}</p>
             {showKeys && (
               <p className="key-line">
-                <span className="fine">Key hash</span> <code>{deployment.creatorKeyHash}</code>{" "}
+                <span className="fine">{t("mvKeyHash")}</span> <code>{deployment.creatorKeyHash}</code>{" "}
                 <Copy text={deployment.creatorKeyHash} />
                 {!keys.includes(deployment.creatorKeyHash) && (
-                  <span className="chip chip-warn">not registered on the vault</span>
+                  <span className="chip chip-warn">{t("mvNotRegistered")}</span>
                 )}
               </p>
             )}
           </div>
           <button type="button" className="button plain" aria-pressed={showKeys} onClick={() => setShowKeys(!showKeys)}>
-            {showKeys ? "Hide keys" : "Show keys"}
+            {showKeys ? t("mvHideKeys") : t("mvShowKeys")}
           </button>
         </div>
         <div className="control">
           <div>
             <div className="control-head">
-              <strong>API key</strong>
-              <Tip text="The key your platform's server uses to send your members' claims to the vault and to read the vault's figures." />
+              <strong>{t("mvApiKey")}</strong>
+              <Tip text={t("mvApiKeyTip")} />
               <span className={apiKeys.length > 0 ? "status status-on" : "status status-off"}>
                 <span className="status-dot" aria-hidden="true" />
-                {apiKeys.length === 0 ? "No API key yet" : apiKeys.length === 1 ? "Active" : `${apiKeys.length} keys active`}
+                {apiKeys.length === 0 ? t("mvNoApiKey") : apiKeys.length === 1 ? t("mvActive") : t("mvKeysActive", { count: apiKeys.length })}
               </span>
             </div>
-            <p className="fine">
-              It goes in your platform's environment variables. With it your server can approve claims, keep the line
-              moving, and read this vault's figures to show your members: Vault Balance, Available, Max USD per claim
-              and Claims on Queue. It can do nothing else. If it leaks, rotate it: the old key stops working a minute
-              or two later.
-            </p>
+            <p className="fine">{t("mvApiKeyNote")}</p>
             {showKeys &&
               apiKeys.map((hash) => (
                 <div key={hash}>
                   <p className="key-line">
-                    <span className="fine">Key hash</span> <code>{hash}</code> <Copy text={hash} />
+                    <span className="fine">{t("mvKeyHash")}</span> <code>{hash}</code> <Copy text={hash} />
                   </p>
                   {apiKeyAddress(hash) && (
                     <p className="key-line">
-                      <span className="fine">Its wallet</span> <code>{apiKeyAddress(hash)}</code>{" "}
+                      <span className="fine">{t("mvItsWallet")}</span> <code>{apiKeyAddress(hash)}</code>{" "}
                       <Copy text={apiKeyAddress(hash)!} />
                     </p>
                   )}
@@ -590,25 +558,19 @@ export function ManageVault() {
               ))}
           </div>
           <Action kind="plain" onClick={makeApiKey} why={notKeysOwner}>
-            {apiKeys.length === 0 ? "Create API key" : "Rotate API key"}
+            {apiKeys.length === 0 ? t("mvCreateKey") : t("mvRotateKey")}
           </Action>
         </div>
         {fresh && (
           <div className="secret" role="alert">
-            <strong>Your new API key</strong>
-            <p>
-              Copy it now. It is shown this once and is not stored anywhere: not in this browser, and not on any
-              server. If you lose it, rotate the key.
-            </p>
+            <strong>{t("mvNewKey")}</strong>
+            <p>{t("mvNewKeyNote")}</p>
             <pre className="secret-value">CASHIER_API_KEY={fresh.apiKey}</pre>
             <div className="row">
-              <Copy text={`CASHIER_API_KEY=${fresh.apiKey}`} label="Copy the line" />
-              <Copy text={fresh.apiKey} label="Copy the key only" />
+              <Copy text={`CASHIER_API_KEY=${fresh.apiKey}`} label={t("mvCopyLine")} />
+              <Copy text={fresh.apiKey} label={t("mvCopyKey")} />
             </div>
-            <p>
-              The key has its own wallet, which pays the transaction fee and the {ada(TICKET_DEPOSIT)} tADA deposit of
-              each claim it places. Send it some tADA before your server starts:
-            </p>
+            <p>{t("mvKeyWallet", { amount: ada(TICKET_DEPOSIT) })}</p>
             <p className="key-line">
               <code>{fresh.address}</code> <Copy text={fresh.address} />
             </p>
@@ -621,7 +583,7 @@ export function ManageVault() {
                   bump((n) => n + 1);
                 }}
               >
-                I have saved it
+                {t("mvSaved")}
               </button>
             </div>
           </div>

@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 
 import { useApp } from "../app";
 import { ada, amount, percent, tokenLabel } from "../format";
-import { English, type I18n, useI18n } from "../i18n";
+import { type I18n, useI18n } from "../i18n";
 import { serviceFee } from "../fees";
 import { closedVaults, createdBy, forgetVault, savedVaults } from "../storage";
 import { ManageVault } from "./ManageVault";
@@ -284,12 +284,7 @@ function VaultDetails() {
       {more && (
       <>
       {/* Each vault gets fresh forms: nothing typed for another one carries over. */}
-      {/* The forms that run the vault are still in English. */}
-      {admin && (
-        <English>
-          <ManageVault key={scripts.cashier.hash} />
-        </English>
-      )}
+      {admin && <ManageVault key={scripts.cashier.hash} />}
       <Card
         title={t("vtDetails")}
         tip={t("vtDetailsTip")}
