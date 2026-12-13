@@ -66,10 +66,11 @@ export const intakeOf = (paused: boolean, closingEnds: number | null, now: numbe
 
 /** Whether a vault is taking new claims, as a coloured mark. */
 export function IntakeStatus({ intake }: { intake: Intake }) {
+  const { t } = useI18n();
   return (
     <span className={`status status-${{ open: "on", paused: "paused", closed: "off" }[intake]}`} role="status">
       <span className="status-dot" aria-hidden="true" />
-      {{ open: "Intaking claims", paused: "Claim intake paused", closed: "Claim intake closed" }[intake]}
+      {t(({ open: "intakeOpen", paused: "intakePaused", closed: "intakeClosed" } as const)[intake])}
     </span>
   );
 }

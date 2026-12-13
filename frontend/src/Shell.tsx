@@ -158,11 +158,14 @@ export function Shell() {
             </main>
           ) : (
             <main>
-              <English>
-                {tab === "vault" && <VaultView />}
-                {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
-                {tab === "member" && <LearnView />}
-              </English>
+              {tab === "vault" && <VaultView />}
+              {/* Creating a vault and the desk's guides are still in English. */}
+              {tab !== "vault" && (
+                <English>
+                  {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
+                  {tab === "member" && <LearnView />}
+                </English>
+              )}
             </main>
           )}
 

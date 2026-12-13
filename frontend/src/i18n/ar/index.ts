@@ -5,6 +5,7 @@ import { delegation } from "./delegation";
 import { learn } from "./learn";
 import { quote } from "./quote";
 import { trade } from "./trade";
+import { vault } from "./vault";
 import { wallet } from "./wallet";
 
-export const ar: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn };
+export const ar: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault };
