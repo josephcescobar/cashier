@@ -17,6 +17,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useApp } from "../app";
 import { networkId, POLL_MS } from "../env";
 import { ada, amount, errorText, short, tokenLabel } from "../format";
+import { useI18n } from "../i18n";
 import type { Connected } from "../wallets";
 import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
 
@@ -57,6 +58,7 @@ type Reading = { pool: Pool; terms: Terms; tickets: TicketUtxo[]; lovelace: bigi
 
 export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () => void }) {
   const { chain, wallets, run, send, now, busy } = useApp();
+  const { t, rich } = useI18n();
   const [session, setSessionState] = useState(kept.session);
   const [points, setPointsState] = useState(kept.points);
   const [settled, setSettledState] = useState(kept.settled);
@@ -97,8 +99,8 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
       // here, Manage Vault or Auto fill.
       const inQueue = new Map(
         tickets
-          .filter((t) => t.ticket.memberRef === MEMBER_REF)
-          .map((t) => [t.ticket.number, { amount: t.ticket.amount, cancelled: t.ticket.status === "cancelled" }] as const),
+          .filter((claim) => claim.ticket.memberRef === MEMBER_REF)
+          .map((claim) => [claim.ticket.number, { amount: claim.ticket.amount, cancelled: claim.ticket.status === "cancelled" }] as const),
       );
       const left = [...kept.seen].filter(([number]) => !inQueue.has(number) && number < pool.state.nextToServe);
       if (left.length > 0) {
@@ -135,12 +137,12 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
       const apiKey = keyText.trim();
       // A key that cannot be read says so without repeating what was pasted.
       const wallet = await openApiKey({ apiKey, networkId, provider: chain.provider }).catch(() => {
-        throw new Error("That is not a Cashier API key. Check that all of it was pasted.");
+        throw new Error(t("csNotKey"));
       });
       const found = await vaultOfApiKey(chain, apiKey);
       const address = await wallet.getChangeAddress();
       setSession({
-        signer: { role: "business", label: "API key", wallet, address, keyHash: paymentKeyHash(address) },
+        signer: { role: "business", label: t("mvApiKey"), wallet, address, keyHash: paymentKeyHash(address) },
         vault: found.vault,
         name: found.name,
       });
@@ -163,42 +165,30 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
 
   if (session === null || vault === null || signer === null) {
     return (
-      <Card title="Claim simulator">
-        <p>
-          Test the claim process end to end. The simulator plays a member of your rewards programme and places real
-          claims on the test network against your vault, signed with the vault's API key exactly as your server would.
-        </p>
-        <p className="muted">
-          The member and their points are made up. The vault, the claims in its queue and the payouts are real, on the
-          test network.
-        </p>
-        <h3>Before you begin</h3>
+      <Card title={t("lvSimulator")}>
+        <p>{t("csIntro")}</p>
+        <p className="muted">{t("csMadeUp")}</p>
+        <h3>{t("sgBefore")}</h3>
         <ul className="plain">
-          <li>A vault with funds in it, and its API key (My Vaults → Manage Vault → Keys).</li>
-          <li>
-            A few tADA in the API key's wallet: each claim holds a 2 tADA deposit, returned with the payout, and pays
-            a network fee.
-          </li>
+          <li>{t("csNeed1")}</li>
+          <li>{t("csNeed2")}</li>
         </ul>
         <form className="key-form" onSubmit={(e) => void connect(e)}>
           <input
             type="password"
             autoComplete="off"
             spellCheck={false}
-            aria-label="The vault's API key"
-            placeholder="Paste the vault's API key"
+            aria-label={t("mvKeyAria")}
+            placeholder={t("mvKeyPlaceholder")}
             value={keyText}
             onChange={(e) => setKeyText(e.target.value)}
           />
           <button type="submit" className="button primary" disabled={chain === null || connecting || keyText.trim() === ""}>
-            {connecting ? "Finding the vault…" : "Start the simulator"}
+            {connecting ? t("csFinding") : t("csStart")}
           </button>
         </form>
         {keyProblem && <p className="warn">{keyProblem}</p>}
-        <p className="fine">
-          The key stays in this page's memory to sign claims, and is forgotten when you stop the simulator or reload the
-          page. It is not saved in your browser and is not sent to us.
-        </p>
+        <p className="fine">{t("csKeyNote")}</p>
       </Card>
     );
   }
@@ -211,7 +201,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
   const memberPoints = points ?? 0n;
 
   // The member's claims still in the queue, read live from the vault.
-  const mine = (reading?.tickets ?? []).filter((t) => t.ticket.memberRef === MEMBER_REF);
+  const mine = (reading?.tickets ?? []).filter((claim) => claim.ticket.memberRef === MEMBER_REF);
 
   const state = reading?.pool.state ?? null;
   const closingEnds = state?.closingSince == null ? null : Number(state.closingSince) + deployment.closingPeriod;
@@ -226,30 +216,30 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
   try {
     paymentKeyHash(payout.trim());
   } catch {
-    payoutProblem = "enter a Cardano test-network address";
+    payoutProblem = t("csWhyAddress");
   }
   const whyNot =
     reading === null
-      ? "reading the vault"
+      ? t("csWhyReading")
       : intake !== "open"
         ? intake === "paused"
-          ? "the vault has paused new claims"
-          : "the vault is closed to new claims"
+          ? t("csWhyPaused")
+          : t("csWhyClosed")
         : asked === null || asked <= 0n
-          ? "enter the points to cash out"
+          ? t("csWhyPoints")
           : asked > memberPoints
-            ? `the member has ${pts(memberPoints)} points`
+            ? t("csWhyHas", { points: pts(memberPoints) })
             : pays === null || pays <= 0n
-              ? "too few points to pay anything"
+              ? t("csWhyTooFew")
               : pays > limit
-                ? `over the limit of ${coin(limit)} ${token} per claim right now`
-                : (payoutProblem ?? (reading.lovelace < LOW_LOVELACE ? "the API key's wallet needs tADA" : null));
+                ? t("csWhyOver", { max: coin(limit), token })
+                : (payoutProblem ?? (reading.lovelace < LOW_LOVELACE ? t("csWhyKeyAda") : null));
 
-  const waitingMine = mine.filter((t) => t.ticket.status === "waiting").length;
+  const waitingMine = mine.filter((claim) => claim.ticket.status === "waiting").length;
   const overFrequency = reading !== null && BigInt(waitingMine) >= reading.terms.claimsPerCycle;
 
   const cashOut = () =>
-    void run("Cash out", async (report) => {
+    void run(t("drCashOut"), async (report) => {
       const placed = await vault.place(signer.wallet, {
         points: asked!,
         payout: payout.trim(),
@@ -257,7 +247,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
         approvalKeyHash: signer.keyHash,
       });
       await send(
-        `Simulator: claim #${placed.ticket.number} placed for ${coin(placed.ticket.amount)} ${token}`,
+        t("csPlaced", { number: String(placed.ticket.number), amount: coin(placed.ticket.amount), token }),
         placed.built,
         [signer],
         report,
@@ -267,44 +257,41 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
       setPointsText("");
     });
 
-  const head = reading?.tickets.find((t) => t.ticket.number === state?.nextToServe) ?? null;
+  const head = reading?.tickets.find((claim) => claim.ticket.number === state?.nextToServe) ?? null;
   const serveNext = () =>
-    void run("Serve the queue", async (report) => {
+    void run(t("csServeBusy"), async (report) => {
       if (head === null) return;
       if (head.ticket.status === "waiting") {
         const paid = await vault.pay(signer.wallet, signer.keyHash);
-        await send(`Simulator: claim #${paid.ticket.number} paid, ${coin(paid.ticket.amount)} ${token}`, paid.built, [signer], report);
+        await send(t("csPaid", { number: String(paid.ticket.number), amount: coin(paid.ticket.amount), token }), paid.built, [signer], report);
       } else {
         const skipped = await vault.skip(signer.wallet, signer.keyHash);
-        await send(`Simulator: cancelled claim #${skipped.ticket.number} cleared from the queue`, skipped.built, [signer], report);
+        await send(t("csCleared", { number: String(skipped.ticket.number) }), skipped.built, [signer], report);
       }
     });
 
   // A member cancels with the key of their payout address: possible here when that is the connected wallet.
   const member = wallets.business;
-  const cancel = (t: TicketUtxo) =>
-    void run("Cancel claim", async (report) => {
-      await send(`Simulator: member cancelled claim #${t.ticket.number}`, await vault.cancel(member!.wallet, t.ticket.number), [member!], report);
+  const cancel = (claim: TicketUtxo) =>
+    void run(t("csCancelBusy"), async (report) => {
+      await send(t("csCancelled", { number: String(claim.ticket.number) }), await vault.cancel(member!.wallet, claim.ticket.number), [member!], report);
       // As a platform would: the points come back to the member.
-      setPoints((kept.points ?? 0n) + t.ticket.points);
+      setPoints((kept.points ?? 0n) + claim.ticket.points);
     });
 
   return (
     <>
       <Card
-        title="Claim simulator"
+        title={t("lvSimulator")}
         aside={
           <button type="button" className="link" onClick={disconnect}>
-            Stop the simulator
+            {t("csStop")}
           </button>
         }
       >
-        <p>
-          Connected to <strong>{session.name}</strong>. Claims placed below are real, on the test network, and signed
-          with the vault's API key as your server would sign them.
-        </p>
+        <p>{rich("csConnected", { name: session.name })}</p>
         <div className="wallet-line">
-          <span className="chip">API key's wallet</span>
+          <span className="chip">{t("csKeyWallet")}</span>
           <Ident value={signer.address} keep={12} />
           <span>
             <strong>{reading ? ada(reading.lovelace) : "…"}</strong> tADA
@@ -312,17 +299,20 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
         </div>
         {reading !== null && reading.lovelace < LOW_LOVELACE && (
           <p className="warn">
-            The API key's wallet needs tADA to place and pay claims. Send it at least 10 from your own wallet or the{" "}
-            <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
-              Cardano testnet faucet
-            </a>
-            . <Copy text={signer.address} label="Copy its address" />
+            {rich("csNeedsAda", {
+              a: (words) => (
+                <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
+                  {words}
+                </a>
+              ),
+              copy: <Copy text={signer.address} label={t("csCopyAddress")} />,
+            })}
           </p>
         )}
-        {readProblem && <p className="warn">The vault could not be read: {readProblem}</p>}
+        {readProblem && <p className="warn">{t("csReadProblem", { problem: readProblem })}</p>}
       </Card>
 
-      <section className="demo-site" aria-label="Demo Rewards, a simulated rewards site">
+      <section className="demo-site" aria-label={t("csAria")}>
         <header className="demo-top">
           <div className="demo-brand">
             <span className="demo-mark" aria-hidden="true" />
@@ -330,112 +320,113 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
           </div>
           <div className="demo-member">
             <span className="demo-avatar" aria-hidden="true">DM</span>
-            Demo Member
+            {t("drMember")}
           </div>
         </header>
 
         <div className="demo-body">
           <div className="demo-hero">
             <div>
-              <p className="demo-eyebrow">Your points</p>
+              <p className="demo-eyebrow">{t("drYourPoints")}</p>
               <p className="demo-points">{pts(memberPoints)}</p>
-              <p className="muted">
-                {reading ? `Worth ${coin(worth)} ${token} at today's vault claim value` : "Reading the vault…"}
-              </p>
+              <p className="muted">{reading ? t("drWorth", { amount: coin(worth), token }) : t("csReadingVault")}</p>
             </div>
             <button
               type="button"
               className="button plain"
               onClick={() => setPoints(memberPoints + TOP_UP_POINTS * 10n ** BigInt(units.pointDecimals))}
             >
-              Earn {amount(TOP_UP_POINTS)} points
+              {t("csEarn", { count: amount(TOP_UP_POINTS) })}
             </button>
           </div>
 
-          <Card title="Funds behind your points" aside={intake && <IntakeStatus intake={intake} />}>
-            <p className="muted">Read live from the vault, as your platform would show them (integration guide, step 6).</p>
+          <Card title={t("drFunds")} aside={intake && <IntakeStatus intake={intake} />}>
+            <p className="muted">{t("csFundsText")}</p>
             <div className="stats">
-              <Stat label="Vault Balance" value={reading ? coin(reading.pool.balance) : "…"} note={token} />
-              <Stat label="Available" value={reading ? coin(reading.pool.available) : "…"} note="not yet promised to a claim" />
-              <Stat label="Max USD per claim" value={reading ? coin(limit) : "…"} note={token} />
+              <Stat label={t("vtBalance")} value={reading ? coin(reading.pool.balance) : "…"} note={token} />
+              <Stat label={t("vtAvailable")} value={reading ? coin(reading.pool.available) : "…"} note={t("drNotPromised")} />
+              <Stat label={t("vtMaxPerClaim")} value={reading ? coin(limit) : "…"} note={token} />
               <Stat
-                label="Claims on Queue"
-                value={reading ? reading.tickets.filter((t) => t.ticket.status === "waiting").length : "…"}
-                note={reading ? `${coin(reading.pool.state.waitingTotal)} ${token} in total` : undefined}
+                label={t("vtQueue")}
+                value={reading ? reading.tickets.filter((claim) => claim.ticket.status === "waiting").length : "…"}
+                note={reading ? t("vtQueueNote", { amount: coin(reading.pool.state.waitingTotal), token }) : undefined}
               />
             </div>
           </Card>
 
-          <Card title="Cash out">
+          <Card title={t("drCashOut")}>
             <div className="grid">
-              <Field label="Points to cash out" hint={pays !== null && pays > 0n ? `You receive ${coin(pays)} ${token}` : undefined}>
+              <Field label={t("drPointsToCash")} hint={pays !== null && pays > 0n ? t("drYouReceive", { amount: coin(pays), token }) : undefined}>
                 <input inputMode="decimal" value={pointsText} onChange={(e) => setPointsText(e.target.value)} placeholder="500" />
               </Field>
               <Field
-                label="Pay to (Cardano address)"
-                hint={payout.trim() === "" ? "The member's wallet address" : (payoutProblem ?? undefined)}
+                label={t("drPayTo")}
+                hint={payout.trim() === "" ? t("csMemberAddress") : (payoutProblem ?? undefined)}
               >
                 <input value={payout} onChange={(e) => setPayout(e.target.value)} placeholder="addr_test1…" spellCheck={false} />
               </Field>
             </div>
             <div className="row">
               <Action why={whyNot} onClick={cashOut}>
-                Cash out
+                {t("drCashOut")}
               </Action>
               {member && payout.trim() !== member.address && (
                 <button type="button" className="link" onClick={() => setPayout(member.address)}>
-                  Use my connected wallet's address
+                  {t("csUseMine")}
                 </button>
               )}
             </div>
             {reading && (
               <p className="fine">
-                The terms allow up to {coin(limit)} {token} per claim right now, {amount(Number(reading.terms.claimsPerCycle))}{" "}
-                claim(s) every {amount(Number(reading.terms.cycleDays))} day(s).
-                {overFrequency &&
-                  " This member is already at that limit. A real platform would refuse the next claim; the simulator lets it through so you can fill the queue."}
+                {t("csTerms", {
+                  max: coin(limit),
+                  token,
+                  claims: amount(Number(reading.terms.claimsPerCycle)),
+                  days: amount(Number(reading.terms.cycleDays)),
+                })}
+                {overFrequency && ` ${t("csOverFrequency")}`}
               </p>
             )}
           </Card>
 
-          <Card title="Your claims" aside={<span className="chip">{mine.length + settled.length}</span>}>
+          <Card title={t("drYourClaims")} aside={<span className="chip">{mine.length + settled.length}</span>}>
             {mine.length + settled.length === 0 ? (
-              <p className="muted">No claims yet. Cash out some points above.</p>
+              <p className="muted">{t("csNoClaims")}</p>
             ) : (
               <table>
                 <thead>
                   <tr>
-                    <th>Claim</th>
-                    <th className="num">Amount</th>
-                    <th>Pays to</th>
-                    <th>Status</th>
+                    <th>{t("vtColClaim")}</th>
+                    <th className="num">{t("vtColAmount")}</th>
+                    <th>{t("drPaysTo")}</th>
+                    <th>{t("vtColStatus")}</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {mine.map((t) => {
-                    const ahead = (reading?.tickets ?? []).filter((o) => o.ticket.number < t.ticket.number).length;
-                    const canCancel = member !== undefined && paymentKeyHash(t.ticket.payout) === member.keyHash;
+                  {mine.map((claim) => {
+                    const ahead = (reading?.tickets ?? []).filter((o) => o.ticket.number < claim.ticket.number).length;
+                    const canCancel = member !== undefined && paymentKeyHash(claim.ticket.payout) === member.keyHash;
                     return (
-                      <tr key={String(t.ticket.number)}>
-                        <td>#{String(t.ticket.number)}</td>
+                      <tr key={String(claim.ticket.number)}>
+                        <td>#{String(claim.ticket.number)}</td>
                         <td className="num">
-                          {coin(t.ticket.amount)} {token}
+                          {coin(claim.ticket.amount)} {token}
                         </td>
                         <td>
-                          <code title={t.ticket.payout}>{short(t.ticket.payout, 8)}</code>
+                          <code title={claim.ticket.payout}>{short(claim.ticket.payout, 8)}</code>
                         </td>
                         <td>
-                          {t.ticket.status === "cancelled"
-                            ? "Cancelled, waiting to be cleared"
+                          {claim.ticket.status === "cancelled"
+                            ? t("csCancelledWaiting")
                             : ahead === 0
-                              ? "Next to be paid"
-                              : `In line, ${ahead} ahead of you`}
+                              ? t("mvLineNext")
+                              : t("drInLine", { count: ahead })}
                         </td>
                         <td>
-                          {t.ticket.status === "waiting" && (
-                            <Action kind="plain" why={canCancel ? null : "pays to another wallet"} onClick={() => cancel(t)}>
-                              Cancel
+                          {claim.ticket.status === "waiting" && (
+                            <Action kind="plain" why={canCancel ? null : t("csWhyOtherWallet")} onClick={() => cancel(claim)}>
+                              {t("csCancel")}
                             </Action>
                           )}
                         </td>
@@ -451,7 +442,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
                       <td />
                       <td>
                         <span className={s.outcome === "paid" ? "chip chip-ok" : "chip"}>
-                          {s.outcome === "paid" ? "Paid" : "Cancelled"}
+                          {s.outcome === "paid" ? t("csPaidChip") : t("vtCancelled")}
                         </span>
                       </td>
                       <td />
@@ -460,48 +451,42 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
                 </tbody>
               </table>
             )}
-            <p className="fine">
-              A member cancels with their own wallet. Here that works when the claim pays to the wallet connected on this
-              page.
-            </p>
+            <p className="fine">{t("csCancelNote")}</p>
           </Card>
         </div>
       </section>
 
-      <Card title="Your server" tip="What your platform does behind the member's page: it pays the queue, in order.">
-        <p className="muted">
-          Pay the claim at the head of the queue with the API key, as your server would (integration guide, step 8). You
-          can also pay from My Vaults → Manage Vault → Claims Queue, or let Auto fill do it.
-        </p>
+      <Card title={t("csServer")} tip={t("csServerTip")}>
+        <p className="muted">{t("csServerText")}</p>
         <div className="row">
           <Action
             onClick={serveNext}
             why={
               reading === null
-                ? "reading the vault"
+                ? t("csWhyReading")
                 : head === null
-                  ? "the queue is empty"
+                  ? t("csWhyEmpty")
                   : head.ticket.status === "waiting" &&
                       reading.pool.balance - reading.pool.state.feesOwed <
                         head.ticket.amount + payFee(head.ticket.amount, deployment.payFeeBps)
-                    ? "the vault cannot pay the next claim yet: fund it"
+                    ? t("csWhyFund")
                     : null
             }
           >
             {head === null
-              ? "Pay the next claim"
+              ? t("csPayNext")
               : head.ticket.status === "waiting"
-                ? `Pay claim #${head.ticket.number}: ${coin(head.ticket.amount)} ${token}`
-                : `Clear cancelled claim #${head.ticket.number}`}
+                ? t("csPayClaim", { number: String(head.ticket.number), amount: coin(head.ticket.amount), token })
+                : t("csClear", { number: String(head.ticket.number) })}
           </Action>
           <button type="button" className="link" onClick={onOpenIntegration}>
-            Open the integration guide
+            {t("csOpenGuide")}
           </button>
         </div>
         <p className="fine">
           {reading
-            ? `${reading.tickets.length} claim(s) in the queue, ${coin(reading.pool.state.waitingTotal)} ${token} waiting in total. A paid claim's ${token} arrives at its payout address with the claim's 2 tADA deposit.`
-            : "Reading the queue…"}
+            ? t("csQueueNote", { count: reading.tickets.length, amount: coin(reading.pool.state.waitingTotal), token })
+            : t("csReadingQueue")}
         </p>
       </Card>
     </>

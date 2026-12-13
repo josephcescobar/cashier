@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { LanguageProvider, loadMessages } from "../i18n";
 import { LANGUAGES } from "../i18n/languages";
 import { BusinessView, CreationSteps } from "./BusinessView";
+import { ClaimSimulator } from "./ClaimSimulator";
+import { DemoRewards } from "./DemoRewards";
 import { IntegrationGuide } from "./IntegrationGuide";
 import { SetupGuide } from "./SetupGuide";
 import { VaultView } from "./VaultView";
@@ -19,14 +21,19 @@ const API_KEY = "b2".repeat(28);
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 12, 12);
 
-const fake = vi.hoisted(() => ({ app: {} as Record<string, unknown>, open: false, setup: null as unknown }));
+const fake = vi.hoisted(() => ({ app: {} as Record<string, unknown>, open: false, setup: null as unknown, nulls: [] as unknown[] }));
 vi.mock("../app", () => ({ useApp: () => fake.app }));
 vi.mock("../storage", async (original) => ({ ...(await original<typeof import("../storage")>()), loadSetup: () => fake.setup }));
 // Most of the screen is behind a heading that opens it. With `fake.open`,
 // everything that starts closed starts open, so its words are rendered too.
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
-  const useState = (initial: unknown) => react.useState(initial === false && fake.open ? true : initial);
+  // `fake.nulls` stands in, in order, for what a screen starts without: the
+  // claim simulator keeps its vault in its own state, and starts with none.
+  const useState = (initial: unknown) =>
+    initial === null && fake.nulls.length > 0
+      ? react.useState(fake.nulls.shift())
+      : react.useState(initial === false && fake.open ? true : initial);
   return { ...react, default: { ...react, useState }, useState };
 });
 
@@ -46,8 +53,11 @@ const deployment = {
 
 const terms = { rateNum: 1n, rateDen: 10n, lowBalanceLevel: 2_500n, maxClaimAtLow: 25n, claimsPerCycle: 2n, cycleDays: 7n };
 
-const ticket = (number: number, amount: bigint, status: "waiting" | "cancelled") => ({
-  ticket: { number: BigInt(number), amount, points: amount * 10n, payout: deployment.feeAddress, status, memberRef: "c0ffee" },
+/** The claim simulator's made-up member, as its claims name them: "simulator-member" in hex. */
+const SIMULATED = Array.from("simulator-member", (ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+
+const ticket = (number: number, amount: bigint, status: "waiting" | "cancelled", memberRef = "c0ffee") => ({
+  ticket: { number: BigInt(number), amount, points: amount * 10n, payout: deployment.feeAddress, status, memberRef },
 });
 
 const script = (seed: string) => ({ hash: seed.repeat(28), address: deployment.feeAddress, policyId: seed.repeat(28), unit: seed.repeat(28) });
@@ -132,14 +142,36 @@ vi.mock("react-dom", async (original) => ({ ...(await original<typeof import("re
 /** A creation that stopped after its first step. */
 const SETUP = { name: "Rewards vault", coin: "tUSDCx", keys: {}, terms: {}, seedUtxo: deployment.seedUtxo };
 
+/** The claim simulator with a vault connected: what its state holds, in the order it asks for it. */
+const SIMULATING = (lovelace: bigint) => [
+  { signer: { role: "business", label: "API key", wallet: {}, address: deployment.feeAddress, keyHash: KEY }, vault: STATES.active.vault, name: "Rewards vault" },
+  5_000n,
+  null,
+  {
+    pool: STATES.active.data.pool,
+    terms,
+    tickets: [ticket(5, 100n, "waiting", SIMULATED), ticket(6, 200n, "waiting"), ticket(7, 50n, "cancelled", SIMULATED), ticket(8, 20n, "waiting", SIMULATED)],
+    lovelace,
+  },
+  null,
+];
+
 /** Every screen, by name: the app behind it and what is drawn. */
-const SCREENS: Record<string, { app: Record<string, unknown>; setup?: unknown; draw: () => ReactNode }> = {
+const SCREENS: Record<string, { app: Record<string, unknown>; setup?: unknown; nulls?: unknown[]; draw: () => ReactNode }> = {
   ...Object.fromEntries(Object.entries(STATES).map(([name, state]) => [name, { app: state, draw: () => <VaultView /> }])),
   create: { app: STATES.active, draw: () => <BusinessView onCreated={() => undefined} /> },
   createNoWallet: { app: { ...STATES.active, wallets: {}, balances: {} }, draw: () => <BusinessView onCreated={() => undefined} /> },
   finish: { app: STATES.active, setup: SETUP, draw: () => <BusinessView onCreated={() => undefined} /> },
   setupGuide: { app: STATES.active, draw: () => <SetupGuide onOpenIntegration={() => undefined} /> },
   integrationGuide: { app: STATES.active, draw: () => <IntegrationGuide onOpenSetup={() => undefined} /> },
+  demoRewards: { app: STATES.active, draw: () => <DemoRewards onOpenIntegration={() => undefined} /> },
+  simulator: { app: STATES.active, draw: () => <ClaimSimulator onOpenIntegration={() => undefined} /> },
+  simulating: { app: STATES.active, nulls: SIMULATING(3_000_000n), draw: () => <ClaimSimulator onOpenIntegration={() => undefined} /> },
+  simulatingShort: {
+    app: { ...STATES.short, wallets: {} },
+    nulls: SIMULATING(50_000_000n),
+    draw: () => <ClaimSimulator onOpenIntegration={() => undefined} />,
+  },
   ...Object.fromEntries(
     (["prepare", "sign", "submit", "confirm"] as const).map((phase, i) => [
       `steps-${phase}`,
@@ -148,17 +180,18 @@ const SCREENS: Record<string, { app: Record<string, unknown>; setup?: unknown; d
   ),
 };
 /** A screen that is short by nature. */
-const SHORT = /^steps-/;
+const SHORT = /^steps-|^simulator$/;
 
 async function screen(lang: (typeof LANGUAGES)[number]["code"], name: string) {
   await loadMessages(lang);
-  const { app, setup, draw } = SCREENS[name]!;
+  const { app, setup, nulls, draw } = SCREENS[name]!;
   fake.app = app;
   fake.setup = setup ?? null;
   // Once as it opens, and once with every section, tip and form open.
   return [false, true]
     .map((open) => {
       fake.open = open;
+      fake.nulls = [...(nulls ?? [])];
       return renderToStaticMarkup(<LanguageProvider opening={lang}>{draw()}</LanguageProvider>);
     })
     .join("\n");
@@ -168,7 +201,7 @@ async function screen(lang: (typeof LANGUAGES)[number]["code"], name: string) {
 const SAME_EVERYWHERE = /<pre>[\s\S]*?<\/pre>|<code[^>]*>[^<]*<\/code>|<span lang="en" dir="ltr">[^<]*<\/span>/g;
 
 /** Names that are the same in every language. */
-const NAMES = /\b(Over the Counter|Demeter|Blockfrost|[Pp]reprod|TypeScript|GitHub|SDK|JSON|README|tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
+const NAMES = /\b(Over the Counter|USDCx|USDM|addr_test\S*|Demo Rewards|Demeter|Blockfrost|[Pp]reprod|TypeScript|GitHub|SDK|JSON|README|tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
 
 describe("the Cash Out Desk's screens", () => {
   for (const { code } of LANGUAGES) {

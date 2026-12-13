@@ -1,4 +1,5 @@
-import { c, Reference } from "./guide";
+import { useI18n } from "../i18n";
+import { Reference } from "./guide";
 import { Card, Stat } from "./parts";
 
 // Demo Rewards: an illustration of what a member of a business's rewards
@@ -24,20 +25,16 @@ function Shown({ label, value, hint }: { label: string; value: string; hint: str
 
 /** `onOpenIntegration` opens the platform integration guide, which builds what this page shows. */
 export function DemoRewards({ onOpenIntegration }: { onOpenIntegration: () => void }) {
+  const { t, rich, span } = useI18n();
+  const step = (number: number) => t("drStepN", { number });
   return (
     <>
-      <Card title="Demo rewards site">
-        <p>
-          This is an example of what your members could see on your own rewards site once it is connected to your
-          vault. It shows the member's side of a cash out, from their points to their payout.
-        </p>
-        <p className="muted">
-          The page below is an illustration. Its figures are samples, and it is not connected to a wallet or a vault.
-          The table that follows it explains how to build each part on your platform.
-        </p>
+      <Card title={t("lvDemo")}>
+        <p>{t("drIntro")}</p>
+        <p className="muted">{t("drNote")}</p>
       </Card>
 
-      <section className="demo-site" aria-label="Demo Rewards, an example rewards site">
+      <section className="demo-site" aria-label={t("drAria")}>
         <header className="demo-top">
           <div className="demo-brand">
             <span className="demo-mark" aria-hidden="true" />
@@ -45,62 +42,56 @@ export function DemoRewards({ onOpenIntegration }: { onOpenIntegration: () => vo
           </div>
           <div className="demo-member">
             <span className="demo-avatar" aria-hidden="true">DM</span>
-            Demo Member
+            {t("drMember")}
           </div>
         </header>
 
         <div className="demo-body">
           <div className="demo-hero">
             <div>
-              <p className="demo-eyebrow">Your points</p>
+              <p className="demo-eyebrow">{t("drYourPoints")}</p>
               <p className="demo-points">5,000</p>
-              <p className="muted">Worth 500 {TOKEN} at today's vault claim value</p>
+              <p className="muted">{t("drWorth", { amount: "500", token: TOKEN })}</p>
             </div>
           </div>
 
           <Card
-            title="Funds behind your points"
+            title={t("drFunds")}
             aside={
               <span className="status status-on">
                 <span className="status-dot" aria-hidden="true" />
-                Accepting cash outs
+                {t("drAccepting")}
               </span>
             }
           >
-            <p className="muted">
-              Your points are backed by funds held in a vault on the Cardano blockchain. These figures are read live
-              from the vault, and anyone can verify them.
-            </p>
+            <p className="muted">{t("drFundsText")}</p>
             <div className="stats">
-              <Stat label="Vault Balance" value="10,000" note={TOKEN} />
-              <Stat label="Available" value="9,850" note="not yet promised to a claim" />
-              <Stat label="Max USD per claim" value="98.5" note={TOKEN} />
-              <Stat label="Claims on Queue" value="2" note={`150 ${TOKEN} in total`} />
+              <Stat label={t("vtBalance")} value="10,000" note={TOKEN} />
+              <Stat label={t("vtAvailable")} value="9,850" note={t("drNotPromised")} />
+              <Stat label={t("vtMaxPerClaim")} value="98.5" note={TOKEN} />
+              <Stat label={t("vtQueue")} value="2" note={t("vtQueueNote", { amount: "150", token: TOKEN })} />
             </div>
           </Card>
 
-          <Card title="Cash out">
+          <Card title={t("drCashOut")}>
             <div className="grid">
-              <Shown label="Points to cash out" value="500" hint={`You receive 50 ${TOKEN}`} />
-              <Shown label="Pay to (Cardano address)" value={ADDRESS} hint="The address of your Cardano wallet" />
+              <Shown label={t("drPointsToCash")} value="500" hint={t("drYouReceive", { amount: "50", token: TOKEN })} />
+              <Shown label={t("drPayTo")} value={ADDRESS} hint={t("drPayToHint")} />
             </div>
             <div className="row">
-              <span className="button primary demo-button">Cash out</span>
+              <span className="button primary demo-button">{t("drCashOut")}</span>
             </div>
-            <p className="fine">
-              You can cash out up to 98.5 {TOKEN} at a time, once every 7 days. Cash outs are paid in the order they
-              are received, each one in full.
-            </p>
+            <p className="fine">{t("drLimitNote", { max: "98.5", token: TOKEN, days: span(7, "day") })}</p>
           </Card>
 
-          <Card title="Your claims" aside={<span className="chip">1</span>}>
+          <Card title={t("drYourClaims")} aside={<span className="chip">1</span>}>
             <table>
               <thead>
                 <tr>
-                  <th>Claim</th>
-                  <th className="num">Amount</th>
-                  <th>Pays to</th>
-                  <th>Status</th>
+                  <th>{t("vtColClaim")}</th>
+                  <th className="num">{t("vtColAmount")}</th>
+                  <th>{t("drPaysTo")}</th>
+                  <th>{t("vtColStatus")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -110,99 +101,65 @@ export function DemoRewards({ onOpenIntegration }: { onOpenIntegration: () => vo
                   <td>
                     <code>{ADDRESS}</code>
                   </td>
-                  <td>In line, 2 ahead of you</td>
+                  <td>{t("drInLine", { count: 2 })}</td>
                 </tr>
               </tbody>
             </table>
           </Card>
 
-          <Card title="Activity">
+          <Card title={t("drActivity")}>
             <ul className="demo-activity">
               <li>
-                <time>Today</time>
-                <span>Cashed out 50 {TOKEN} (claim #12)</span>
-                <span className="demo-minus">−500 pts</span>
+                <time>{t("drToday")}</time>
+                <span>{t("drCashedOut", { amount: "50", token: TOKEN, number: "12" })}</span>
+                <span className="demo-minus">−{t("drPts", { count: "500" })}</span>
               </li>
               <li>
-                <time>3 days ago</time>
-                <span>Points earned</span>
-                <span className="demo-plus">+1,000 pts</span>
+                <time>{t("dr3Days")}</time>
+                <span>{t("drEarned")}</span>
+                <span className="demo-plus">+{t("drPts", { count: "1,000" })}</span>
               </li>
               <li>
-                <time>Last week</time>
-                <span>
-                  Claim #7 paid: 25 {TOKEN} sent to {ADDRESS}
-                </span>
+                <time>{t("drLastWeek")}</time>
+                <span>{t("drClaimPaid", { number: "7", amount: "25", token: TOKEN, address: ADDRESS })}</span>
                 <span />
               </li>
               <li>
-                <time>Last week</time>
-                <span>Cashed out 25 {TOKEN} (claim #7)</span>
-                <span className="demo-minus">−250 pts</span>
+                <time>{t("drLastWeek")}</time>
+                <span>{t("drCashedOut", { amount: "25", token: TOKEN, number: "7" })}</span>
+                <span className="demo-minus">−{t("drPts", { count: "250" })}</span>
               </li>
             </ul>
           </Card>
 
-          <Card title="How cashing out works">
+          <Card title={t("drHowTitle")}>
             <ol className="howto">
-              <li>
-                <strong>Your points are backed.</strong> Demo Rewards holds funds for its members in a vault. The vault's
-                balance is public, so you can see the money is there before you cash out.
-              </li>
-              <li>
-                <strong>You cash out.</strong> Choose how many points to redeem and where to be paid. This places a
-                claim for you in the vault's queue.
-              </li>
-              <li>
-                <strong>Claims are paid in order.</strong> Every claim is paid in full, in the order it was received.
-                Nobody can skip the line, including Demo Rewards.
-              </li>
-              <li>
-                <strong>You are paid.</strong> The {TOKEN} arrives at your Cardano address.
-              </li>
+              <li>{rich("drHow1")}</li>
+              <li>{rich("drHow2")}</li>
+              <li>{rich("drHow3")}</li>
+              <li>{rich("drHow4", { token: TOKEN })}</li>
             </ol>
-            <p className="fine">To be paid you need a Cardano wallet address.</p>
+            <p className="fine">{t("drNeedWallet")}</p>
           </Card>
         </div>
       </section>
 
-      <Card title="How to build this on your platform">
-        <p>
-          Each part of the example comes from your own platform or from your vault. The platform integration guide
-          shows the code for the parts that involve the vault.
-        </p>
+      <Card title={t("drBuildTitle")}>
+        <p>{t("drBuildIntro")}</p>
         <Reference
-          head={["Part of the page", "Where it comes from", "Guide step"]}
+          head={[t("drColPart"), t("drColFrom"), t("drColStep")]}
           rows={[
-            ["Your points", "Your platform. You keep your members' points, and Over the Counter never sees them.", ""],
-            [
-              "Funds behind your points",
-              <>
-                Your vault. {c("vaultInfo")} returns Vault Balance, Available, Max USD per claim and Claims on Queue.
-              </>,
-              "Step 6",
-            ],
-            [
-              "Cash out",
-              "Your server submits the member's claim to the vault with your API key. The member only provides a Cardano address.",
-              "Step 7",
-            ],
-            [
-              "Your claims",
-              "The claim number is returned when your server submits a claim. Its place in line is public and can be read from the vault.",
-              "Step 7",
-            ],
-            [
-              "Paying claims",
-              "Your server pays the queue in order, or Auto fill pays it for you. The payout goes straight to the member's address.",
-              "Step 8",
-            ],
-            ["Activity", "Your platform's own record of points earned and redeemed.", ""],
+            [t("drYourPoints"), t("drB1"), ""],
+            [t("drFunds"), rich("drB2"), step(6)],
+            [t("drCashOut"), t("drB3"), step(7)],
+            [t("drYourClaims"), t("drB4"), step(7)],
+            [t("drPaying"), t("drB5"), step(8)],
+            [t("drActivity"), t("drB6"), ""],
           ]}
         />
         <div className="row">
           <button type="button" className="button primary" onClick={onOpenIntegration}>
-            Open the platform integration guide
+            {t("drOpenGuide")}
           </button>
         </div>
       </Card>

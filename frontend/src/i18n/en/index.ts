@@ -3,6 +3,7 @@ import { common } from "./common";
 import { controls } from "./controls";
 import { create } from "./create";
 import { delegation } from "./delegation";
+import { demo } from "./demo";
 import { fills } from "./fills";
 import { integration } from "./integration";
 import { learn } from "./learn";
@@ -15,7 +16,7 @@ import { wallet } from "./wallet";
 // The page's words in English: every part's, together. This is the list the
 // other languages are translated from, and what a name falls back to.
 
-export const en = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault, ...fills, ...controls, ...create, ...setup, ...integration } as const;
+export const en = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault, ...fills, ...controls, ...create, ...setup, ...integration, ...demo } as const;
 
 export type Key = keyof typeof en;
 

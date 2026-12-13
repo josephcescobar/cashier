@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { English, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
 import type { Key } from "../i18n/en";
 import { ClaimSimulator } from "./ClaimSimulator";
 import { DemoRewards } from "./DemoRewards";
@@ -35,11 +35,8 @@ export function LearnView() {
       </nav>
       {section === "setup" && <SetupGuide onOpenIntegration={() => open("integration")} />}
       {section === "integration" && <IntegrationGuide onOpenSetup={() => open("setup")} />}
-      {/* The rest is still in English. */}
-      <English>
-        {section === "demo" && <DemoRewards onOpenIntegration={() => open("integration")} />}
-        {section === "simulator" && <ClaimSimulator onOpenIntegration={() => open("integration")} />}
-      </English>
+      {section === "demo" && <DemoRewards onOpenIntegration={() => open("integration")} />}
+      {section === "simulator" && <ClaimSimulator onOpenIntegration={() => open("integration")} />}
     </>
   );
 }
