@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
-import { ada, amount, errorText, tokenLabel } from "../format";
+import { ada, amount, tokenLabel } from "../format";
 import { useI18n } from "../i18n";
 import type { Key } from "../i18n/en";
 import { heldOf, installedWallets, type Role, WALLET_PARTNERS } from "../wallets";
@@ -22,7 +22,7 @@ const TIPS: Partial<Record<Role, Key>> = {
 /** Choose one of the Cardano wallets installed in this browser, and connect it. */
 function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
   const { connectWallet } = useApp();
-  const { t, rich } = useI18n();
+  const { t, rich, problem: inWords } = useI18n();
   const [connecting, setConnecting] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const found = installedWallets();
@@ -34,7 +34,7 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
       await connectWallet(role, id);
       onClose();
     } catch (e) {
-      setProblem(errorText(e));
+      setProblem(inWords(e));
       setConnecting(null);
     }
   };

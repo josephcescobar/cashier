@@ -14,7 +14,6 @@ export const common: Common = {
   taglineDelegation: "des actifs en stockage à froid, l'utilité d'un portefeuille chaud",
   taglineLearn: "comment fonctionnent la plateforme et chacun de ses guichets",
   allDesks: "Tous les guichets",
-  englishOnly: "Certaines parties de cette page sont encore en anglais. D'autres traductions arrivent bientôt.",
   connecting: "Connexion à {network}…",
   dismiss: "Fermer",
   doneSession: "Effectué pendant cette session",

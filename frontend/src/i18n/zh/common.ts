@@ -14,7 +14,6 @@ export const common: Common = {
   taglineDelegation: "资产留在冷存储，热钱包照常使用",
   taglineLearn: "平台及各柜台的运作方式",
   allDesks: "全部柜台",
-  englishOnly: "此页面的部分内容仍为英文，更多翻译即将推出。",
   connecting: "正在连接 {network}…",
   dismiss: "关闭",
   doneSession: "本次会话已完成的操作",

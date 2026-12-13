@@ -5,6 +5,7 @@ import { ar } from "./ar";
 import { bn } from "./bn";
 import { de } from "./de";
 import { en, type Key, type Messages } from "./en";
+import { inPageWords } from "./errors";
 import { es } from "./es";
 import { fr } from "./fr";
 import { hi } from "./hi";
@@ -136,5 +137,30 @@ describe("the language the page opens in", () => {
 
   it("follows the browser when what was kept is not a language of the page", () => {
     expect(pickLanguage("xx", ["ru"])).toBe("ru");
+  });
+});
+
+describe("what went wrong, in the page's language", () => {
+  const inSpanish = (message: string) => inPageWords(message, (key, words) => fill(es[key], words));
+
+  it("says a message it knows in the page's language", () => {
+    expect(inSpanish("The vault is paused")).toBe(es.erVaultPaused);
+    expect(inSpanish("That is this wallet's own stake key. Enter the hot wallet's")).toBe(es.erOwnStake);
+    // A line that names a tab is known with the tab's English name in it.
+    expect(inSpanish("This API key does not name its vault. Rotate it on the My Vaults page to get one that does.")).toBe(es.erKeyNoVault);
+  });
+
+  it("carries the message's figures over", () => {
+    expect(inSpanish("The claim is over the limit: 120 asked, 98 allowed right now")).toBe(fill(es.erOverLimit, { asked: "120", allowed: "98" }));
+    expect(inSpanish("Choose at most 20 assets at a time")).toBe(fill(es.erChooseMost, { count: "20" }));
+  });
+
+  it("keeps the part that says where a message came from", () => {
+    expect(inSpanish("reading the payer wallet failed: The wallet holds no UTxOs")).toBe(`reading the payer wallet failed: ${es.erNoUtxos}`);
+  });
+
+  it("leaves a message it does not know as it came", () => {
+    expect(inSpanish("getChangeAddress: account changed")).toBe("getChangeAddress: account changed");
+    expect(inSpanish("")).toBe("");
   });
 });

@@ -14,7 +14,6 @@ export const common: Common = {
   taglineDelegation: "اثاثے کولڈ اسٹوریج میں، سہولت ہاٹ والٹ کی",
   taglineLearn: "پلیٹ فارم اور اس کا ہر ڈیسک کیسے کام کرتا ہے",
   allDesks: "تمام ڈیسک",
-  englishOnly: "اس صفحے کے کچھ حصے ابھی انگریزی میں ہیں۔ مزید ترجمے جلد آ رہے ہیں۔",
   connecting: "{network} سے منسلک ہو رہا ہے…",
   dismiss: "بند کریں",
   doneSession: "اس سیشن میں کیے گئے کام",

@@ -16,7 +16,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { useApp } from "../app";
 import { networkId, POLL_MS } from "../env";
-import { ada, amount, errorText, short, tokenLabel } from "../format";
+import { ada, amount, short, tokenLabel } from "../format";
 import { useI18n } from "../i18n";
 import type { Connected } from "../wallets";
 import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Stat } from "./parts";
@@ -58,7 +58,7 @@ type Reading = { pool: Pool; terms: Terms; tickets: TicketUtxo[]; lovelace: bigi
 
 export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () => void }) {
   const { chain, wallets, run, send, now, busy } = useApp();
-  const { t, rich } = useI18n();
+  const { t, rich, problem: inWords } = useI18n();
   const [session, setSessionState] = useState(kept.session);
   const [points, setPointsState] = useState(kept.points);
   const [settled, setSettledState] = useState(kept.settled);
@@ -114,7 +114,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
       setReading({ pool, terms: terms.terms, tickets, lovelace });
       setReadProblem(null);
     } catch (e) {
-      setReadProblem(errorText(e));
+      setReadProblem(inWords(e));
     }
   }, [chain, vault, signer]);
 
@@ -150,7 +150,7 @@ export function ClaimSimulator({ onOpenIntegration }: { onOpenIntegration: () =>
       setSettled([]);
       setKeyText("");
     } catch (err) {
-      setKeyProblem(errorText(err));
+      setKeyProblem(inWords(err));
     } finally {
       setConnecting(false);
     }

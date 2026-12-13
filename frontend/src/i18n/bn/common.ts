@@ -14,7 +14,6 @@ export const common: Common = {
   taglineDelegation: "অ্যাসেট কোল্ড স্টোরেজে, সুবিধা হট ওয়ালেটের",
   taglineLearn: "প্ল্যাটফর্ম ও এর প্রতিটি ডেস্ক কীভাবে কাজ করে",
   allDesks: "সব ডেস্ক",
-  englishOnly: "এই পাতার কিছু অংশ এখনও ইংরেজিতে আছে। আরও অনুবাদ শিগগিরই আসছে।",
   connecting: "{network}-এ সংযোগ করা হচ্ছে…",
   dismiss: "বন্ধ করুন",
   doneSession: "এই সেশনে যা করা হয়েছে",

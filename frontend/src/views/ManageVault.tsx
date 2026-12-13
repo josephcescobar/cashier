@@ -16,7 +16,7 @@ import { useState } from "react";
 import { useApp } from "../app";
 import { networkId } from "../env";
 import { paysServiceFee } from "../fees";
-import { ada, amount, errorText, percent, tokenLabel } from "../format";
+import { ada, amount, percent, tokenLabel } from "../format";
 import { useI18n } from "../i18n";
 import { readQueue, whyNotPayNext } from "../queue";
 import { apiKeyAddress, saveApiKeyAddress } from "../storage";
@@ -31,7 +31,7 @@ import { Action, Card, Copy, Field, Ident, IntakeStatus, intakeOf, Stat, Switch,
  */
 function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault cannot pay the next claim in full yet. */ short: boolean }) {
   const { autoFill, startAutoFill, resumeAutoFill, stopAutoFill } = useApp();
-  const { t, rich } = useI18n();
+  const { t, rich, problem: inWords } = useI18n();
   const [asking, setAsking] = useState(false);
   const [keyText, setKeyText] = useState("");
   const [checking, setChecking] = useState(false);
@@ -46,7 +46,7 @@ function ClaimFills({ hasApiKey, short }: { hasApiKey: boolean; /** The vault ca
       setKeyText("");
       setAsking(false);
     } catch (e) {
-      setProblem(errorText(e));
+      setProblem(inWords(e));
     } finally {
       setChecking(false);
     }

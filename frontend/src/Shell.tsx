@@ -48,7 +48,7 @@ const SUBTITLES: Record<Page, [Key, Key]> = {
 
 export function Shell() {
   const { chain, chainError, busy, error, clearError, activity } = useApp();
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("vault");
   const [desk, setDeskState] = useState<Page | null>(deskFromHash);
 
@@ -119,7 +119,6 @@ export function Shell() {
           <button type="button" className="button back" onClick={() => setDesk(null)}>
             <span className="back-arrow" aria-hidden="true">←</span> {t("allDesks")}
           </button>
-          {lang !== "en" && <p className="fine">{t("englishOnly")}</p>}
           {desk === "cash-out" && (
             <nav className="tabs" aria-label={t("sections")}>
               {TABS.map(([id, label, note]) => (

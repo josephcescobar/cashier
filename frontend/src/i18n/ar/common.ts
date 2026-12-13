@@ -14,7 +14,6 @@ export const common: Common = {
   taglineDelegation: "أصول في التخزين البارد، بمزايا المحفظة الساخنة",
   taglineLearn: "كيف تعمل المنصة وكل مكتب من مكاتبها",
   allDesks: "جميع المكاتب",
-  englishOnly: "بعض أجزاء هذه الصفحة ما زالت بالإنجليزية. ستتوفر ترجمات أخرى قريبًا.",
   connecting: "جارٍ الاتصال بـ {network}…",
   dismiss: "إغلاق",
   doneSession: "ما تم في هذه الجلسة",

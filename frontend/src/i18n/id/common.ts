@@ -14,7 +14,6 @@ export const common: Common = {
   taglineDelegation: "aset di penyimpanan dingin, kegunaan dompet panas",
   taglineLearn: "cara kerja platform dan setiap mejanya",
   allDesks: "Semua meja",
-  englishOnly: "Sebagian halaman ini masih berbahasa Inggris. Terjemahan lainnya segera hadir.",
   connecting: "Menghubungkan ke {network}…",
   dismiss: "Tutup",
   doneSession: "Selesai di sesi ini",

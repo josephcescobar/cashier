@@ -27,6 +27,7 @@ import {
 import { nextAutoJob } from "./autofill";
 import { type Chain, getChain, hasChain, isDevnet, networkId, POLL_MS } from "./env";
 import { errorText } from "./format";
+import { useI18n } from "./i18n";
 import {
   closeSavedVault,
   createdBy,
@@ -171,6 +172,11 @@ async function withHistory(vault: Vault, found: SavedVault): Promise<SavedVault>
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  // The page's words, as they are now: what happens later, in a callback or
+  // after a wait, is said in the language the page is in by then.
+  const i18n = useI18n();
+  const words = useRef(i18n);
+  words.current = i18n;
   const [chain, setChain] = useState<Chain | null>(null);
   const [chainError, setChainError] = useState<string | null>(null);
   const [wallets, setWallets] = useState<Partial<Record<Role, Connected>>>({});
@@ -264,7 +270,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLookupError(null);
       setSaved((open) => (open !== null && createdBy(open, who) ? open : currentVault(who)));
     } catch (e) {
-      if (creatorRef.current === who) setLookupError(errorText(e));
+      if (creatorRef.current === who) setLookupError(words.current.problem(e));
     }
   }, [chain]);
   const noteRecorded = useCallback((d: SavedVault["deployment"]) => {
@@ -326,7 +332,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ]);
         next = { pool, terms: terms.terms, pending: terms.pending, tickets, keys };
       } catch (e) {
-        problem = errorText(e);
+        problem = words.current.problem(e);
       }
       if (vaultRef.current === current && turn >= shown.current.vault) {
         shown.current.vault = turn;
@@ -438,7 +444,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await action((step) => setBusy({ title, step }));
         return true;
       } catch (e) {
-        setError(`${title}: ${errorText(e)}`);
+        setError(words.current.t("erFailed", { title, problem: words.current.problem(e) }));
         return false;
       } finally {
         running.current = false;
@@ -453,13 +459,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const send = useCallback<App["send"]>(
     async (what, built, signers, report) => {
       if (chain === null) throw new Error("No chain");
-      report?.(`${what}: waiting for a signature`, "sign");
+      const { t } = words.current;
+      report?.(t("erSigning", { what }), "sign");
       // One wallet playing two parts signs once.
       const each = signers.filter((s, i) => signers.findIndex((o) => o.address === s.address) === i);
       await built.sign({ signers: each.map((s) => s.wallet) });
-      report?.(`${what}: submitting`, "submit");
+      report?.(t("erSubmitting", { what }), "submit");
       await built.submit();
-      report?.(`${what}: waiting for the chain to confirm`, "confirm");
+      report?.(t("erConfirming", { what }), "confirm");
       await waitForTx(chain.provider, built.txHash, signers[0]?.address);
       setActivity((a) => [{ at: Date.now(), text: what, txHash: built.txHash }, ...a].slice(0, 30));
     },
@@ -555,15 +562,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const { signer } = auto;
     void (async () => {
-      const ok = await run("Auto fill", async (report) => {
+      const { t } = words.current;
+      const ok = await run(t("afTitle"), async (report) => {
         if (job === "pay") {
           const paid = await vault.pay(signer.wallet, signer.keyHash);
-          await send(`Auto fill: claim #${paid.ticket.number} paid`, paid.built, [signer], report);
+          await send(t("afPaid", { number: String(paid.ticket.number) }), paid.built, [signer], report);
         } else if (job === "skip") {
           const skipped = await vault.skip(signer.wallet, signer.keyHash);
-          await send(`Auto fill: cancelled claim #${skipped.ticket.number} removed from the queue`, skipped.built, [signer], report);
+          await send(t("afRemoved", { number: String(skipped.ticket.number) }), skipped.built, [signer], report);
         } else {
-          await send("Auto fill: fees owed sent to the fee address", await vault.collectFees(signer.wallet, signer.keyHash), [signer], report);
+          await send(t("afFees"), await vault.collectFees(signer.wallet, signer.keyHash), [signer], report);
           autoFeesFrom.current = poolAt;
         }
         if (job !== "fees" && head !== undefined) autoHandled.current = head.number;

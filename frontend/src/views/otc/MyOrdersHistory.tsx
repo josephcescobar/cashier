@@ -11,7 +11,6 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "../../app";
 import { config, isDevnet, POLL_MS } from "../../env";
-import { errorText } from "../../format";
 import { useI18n } from "../../i18n";
 import type { Key } from "../../i18n/en";
 import { Part } from "../parts";
@@ -55,7 +54,7 @@ export function MyOrdersHistory({
   onChanged: () => void;
 }) {
   const { chain, wallets, now, busy } = useApp();
-  const { t, dateTime, shortDate } = useI18n();
+  const { t, dateTime, shortDate, problem: inWords } = useI18n();
   const wallet = wallets.business;
   const address = wallet?.address ?? null;
   const [past, setPast] = useState<PastOrder[] | null>(null);
@@ -82,7 +81,7 @@ export function MyOrdersHistory({
         setPast(found);
         setProblem(null);
       } catch (e) {
-        if (!stale) setProblem(errorText(e));
+        if (!stale) setProblem(inWords(e));
       }
     };
     void load();

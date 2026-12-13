@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useApp } from "../app";
 import { isDevnet, networkId } from "../env";
-import { ada, amount, errorText, short, tokenLabel } from "../format";
+import { ada, amount, short, tokenLabel } from "../format";
 import { useI18n } from "../i18n";
 import type { Key } from "../i18n/en";
 import { hotWalletsOf, rememberHotWallet } from "../storage";
@@ -62,7 +62,7 @@ const TABS: [Tab, Key, Key][] = [
 
 export function AssetProxyView() {
   const { chain, wallets, run, send } = useApp();
-  const { t, rich, clock } = useI18n();
+  const { t, rich, clock, problem: inWords } = useI18n();
   const assetName = (unit: string) => assetNameOr(unit, t("dgNoName"));
   const cold = wallets.business;
   const [tab, setTab] = useState<Tab>("assets");
@@ -108,7 +108,7 @@ export function AssetProxyView() {
       setHoldings({ assets, addresses: listed, listed: new Set(utxos.map((u) => `${u.txHash}#${u.outputIndex}`)) });
       setProblem(null);
     } catch (e) {
-      if (mine === turn.current) setProblem(errorText(e));
+      if (mine === turn.current) setProblem(inWords(e));
       return;
     }
     // The delegated assets are read apart: a failure there does not hide what the wallet holds.
@@ -126,7 +126,7 @@ export function AssetProxyView() {
       setProxiedProblem(null);
       setReadAt(Date.now());
     } catch (e) {
-      if (mine === turn.current) setProxiedProblem(errorText(e));
+      if (mine === turn.current) setProxiedProblem(inWords(e));
     }
     // And what has been delegated to this wallet, which the wallet itself does not list.
     try {
@@ -135,7 +135,7 @@ export function AssetProxyView() {
       setReceived(found);
       setReceivedProblem(null);
     } catch (e) {
-      if (mine === turn.current) setReceivedProblem(errorText(e));
+      if (mine === turn.current) setReceivedProblem(inWords(e));
     }
   }, [chain, coldAddress, coldKey, coldWallet]);
 
@@ -174,7 +174,7 @@ export function AssetProxyView() {
       hot = stakeHolder(hotText, networkId);
       if (coldAddress !== null) target = proxyAddress(coldAddress, hot, networkId);
     } catch (e) {
-      hotProblem = errorText(e);
+      hotProblem = inWords(e);
     }
   }
 

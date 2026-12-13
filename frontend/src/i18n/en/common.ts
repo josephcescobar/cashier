@@ -22,7 +22,6 @@ export const common = {
   taglineLearn: "how the platform and each of its desks work",
 
   allDesks: "All desks",
-  englishOnly: "Parts of this page are still in English. More translations are on the way.",
   connecting: "Connecting to {network}…",
   dismiss: "Dismiss",
   doneSession: "Done in this session",

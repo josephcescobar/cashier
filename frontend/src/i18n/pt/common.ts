@@ -14,7 +14,6 @@ export const common: Common = {
   taglineDelegation: "ativos em armazenamento frio, com a utilidade de uma carteira quente",
   taglineLearn: "como funcionam a plataforma e cada uma de suas mesas",
   allDesks: "Todas as mesas",
-  englishOnly: "Algumas partes desta página ainda estão em inglês. Mais traduções em breve.",
   connecting: "Conectando a {network}…",
   dismiss: "Fechar",
   doneSession: "Feito nesta sessão",

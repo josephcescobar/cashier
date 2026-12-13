@@ -400,6 +400,12 @@ the same list.
   reason are sent again after a pause, so an action can take a little longer.
 - In the interface, the business and the member sign in the same browser. A
   business would approve claims from its own server instead.
+- The interface reads in twelve languages: English, Chinese, Hindi, Spanish,
+  Arabic, French, Bengali, Portuguese, Russian, Indonesian, Urdu and German.
+  It opens in the language the browser asks for, and a button in the header
+  changes it. The translations have not been reviewed by native speakers.
+  The terms of service, the privacy policy and the specifications are in
+  English, and so is an error the page has no words for.
 
 The specification's [threat model](spec/cashier.md#threat-model) lists these
 and the rest.

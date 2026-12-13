@@ -1,8 +1,9 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { dateTime as englishDateTime, duration as englishDuration } from "../format";
+import { dateTime as englishDateTime, duration as englishDuration, errorText } from "../format";
 import { loadLanguage, saveLanguage } from "../storage";
 import { en, type Key, type Messages } from "./en";
+import { inPageWords } from "./errors";
 import { type Lang, languageOf, pickLanguage } from "./languages";
 import { fill, type Part, richText } from "./text";
 
@@ -74,6 +75,8 @@ export type I18n = {
   clock: (ms: number) => string;
   /** A day and a time without the year or the seconds, for a narrow column. */
   shortDate: (ms: number) => string;
+  /** What went wrong, in the page's language where the page has words for it. */
+  problem: (error: unknown) => string;
 };
 
 // Figures are written with the digits 0 to 9 in every language, as amounts are.
@@ -118,6 +121,8 @@ function make(lang: Lang, setLang: (lang: Lang) => void): I18n {
     clock: (ms) => new Date(ms).toLocaleTimeString(lang === "en" ? undefined : tagOf(lang)),
     shortDate: (ms) =>
       new Date(ms).toLocaleString(lang === "en" ? undefined : tagOf(lang), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+    // English is what the message came in.
+    problem: (error) => (lang === "en" ? errorText(error) : inPageWords(errorText(error), t)),
   };
 }
 
