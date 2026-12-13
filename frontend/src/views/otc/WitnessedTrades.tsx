@@ -10,7 +10,7 @@ import {
 } from "cashier-off-chain";
 
 import { useApp } from "../../app";
-import { dateTime, duration, untilText } from "../../format";
+import { useI18n } from "../../i18n";
 import { Action, Card } from "../parts";
 import { witnessName } from "./OfferRow";
 import { dollars, type Pair, selling } from "./shared";
@@ -30,6 +30,7 @@ export function WitnessedTrades({
   onChanged: () => void;
 }) {
   const { wallets, run, send, now } = useApp();
+  const { t, rich, duration, dateTime } = useI18n();
   const wallet = wallets.business;
   const mine = wallet?.keyHash ?? null;
   if (wallet === undefined || mine === null || escrows === null) return null;
@@ -53,16 +54,16 @@ export function WitnessedTrades({
 
   return (
     <Card
-      title="Witnessed trades"
-      tip={`Trades both parties have signed, waiting in escrow for their witness. With no decision within ${duration(REVIEW_WINDOW_MS)}, either party can take their funds back.`}
+      title={t("wtTitle")}
+      tip={t("wtTip", { time: duration(REVIEW_WINDOW_MS) })}
     >
       <table>
         <thead>
           <tr>
-            <th>Trade</th>
-            <th className="num">Size</th>
-            <th>Your part</th>
-            <th>Review</th>
+            <th>{t("colTrade")}</th>
+            <th className="num">{t("colSize")}</th>
+            <th>{t("colYourPart")}</th>
+            <th>{t("colReview")}</th>
             <th />
           </tr>
         </thead>
@@ -70,25 +71,25 @@ export function WitnessedTrades({
           {shown.map((e) => {
             const { ref, escrow } = e;
             const part = partOf(e)!;
-            const left = untilText(escrow.deadline, now);
+            const left = escrow.deadline > now ? duration(escrow.deadline - now) : null;
             const open = left !== null;
             const { witnessFee } = fillTerms(escrow.offer);
             return (
               <tr key={`${ref.txHash}#${ref.outputIndex}`}>
                 <td>
-                  {selling(escrow.offer, pair)} at {priceOf(escrow.offer).toFixed(4)}
-                  <div className="fine">Witness {witnessName(escrow.offer.witness!)}</div>
+                  {t("wtAt", { what: selling(escrow.offer, pair), price: priceOf(escrow.offer).toFixed(4) })}
+                  <div className="fine">{rich("witnessIs", { who: witnessName(escrow.offer.witness!) })}</div>
                 </td>
                 <td className="num">{dollars(notionalOf(escrow.offer))}</td>
                 <td>
-                  <span className="chip">{{ witness: "Witness", maker: "Maker", taker: "Taker" }[part]}</span>
-                  {part === "witness" && <div className="fine">You earn {dollars(witnessFee - platformCut(witnessFee))}</div>}
+                  <span className="chip">{t(({ witness: "partWitness", maker: "partMaker", taker: "partTaker" } as const)[part])}</span>
+                  {part === "witness" && <div className="fine">{t("youEarn", { amount: dollars(witnessFee - platformCut(witnessFee)) })}</div>}
                 </td>
                 <td>
                   {open ? (
-                    <span title={dateTime(escrow.deadline)}>{left} left to review</span>
+                    <span title={dateTime(escrow.deadline)}>{t("leftToReview", { time: left })}</span>
                   ) : (
-                    <span className="chip chip-warn">Review window closed</span>
+                    <span className="chip chip-warn">{t("reviewClosed")}</span>
                   )}
                 </td>
                 <td>
@@ -96,31 +97,31 @@ export function WitnessedTrades({
                     {part === "witness" && open && (
                       <Action
                         onClick={() => {
-                          if (!window.confirm("Approve this trade? Both parties, the desk and you are paid in one transaction.")) return;
-                          act("Approve trade", "Approve a witnessed OTC trade", () => desk.approve(wallet.wallet, ref));
+                          if (!window.confirm(t("confirmApprove"))) return;
+                          act(t("busyApprove"), t("doneApprove"), () => desk.approve(wallet.wallet, ref));
                         }}
                       >
-                        Approve
+                        {t("approve")}
                       </Action>
                     )}
                     {part === "witness" && (
                       <Action
                         kind="danger"
                         onClick={() => {
-                          if (!window.confirm("Reject this trade? Both parties get their funds back and no fee is charged.")) return;
-                          act("Reject trade", "Reject a witnessed OTC trade", () => desk.reject(wallet.wallet, ref));
+                          if (!window.confirm(t("confirmReject"))) return;
+                          act(t("busyReject"), t("doneReject"), () => desk.reject(wallet.wallet, ref));
                         }}
                       >
-                        Reject
+                        {t("reject")}
                       </Action>
                     )}
                     {part !== "witness" && (
                       <Action
                         kind="plain"
-                        why={open ? "waiting for the witness" : null}
-                        onClick={() => act("Refund trade", "Refund a witnessed OTC trade", () => desk.refund(wallet.wallet, ref))}
+                        why={open ? t("whyWaitingWitness") : null}
+                        onClick={() => act(t("busyRefund"), t("doneRefund"), () => desk.refund(wallet.wallet, ref))}
                       >
-                        Take funds back
+                        {t("takeFundsBack")}
                       </Action>
                     )}
                   </div>

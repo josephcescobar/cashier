@@ -19,6 +19,7 @@ import { useMemo, useState } from "react";
 import { useApp } from "../../app";
 import { isDevnet } from "../../env";
 import { MINUTE, percent, untilText } from "../../format";
+import { useI18n } from "../../i18n";
 import { steady } from "../../steady";
 import { useReading } from "../../useReading";
 import {
@@ -84,6 +85,7 @@ function intentsOf(desks: DeskOf[]): Intent[] {
 /** The form a client asks for quotes with. */
 function AskForQuotes({ desks, onAsked }: { desks: DeskOf[]; onAsked: () => void }) {
   const { chain, wallets, balances, run, send, now } = useApp();
+  const { t } = useI18n();
   const wallet = wallets.business;
   const intents = intentsOf(desks);
   const [chosen, setChosen] = useState(0);
@@ -93,7 +95,7 @@ function AskForQuotes({ desks, onAsked }: { desks: DeskOf[]; onAsked: () => void
   const { desk } = desks.find((d) => d.pair === intent.pair)!;
 
   const sells = sellsName(intent);
-  const read = readNumber(size, "The amount", sells === "tADA" ? "20000" : "10000");
+  const read = readNumber(size, "amount", sells === "tADA" ? "20000" : "10000", t);
   const problem = read !== null && "problem" in read ? read.problem : null;
   const amount = read !== null && "units" in read ? read.units : null;
   const short = amount === null ? null : lacks(balances.business, intent.pair, intent.sells, amount);
@@ -264,6 +266,7 @@ function MyRequest({ request, book, onChanged }: { request: FoundRequest; book: 
 /** Another wallet's request, with the form a market maker quotes it with. */
 function QuoteARequest({ request, book, onChanged }: { request: FoundRequest; book: BookOf; onChanged: () => void }) {
   const { wallets, balances, run, send, now } = useApp();
+  const { t } = useI18n();
   const wallet = wallets.business;
   const { pair, desk } = book;
   const intent: Intent = { pair, sells: request.sells };
@@ -278,7 +281,7 @@ function QuoteARequest({ request, book, onChanged }: { request: FoundRequest; bo
     : undefined;
 
   const example = twoCoins(pair) ? "1.0004" : "0.50";
-  const read = readNumber(price, "The price", example);
+  const read = readNumber(price, "price", example, t);
   const problem = read !== null && "problem" in read ? read.problem : null;
   const quote = read !== null && "units" in read ? quoteFor(request, read.units) : null;
   // The maker sells what the client buys.

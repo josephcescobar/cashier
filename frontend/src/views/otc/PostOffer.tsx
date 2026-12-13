@@ -17,18 +17,19 @@ import { useState } from "react";
 
 import { useApp } from "../../app";
 import { config } from "../../env";
-import { duration, MINUTE, percent } from "../../format";
+import { MINUTE, percent } from "../../format";
+import { useI18n } from "../../i18n";
 import { adaInUnits, type Market } from "../../price";
 import { ANY_WITNESS, WITNESSES } from "../../witnesses";
 import { Action, Card, Field, Stat } from "../parts";
 import { baseText, dollars, lacks, type Pair, readNumber, stableText, twoCoins } from "./shared";
 
-const EXPIRIES: [number | null, string][] = [
-  [15 * MINUTE, "15 minutes"],
-  [60 * MINUTE, "1 hour"],
-  [24 * 60 * MINUTE, "24 hours"],
-  [7 * 24 * 60 * MINUTE, "7 days"],
-  [null, "No expiry"],
+/** How long an offer may stay open: the time in milliseconds, and how it is said ("24 hours"). Null is no expiry. */
+const EXPIRIES: [number, number, "day" | "hour" | "minute"][] = [
+  [15 * MINUTE, 15, "minute"],
+  [60 * MINUTE, 1, "hour"],
+  [24 * 60 * MINUTE, 24, "hour"],
+  [7 * 24 * 60 * MINUTE, 7, "day"],
 ];
 
 
@@ -70,6 +71,7 @@ export function PostOffer({
   onPosted: () => void;
 }) {
   const { wallets, balances, run, send, now } = useApp();
+  const { t, rich, ltr, duration, span } = useI18n();
   const wallet = wallets.business;
   const [pairId, setPairId] = useState(desks[0]!.pair.id);
   const { pair, desk } = desks.find((d) => d.pair.id === pairId) ?? desks[0]!;
@@ -92,12 +94,12 @@ export function PostOffer({
   const buys = side === "sellBase" ? token : base;
   const sizeExample = sells === "tADA" ? "20000" : "10000";
   const priceExample = twoCoins(pair) ? "1.0004" : "0.50";
-  const sizeRead = readNumber(size, "The amount", sizeExample);
+  const sizeRead = readNumber(size, "amount", sizeExample, t);
 
   // What one unit of the base is worth on the market, in the stablecoin: two stablecoins trade one for one.
   const basePrice = twoCoins(pair) ? 1_000_000n : market ? adaInUnits(market) : null;
   // A percentage typed in "% from market" sets the price; a price typed by hand clears it.
-  const againstRead = readNumber(against, "The percentage", "5");
+  const againstRead = readNumber(against, "percentage", "5", t);
   const tied =
     againstRead !== null && "units" in againstRead && basePrice !== null
       ? // The percentage is read in millionths; a basis point is a hundredth of one percent.
@@ -109,14 +111,14 @@ export function PostOffer({
       : "problem" in againstRead
         ? againstRead.problem
         : basePrice === null
-          ? "The market price of ADA is not available right now: type the price instead"
+          ? t("againstNoMarket")
           : tied === null
-            ? "The percentage below market must be under 100"
+            ? t("againstTooHigh")
             : null;
   // While a percentage is typed the price is the one it gives, or none when it gives none.
   const priceText = against.trim() !== "" ? (tied !== null ? plain(tied) : "") : price;
 
-  const priceRead = readNumber(priceText, "The price", priceExample);
+  const priceRead = readNumber(priceText, "price", priceExample, t);
   const sizeProblem = sizeRead !== null && "problem" in sizeRead ? sizeRead.problem : null;
   const priceProblem = priceRead !== null && "problem" in priceRead ? priceRead.problem : null;
   const quote =
@@ -131,7 +133,7 @@ export function PostOffer({
     try {
       takerKey = paymentKeyHash(privateTo.trim());
     } catch {
-      takerProblem = "that is not a Cardano address with a payment key";
+      takerProblem = t("notAnAddress");
     }
   }
 
@@ -142,7 +144,7 @@ export function PostOffer({
     try {
       paymentKeyHash(otherWitness.trim());
     } catch {
-      witnessProblem = "enter the witness's wallet address";
+      witnessProblem = t("enterWitnessAddress");
     }
   }
 
@@ -155,7 +157,13 @@ export function PostOffer({
   const giveaway = edge !== null && edge >= FAR_FROM_MARKET;
   const farBelow =
     quote && giveaway
-      ? `You sell ${side === "sellBase" ? baseText(pair, quote.give) : stableText(pair, quote.give)}, worth about ${dollars(worth(quote.give, side === "sellBase"))} at the market, for ${side === "sellBase" ? stableText(pair, quote.ask) : baseText(pair, quote.ask)}, worth about ${dollars(worth(quote.ask, side === "sellStable"))}. Whoever takes it gains ${share(edge)}.`
+      ? t("farBelowDetail", {
+          give: side === "sellBase" ? baseText(pair, quote.give) : stableText(pair, quote.give),
+          giveWorth: dollars(worth(quote.give, side === "sellBase")),
+          ask: side === "sellBase" ? stableText(pair, quote.ask) : baseText(pair, quote.ask),
+          askWorth: dollars(worth(quote.ask, side === "sellStable")),
+          share: share(edge),
+        })
       : null;
   const belowMinimum = notional !== null && notional < MIN_NOTIONAL;
   const tooSmallForWitness = witness !== null && terms !== null && notional !== null && notional <= terms.fee + terms.witnessFee;
@@ -174,28 +182,28 @@ export function PostOffer({
   // The first thing still missing, said plainly, so the button never sits disabled without a reason.
   const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
   const why = !wallet
-    ? "connect your wallet first"
+    ? t("whyConnectFirst")
     : sizeRead === null
-      ? `enter how much ${sells} to sell`
+      ? t("whyEnterSize", { sells })
       : sizeProblem
         ? lower(sizeProblem)
         : againstProblem
           ? lower(againstProblem)
           : priceRead === null
-          ? `enter the price: how many ${token} per ${base}`
-          : priceProblem
-            ? lower(priceProblem)
-            : quote === null
-              ? `at that price the offer buys less than the smallest unit of ${buys}: sell more, or change the price`
-              : (takerProblem ??
-        (short ? `your wallet holds ${short.held} ${short.name}: enter a smaller amount, or add ${short.name} to it` : null) ??
-        witnessProblem ??
-        (tooSmallForWitness ? "too small for a witness" : null) ??
-        (belowMinimum && config.network === "mainnet" ? "below the desk minimum" : null));
+            ? t("whyEnterPrice", { token, base })
+            : priceProblem
+              ? lower(priceProblem)
+              : quote === null
+                ? t("whyTooLittle", { buys })
+                : (takerProblem ??
+                  (short ? t("whyHoldsLess", short) : null) ??
+                  witnessProblem ??
+                  (tooSmallForWitness ? t("whyTooSmallWitness") : null) ??
+                  (belowMinimum && config.network === "mainnet" ? t("whyBelowMin") : null));
 
   return (
-    <Card title="Post an offer" tip="An offer is a firm quote. It holds what you sell until someone takes it or you cancel it.">
-      <div className="subtabs plain pairs" role="group" aria-label="The pair to trade">
+    <Card title={t("postTitle")} tip={t("postTip")}>
+      <div className="subtabs plain pairs" role="group" aria-label={t("pairGroup")}>
         {desks.map(({ pair: p }) => {
           // A pair is named the way the offer trades it: what it sells first.
           const [first, second] = side === "sellBase" ? [p.base, p.stable] : [p.stable, p.base];
@@ -210,24 +218,24 @@ export function PostOffer({
               <span>
                 {first} / {second}
               </span>
-              <small>{twoCoins(p) ? "One stablecoin for the other" : `${first} against ${second}`}</small>
+              <small>{twoCoins(p) ? t("pairTwoCoins") : t("pairAgainst", { first, second })}</small>
             </button>
           );
         })}
       </div>
       <div className="grid">
         {fixedSide === null && (
-          <Field label="I want to">
+          <Field label={t("iWantTo")}>
             <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-              <option value="sellBase">Sell {base}, buy {token}</option>
-              <option value="sellStable">Sell {token}, buy {base}</option>
+              <option value="sellBase">{t("sellBuy", { sell: base, buy: token })}</option>
+              <option value="sellStable">{t("sellBuy", { sell: token, buy: base })}</option>
             </select>
           </Field>
         )}
-        <Field label={`Sell ${sells}`} hint={`How much ${sells} you are selling, to buy ${buys}`} problem={sizeProblem}>
+        <Field label={t("sellLabel", { sells })} hint={t("sellHint", { sells, buys })} problem={sizeProblem}>
           <input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} placeholder={sizeExample} />
         </Field>
-        <Field label="@ this stablecoin value" hint={`Your price for 1 ${base}, in ${token}`} problem={priceProblem}>
+        <Field label={t("priceLabel")} hint={t("priceHint", { base, token })} problem={priceProblem}>
           <input
             inputMode="decimal"
             value={priceText}
@@ -240,12 +248,12 @@ export function PostOffer({
           />
         </Field>
         <Field
-          label="Or % from market"
-          tip={`Type a percentage and the price is worked out for you. Below market means you sell your ${sells} for that much less than it is worth: a discount for whoever takes the offer. Above market means you ask for that much more.`}
+          label={t("pctLabel")}
+          tip={t("pctTip", { sells })}
           hint={
             basePrice === null
-              ? "The market price of ADA is not available right now"
-              : `Market: 1 ${base} = ${plain(basePrice)} ${token}${twoCoins(pair) ? "" : ", from CoinMarketCap"}`
+              ? t("pctNoMarket")
+              : t(twoCoins(pair) ? "pctMarket" : "pctMarketCmc", { rate: ltr(`1 ${base} = ${plain(basePrice)} ${token}`) })
           }
           problem={againstProblem}
         >
@@ -259,116 +267,116 @@ export function PostOffer({
                 setPrice("");
               }}
               placeholder="5"
-              aria-label="Percent from market"
+              aria-label={t("pctAria")}
             />
-            <select value={direction} onChange={(e) => setDirection(e.target.value as "below" | "above")} aria-label="Below or above market">
-              <option value="below">% below market</option>
-              <option value="above">% above market</option>
+            <select value={direction} onChange={(e) => setDirection(e.target.value as "below" | "above")} aria-label={t("pctDirAria")}>
+              <option value="below">{t("pctBelow")}</option>
+              <option value="above">{t("pctAbove")}</option>
             </select>
           </span>
         </Field>
-        <Field label="Expires after">
+        <Field label={t("expiresAfter")}>
           <select value={expiry ?? ""} onChange={(e) => setExpiry(e.target.value === "" ? null : Number(e.target.value))}>
-            {EXPIRIES.map(([ms, label]) => (
-              <option key={label} value={ms ?? ""}>
-                {label}
+            {EXPIRIES.map(([ms, count, unit]) => (
+              <option key={ms} value={ms}>
+                {span(count, unit)}
               </option>
             ))}
+            <option value="">{t("noExpiry")}</option>
           </select>
         </Field>
       </div>
       <Field
-        label="Private to (optional)"
-        tip="Paste your counterparty's wallet address to make this a private deal. Only that wallet can take it. Leave it empty to show the offer to everyone."
+        label={t("privateLabel")}
+        tip={t("privateTip")}
         hint={takerProblem ?? undefined}
       >
         <input value={privateTo} onChange={(e) => setPrivateTo(e.target.value)} placeholder="addr_test1…" />
       </Field>
 
       <Field
-        label="Witness (optional)"
-        tip={`A security specialist who reviews the trade and signs it by hand before it settles. After both of you sign, the funds wait in escrow for up to ${duration(REVIEW_WINDOW_MS)}. With no decision by then, each of you can take your own funds back, with no fees.`}
+        label={t("witnessLabel")}
+        tip={t("witnessTip", { time: duration(REVIEW_WINDOW_MS) })}
         hint={witnessProblem ?? undefined}
       >
         <select value={witnessChoice} onChange={(e) => setWitnessChoice(e.target.value)}>
-          <option value="none">No witness</option>
+          <option value="none">{t("noWitness")}</option>
           {WITNESSES.map((w) => (
             <option key={w.address} value={w.address}>
-              {w.name} · {w.about}
+              {w.name} · {w.aboutKey ? t(w.aboutKey) : w.about}
             </option>
           ))}
-          {ANY_WITNESS && <option value="other">Another wallet (test networks only)</option>}
+          {ANY_WITNESS && <option value="other">{t("otherWallet")}</option>}
         </select>
       </Field>
       {witnessChoice === "other" && (
-        <Field label="Witness's wallet address">
+        <Field label={t("witnessAddress")}>
           <input value={otherWitness} onChange={(e) => setOtherWitness(e.target.value)} placeholder="addr_test1…" />
         </Field>
       )}
       {WITNESSES.length === 0 && (
         <p className="fine">
-          The platform's witnesses are being signed on.
-          {ANY_WITNESS ? " Until then, on this test network you can name any wallet as the witness." : ""}
+          {t("witnessesComing")}
+          {ANY_WITNESS ? ` ${t("witnessesComingTest")}` : ""}
         </p>
       )}
 
       {quote && notional !== null && terms && (
         <p className="offer-summary">
-          You sell{" "}
-          <strong>{side === "sellBase" ? baseText(pair, quote.give) : stableText(pair, quote.give)}</strong> and buy{" "}
-          <strong>{side === "sellBase" ? stableText(pair, quote.ask) : baseText(pair, quote.ask)}</strong>, at{" "}
-          {priceOf({ side, ...quote }).toFixed(4)} {token} per {base}.
-          {edge !== null && (
-            <>
-              {" "}
-              Against the market, whoever takes it {edge >= 0 ? "gains" : "loses"} <strong>{share(edge)}</strong>, fees included.
-            </>
-          )}
+          {rich("summary", {
+            give: side === "sellBase" ? baseText(pair, quote.give) : stableText(pair, quote.give),
+            ask: side === "sellBase" ? stableText(pair, quote.ask) : baseText(pair, quote.ask),
+            price: priceOf({ side, ...quote }).toFixed(4),
+            token,
+            base,
+          })}
+          {edge !== null && <> {rich(edge >= 0 ? "summaryGains" : "summaryLoses", { share: share(edge) })}</>}
         </p>
       )}
       {farBelow && (
         <p className="warn" role="alert">
-          This offer is far below the market. {farBelow} The price is what 1 {base} is worth in {token}, not a discount: to give a
-          discount, use “% from market”.
+          {t("farBelowWarn", { detail: farBelow, base, token })}
         </p>
       )}
       {edge !== null && edge <= -FAR_FROM_MARKET && (
         <p className="fine">
-          This offer is far above the market: whoever takes it would lose {share(edge)}, so it is unlikely to be taken.
+          {t("farAbove", { share: share(edge) })}
         </p>
       )}
       {quote && notional !== null && terms && (
         <div className="stats">
           <Stat
-            label="You receive"
+            label={t("statReceive")}
             value={side === "sellBase" ? stableText(pair, terms.makerGets) : baseText(pair, terms.makerGets)}
-            note={side === "sellBase" && terms.makerShare > 0n ? `after your half of the witness fee, ${dollars(terms.makerShare)}` : undefined}
+            note={side === "sellBase" && terms.makerShare > 0n ? t("statReceiveNote", { amount: dollars(terms.makerShare) }) : undefined}
           />
-          <Stat label="Trade size" value={dollars(notional)} />
+          <Stat label={t("statSize")} value={dollars(notional)} />
           <Stat
-            label="Desk fee"
+            label={t("statDeskFee")}
             value={percent(feeBps(notional))}
-            note={`${dollars(terms.fee)}, paid by the taker${twoCoins(pair) && witness === null ? `, in ${base} or ${token}` : ""}`}
+            note={
+              twoCoins(pair) && witness === null
+                ? t("statDeskFeeNoteEither", { amount: dollars(terms.fee), base, token })
+                : t("statDeskFeeNote", { amount: dollars(terms.fee) })
+            }
           />
           {witness !== null && (
             <Stat
-              label="Witness fee"
+              label={t("statWitnessFee")}
               value={dollars(terms.witnessFee)}
-              note={`0.10%, at least $100, half each. ${PLATFORM_SHARE}% to the platform.`}
+              note={t("statWitnessFeeNote", { share: PLATFORM_SHARE })}
             />
           )}
         </div>
       )}
       {side === "sellStable" && terms && terms.makerShare > 0n && (
         <p className="fine">
-          Selling {token} with a witness, your half of the witness fee ({dollars(terms.makerShare)}) is held in the offer with
-          what you sell, and comes back to you if the trade does not go through.
+          {t("sellStableWitness", { token, amount: dollars(terms.makerShare) })}
         </p>
       )}
       {belowMinimum && (
         <p className="fine">
-          Below the desk minimum of {dollars(MIN_NOTIONAL)}. On mainnet the desk will only take trades from that size; on this
-          test network any size is allowed so you can try it out.
+          {t("belowMinNote", { amount: dollars(MIN_NOTIONAL) })}
         </p>
       )}
 
@@ -377,8 +385,8 @@ export function PostOffer({
           why={why}
           onClick={() => {
             // Far below the market, the maker is asked first: such an offer gives funds away.
-            if (farBelow && !window.confirm(`This offer is far below the market. ${farBelow} Post it anyway?`)) return;
-            void run("Post offer", async (report) => {
+            if (farBelow && !window.confirm(t("confirmFarBelow", { detail: farBelow }))) return;
+            void run(t("busyPost"), async (report) => {
               const { built } = await desk.post(wallet!.wallet, {
                 side,
                 ...quote!,
@@ -386,13 +394,13 @@ export function PostOffer({
                 expiresAt: expiry === null ? null : now + expiry,
                 witness,
               });
-              await send("Post an OTC offer", built, [wallet!], report);
+              await send(t("donePost"), built, [wallet!], report);
               setSize("");
               onPosted();
             });
           }}
         >
-          Post offer
+          {t("busyPost")}
         </Action>
       </div>
     </Card>

@@ -60,8 +60,12 @@ export type I18n = {
   t: Translate;
   /** A line that holds more than text: `{name}` takes anything that can be drawn, and `<name>…</name>` is wrapped by the function of that name (`<b>` is bold by itself). */
   rich: (key: Key, parts?: Record<string, Part>) => ReactNode;
+  /** A formula or a figure that reads from left to right in every language ("1 ADA = 0.5 USDM"), kept whole inside a line that reads the other way. */
+  ltr: (text: string) => string;
   /** A length of time, in the page's language: "3 hours". */
   duration: (ms: number) => string;
+  /** A count of days, hours or minutes, in the page's language: "24 hours". */
+  span: (count: number, unit: "day" | "hour" | "minute") => string;
   /** A date and a time, in the page's language. */
   dateTime: (ms: number) => string;
   /** A day and a time without the year or the seconds, for a narrow column. */
@@ -88,6 +92,8 @@ function make(lang: Lang, setLang: (lang: Lang) => void): I18n {
     setLang,
     t,
     rich: (key, parts) => richText(line(key), parts),
+    // U+2066 and U+2069 open and close a left-to-right run of its own.
+    ltr: (text) => (languageOf(lang).dir === "rtl" ? `\u2066${text}\u2069` : text),
     // English keeps the wording it always had; the others get theirs from the browser, plurals included.
     duration: (ms) => {
       if (lang === "en") return englishDuration(ms);
@@ -98,6 +104,7 @@ function make(lang: Lang, setLang: (lang: Lang) => void): I18n {
       }
       return t("noTime");
     },
+    span: (count, unit) => new Intl.NumberFormat(tagOf(lang), { style: "unit", unit, unitDisplay: "long" }).format(count),
     dateTime: (ms) =>
       lang === "en" ? englishDateTime(ms) : new Date(ms).toLocaleString(tagOf(lang), { dateStyle: "medium", timeStyle: "medium" }),
     shortDate: (ms) =>

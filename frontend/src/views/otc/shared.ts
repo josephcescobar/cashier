@@ -14,6 +14,7 @@ import {
 
 import { serviceFee } from "../../fees";
 import { ada, amount } from "../../format";
+import type { Translate } from "../../i18n";
 import type { Key } from "../../i18n/en";
 import { type Balance, heldOf } from "../../wallets";
 
@@ -74,21 +75,32 @@ export function lacks(balance: Balance | undefined, pair: Pair, which: "base" | 
   return held >= units ? null : { name, held: amount(held, STABLE_DECIMALS) };
 }
 
+/** What can be wrong with each kind of number a form takes, as names of lines of the page (see ../../i18n/en). */
+const NUMBER_PROBLEMS: Record<"amount" | "percentage" | "price", { decimals: Key; number: Key; zero: Key }> = {
+  amount: { decimals: "numAmountDecimals", number: "numAmountNumber", zero: "numAmountZero" },
+  percentage: { decimals: "numPercentageDecimals", number: "numPercentageNumber", zero: "numPercentageZero" },
+  price: { decimals: "numPriceDecimals", number: "numPriceNumber", zero: "numPriceZero" },
+};
+
 /**
  * A number as people type one into the form: "19,000", "$19000", ".15". Null
  * for nothing typed; otherwise its value in millionths, or what is wrong with
- * it, in words, so the form can say which field to fix.
+ * it, in the page's words, so the form can say which field to fix.
  */
-export function readNumber(text: string, what: string, example: string): { units: bigint } | { problem: string } | null {
+export function readNumber(
+  text: string,
+  what: keyof typeof NUMBER_PROBLEMS,
+  example: string,
+  t: Translate,
+): { units: bigint } | { problem: string } | null {
   const typed = text.trim().replace(/^\$/, "").replace(/[,\s]/g, "");
   if (typed === "") return null;
   const units = toUnits(typed, 6);
+  const problems = NUMBER_PROBLEMS[what];
   if (units === null) {
-    return /^\d*\.\d{7,}$/.test(typed)
-      ? { problem: `${what} can have at most 6 decimal places` }
-      : { problem: `${what} must be a number, like ${example}` };
+    return { problem: /^\d*\.\d{7,}$/.test(typed) ? t(problems.decimals) : t(problems.number, { example }) };
   }
-  return units > 0n ? { units } : { problem: `${what} must be above zero` };
+  return units > 0n ? { units } : { problem: t(problems.zero) };
 }
 
 /** A desk of the OTC Desk: a pair, and the contract it trades on. */

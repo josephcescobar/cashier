@@ -105,7 +105,7 @@ export function OtcDeskView() {
         ))}
       </nav>
       {/* Each tab shows the wallet in one card with what is the wallet's own there: its requests, its orders, its offers. */}
-      {/* The Global Orderbook tab is in the page's language. The other tabs' sections are still in English. */}
+      {/* Request a Quote is still in English. The other tabs are in the page's language. */}
       {tab === "rfq" ? (
         <English>
           <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
@@ -116,7 +116,7 @@ export function OtcDeskView() {
           <MyOrdersHistory desks={desks} books={books} onChanged={() => void read(true)} />
         </>
       ) : (
-        <English>
+        <>
           <MyOffers
             key={`mine-${tab}`}
             way={tab}
@@ -143,7 +143,7 @@ export function OtcDeskView() {
             market={market}
             onPosted={() => void read(true)}
           />
-        </English>
+        </>
       )}
     </>
   );

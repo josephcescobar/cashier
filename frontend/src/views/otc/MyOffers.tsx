@@ -1,11 +1,12 @@
 import { paymentKeyHash, STABLE_DECIMALS } from "cashier-off-chain";
 
 import { useApp } from "../../app";
+import { useI18n } from "../../i18n";
 import { type Market } from "../../price";
 import { Part } from "../parts";
 import { WalletCard } from "../WalletCard";
 import { MarketNote, OfferHead, OfferRow } from "./OfferRow";
-import { type BookOf, bySize, type Way, WAY_NAMES, wayOf } from "./shared";
+import { type BookOf, bySize, type Way, WAY_KEYS, wayOf } from "./shared";
 
 /**
  * The connected wallet, and under it, in the same card, the offers it has
@@ -27,6 +28,7 @@ export function MyOffers({
   onChanged: () => void;
 }) {
   const { wallets, now } = useApp();
+  const { t } = useI18n();
   const mine = wallets.business?.keyHash ?? null;
 
   const visible = (books ?? [])
@@ -36,22 +38,22 @@ export function MyOffers({
         .map((entry) => ({ pair, desk, entry })),
     )
     .sort((a, b) => bySize(a.entry, b.entry));
-  const name = WAY_NAMES[way];
+  const name = t(WAY_KEYS[way][0]);
 
   return (
     <WalletCard role="business" decimals={STABLE_DECIMALS}>
       <Part
-        title="My offers"
-        tip={`The ${name} offers you have posted: cancel an open one, or take back one that has expired. Everyone's open offers, to fill, are in the Global Orderbook.`}
+        title={t("myOffers")}
+        tip={t("myOffersTip", { way: name })}
         aside={mine !== null && books !== null ? <span className="chip">{visible.length}</span> : undefined}
       />
       {problem && <p className="warn">{problem}</p>}
       {mine === null ? (
-        <p className="muted">Your offers show here once your wallet is connected.</p>
+        <p className="muted">{t("myOffersConnect")}</p>
       ) : books === null ? (
-        <p className="muted">Reading the desk…</p>
+        <p className="muted">{t("bookReading")}</p>
       ) : visible.length === 0 ? (
-        <p className="muted">You have no {name} offers. Post one below.</p>
+        <p className="muted">{t("myOffersNone", { way: name })}</p>
       ) : (
         <table>
           <OfferHead />

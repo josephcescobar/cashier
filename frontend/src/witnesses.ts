@@ -13,6 +13,7 @@
 // marks such a trade as having an unlisted witness.
 
 import { config } from "./env";
+import type { Key } from "./i18n/en";
 
 export type Witness = {
   /** The witness's name, as the platform presents them. */
@@ -21,6 +22,8 @@ export type Witness = {
   address: string;
   /** One line on who they are and what they check. */
   about: string;
+  /** The same line as a name of a line of the page (see ./i18n/en), when it is one the page has in every language. */
+  aboutKey?: Key;
 };
 
 /** Every witness the platform has vetted, on any network. */
@@ -30,12 +33,14 @@ export const VETTED: Witness[] = [
     address:
       "addr_test1qztmnt4t39fuy8rdy8qvn3dymp44hg27jjw8rk0l8ye4wavamn3vs6uy7ycydwsqkq7r42q6kfclegxplqqkzpqx0fmsd6tghe",
     about: "Test witness on preprod",
+    aboutKey: "witnessTest",
   },
   {
     name: "Larry",
     address:
       "addr_test1qpcrq9lzumkzvur6e5f80r0e799lhwrwkdh5c0ujxfmve7gaunwmvk88vl86dtfdqctutus2k37sjtrjkfh2k69fgwsq5tq74u",
     about: "Test witness on preprod",
+    aboutKey: "witnessTest",
   },
 ];
 
