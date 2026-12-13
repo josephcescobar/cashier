@@ -254,14 +254,16 @@ cashier/
 ## Run the interface
 
 ```bash
-cp frontend/.env.example frontend/.env.local   # then set DEMETER_API_KEY (preprod)
+cp frontend/.env.example frontend/.env.local   # then set a preprod provider key in it
 just frontend                                  # http://localhost:5173
 ```
 
-The interface runs against **preprod** with your own provider key: a
+The interface runs against **preprod** with your own provider key, set in
+`frontend/.env.local`. Either of two works: `DEMETER_API_KEY`, a
 [Demeter](https://demeter.run) API key (that of a Blockfrost port on Cardano
-preprod in a Demeter project), set in `frontend/.env.local`. The key
-is used by the local server only and is never sent to the page.
+preprod in a Demeter project), or `BLOCKFROST_PROJECT_ID`, a
+[Blockfrost](https://blockfrost.io) project id for preprod. The key is used by
+the local server only and is never sent to the page.
 
 Each desk needs a Cardano wallet installed in the browser as an extension
 (CIP-30), set to preprod and holding tADA (test ADA) from the
@@ -475,23 +477,42 @@ under: `d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf`. Fees on the
 test networks, the OTC Desk's and Cashier's, are paid to the address in
 [`frontend/src/fees.ts`](frontend/src/fees.ts).
 
-### Vaults
+### The Cash Out Desk's contracts
 
-Every vault a wallet creates on the Cash Out Desk has its own scripts, so
-there is no one address for the desk: a vault's addresses and policy ids are
-listed on its page, under Manage Vault.
+Every vault a wallet creates on the Cash Out Desk has its own scripts, because
+they are derived from the UTxO the vault was created from. So there is no one
+address for the desk: a vault's addresses and policy ids are listed on its
+page, under Manage Vault. These are the ones of a vault created on the hosted
+copy with the contracts in this repository (the vault contract's version 2).
+It is funded, and claims have been placed against it.
+
+| What | Address | Script hash / policy id |
+|---|---|---|
+| `cashier`: the vault's rules, the ticket policy and the ticket address | `addr_test1wqg6e33ywzyk3a44m0z8a3cuv0gez8f9p5wqz5xe0wc0vqgt2gntt` | `11acc624708968f6b5dbc47ec71c63d1911d250d1c0150d97bb0f601` |
+| `vault_admin`: approves the vault's creation; holds the two published scripts | `addr_test1wzr0fmgdg8ne0r9p2s7wvx6skn2vdamzhnvenzshm4es84q5ztn4m` | `86f4ed0d41e7978ca1543ce61b50b4d4c6f762bcd9998a17dd7303d4` |
+| The pool (contracts-library Smart Wallet); its hash is the vault NFT's policy id | `addr_test1wqu5xwx9upxss7s0dvmcrd5yw5eunrvggtxqpdndffaa7pg22q2tf` | `394338c5e04d087a0f6b3781b6847533c98d8842cc00b66d4a7bdf05` |
+| The terms (contracts-library Settings) | `addr_test1wqkfxargcmv8yqh594p489jetja50fjvh0clzknkdu6mtqc73u53l` | `2c937468c6d87202f42d435396595cbb47a64cbbf1f15a766f35b583` |
+| The approval keys (contracts-library Settings) | `addr_test1wz894nqfnp23dhq9fer7qaukk5g9z6sr9hftf0evglcdhecmjkcwx` | `8e5acc09985516dc054e47e07796b510516a032dd2b4bf2c47f0dbe7` |
+| The stablecoin it pays in, tUSDCx | | `d441227553a0f1a965fee7d60a0f724b368dd1bddbc208730fccebcf` |
+
+| Step | Transaction |
+|---|---|
+| `cashier` and the Smart Wallet published as reference scripts | [`3930b4b3…`](https://preprod.cardanoscan.io/transaction/3930b4b30a43d918f470450b94292d4179d22a8ed3def1ffeab155731cdce7cf) |
+| Vault created | [`8ce05b43…`](https://preprod.cardanoscan.io/transaction/8ce05b43a2d9bfbe03eae364d74df3c923e91cf53680e36d0896162c73213cf6) |
 
 ### Delegations
 
 The Delegation Desk deploys nothing. A delegation address is worked out from
-the two wallets' keys.
+the two wallets' keys. The test NFTs the wallet section mints are under the
+policy `3530cc9ae7f2895111a99b7a02184dd7c0cea7424f1632d73951b1d7`, a native
+script anyone can mint under.
 
 ### The first demo vault
 
-A demo vault is running on preprod. Every vault has its own script addresses
-and policy ids, because its scripts are derived from the UTxO it was created
-from; these are the demo vault's. It was made before vaults counted in
-decimals, so its amounts and points are whole numbers.
+The first vault, made with the first version of the vault contract. The
+interface no longer reads it; it is kept here as the record of a vault's
+first steps on chain. It was made before vaults counted in decimals,
+so its amounts and points are whole numbers.
 
 | What | Address | Script hash / policy id |
 |---|---|---|
