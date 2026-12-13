@@ -22,7 +22,7 @@ export const setup: Setup = {
   sgCost3: "Servicegebühr",
   sgCost3Amount: "1% jedes ausgezahlten Antrags",
   sgCost3Details: "Vom Tresor zusätzlich zum Antrag gezahlt, wenn ein Antrag ausgezahlt wird, und im Tresor zurückgelegt. Die geschuldeten Gebühren werden weitergeleitet, sobald sie mehr als 25 des Tresor-Stablecoins betragen, und was beim Schließen des Tresors noch geschuldet ist, wird mit der Abhebung bezahlt. Für das Erstellen oder Befüllen eines Tresors fällt nichts an.",
-  sgAvailability: "Verfügbarkeit: Der {=deskCashOut} läuft derzeit nur im Cardano-Testnetz preprod. Er ist ein Prototyp und wurde nicht auditiert. Verwenden Sie ihn nicht mit Mitteln, die echten Wert haben.",
+  sgAvailability: "Verfügbarkeit: Der {=deskCashOut} läuft derzeit nur im Cardano-Testnetz preprod. Er ist ein Minimum Viable Product (MVP) und wurde nicht auditiert. Verwenden Sie ihn nicht mit Mitteln, die echten Wert haben.",
   sg1Title: "Schritt 1: Eine Cardano-Wallet einrichten",
   sg1Intro: "Sie erstellen und verwalten Ihren Tresor mit einer Cardano-Wallet. Die Wallet hält Ihre Schlüssel und bittet vor jeder Transaktion um Ihre Genehmigung. Diese Seite sieht weder Ihre Schlüssel noch Ihre Wiederherstellungsphrase.",
   sg1a: "Installieren Sie eine Cardano-Wallet-Erweiterung in Ihrem Browser und legen Sie darin eine neue Wallet an. Wir empfehlen <a>Eternl</a>, einen unserer Wallet-Partner. Wenn Sie keine Wallet installiert haben, verlinkt auch <b>{=walletConnect}</b> in Schritt 3 dorthin.",

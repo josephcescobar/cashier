@@ -22,7 +22,7 @@ export const setup: Setup = {
   sgCost3: "Frais de service",
   sgCost3Amount: "1% de chaque demande payée",
   sgCost3Details: "Payés par le coffre en plus de la demande lorsqu'une demande est payée, et mis de côté dans le coffre. Les frais dus sont envoyés dès qu'ils dépassent 25 unités du stablecoin du coffre, et ceux encore dus à la fermeture du coffre sont payés avec le retrait. Rien n'est facturé pour créer ou alimenter un coffre.",
-  sgAvailability: "Disponibilité : le {=deskCashOut} fonctionne actuellement uniquement sur le réseau de test preprod de Cardano. C'est un prototype qui n'a pas été audité. Ne l'utilisez pas avec des fonds ayant une valeur réelle.",
+  sgAvailability: "Disponibilité : le {=deskCashOut} fonctionne actuellement uniquement sur le réseau de test preprod de Cardano. C'est un produit minimum viable (MVP) qui n'a pas été audité. Ne l'utilisez pas avec des fonds ayant une valeur réelle.",
   sg1Title: "Étape 1 : Installer un portefeuille Cardano",
   sg1Intro: "Vous créez et gérez votre coffre avec un portefeuille Cardano. Le portefeuille détient vos clés et vous demande votre accord avant chaque transaction. Cette page ne voit jamais vos clés ni votre phrase de récupération.",
   sg1a: "Installez une extension de portefeuille Cardano dans votre navigateur et créez-y un nouveau portefeuille. Nous suggérons <a>Eternl</a>, l'un de nos portefeuilles partenaires. Si vous n'avez aucun portefeuille installé, <b>{=walletConnect}</b>, à l'étape 3, y renvoie aussi.",

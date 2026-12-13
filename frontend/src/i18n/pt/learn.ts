@@ -19,7 +19,7 @@ export const learn: Learn = {
   laShare1: "<b>Sua carteira continua sendo sua.</b> Você conecta uma carteira Cardano instalada no seu navegador. A página monta cada transação e sua carteira a assina; a página nunca guarda uma chave nem uma frase de recuperação.",
   laShare2: "<b>A blockchain é o registro.</b> Ordens, cofres e delegações são lidos da blockchain, e qualquer pessoa pode conferi-los lá.",
   laShare3: "<b>Ela roda em uma rede de teste, {network}.</b> tADA e as stablecoins de teste não têm valor: consiga tADA no faucet da testnet da Cardano, e cunhe as stablecoins e os NFTs de teste na seção da carteira.",
-  laShare4: "<b>É um protótipo.</b> Não foi auditado. Não o use com nada de valor.",
+  laShare4: "<b>É um produto mínimo viável (MVP).</b> Não foi auditado. Não o use com nada de valor.",
   laCoIntro: "Uma empresa lastreia os pontos da sua plataforma com uma stablecoin. Ela financia um cofre, e seus membros sacam seus pontos desse cofre. Os pedidos são pagos estritamente na ordem em que foram feitos, então ninguém pode ser pago antes de quem pediu primeiro.",
   laCo1: "<b>Crie e financie um cofre.</b> A empresa define as condições do cofre, cria-o com sua própria carteira e deposita a stablecoin.",
   laCo2: "<b>Conecte a plataforma.</b> A chave de API do cofre permite que o site da própria empresa registre um pedido quando um membro saca pontos.",

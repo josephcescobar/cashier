@@ -19,7 +19,7 @@ export const learn: Learn = {
   laShare1: "<b>Ihre Wallet bleibt Ihre.</b> Sie verbinden eine Cardano-Wallet, die in Ihrem Browser installiert ist. Die Seite baut jede Transaktion, und Ihre Wallet signiert sie; die Seite hält nie einen Schlüssel oder eine Wiederherstellungsphrase.",
   laShare2: "<b>Die Chain ist das Register.</b> Orders, Tresore und Delegationen werden aus der Blockchain gelesen, und jeder kann sie dort prüfen.",
   laShare3: "<b>Sie läuft in einem Testnetzwerk, {network}.</b> tADA und die Test-Stablecoins haben keinen Wert: Holen Sie tADA aus dem Faucet des Cardano-Testnetzes und prägen Sie die Test-Stablecoins und Test-NFTs im Wallet-Bereich.",
-  laShare4: "<b>Sie ist ein Prototyp.</b> Sie wurde nicht auditiert. Verwenden Sie sie mit nichts, das einen Wert hat.",
+  laShare4: "<b>Sie ist ein Minimum Viable Product (MVP).</b> Sie wurde nicht auditiert. Verwenden Sie sie mit nichts, das einen Wert hat.",
   laCoIntro: "Ein Unternehmen deckt die Punkte seiner Plattform mit einem Stablecoin. Es füllt einen Tresor, und seine Mitglieder lassen sich ihre Punkte aus diesem Tresor auszahlen. Anträge werden streng in der Reihenfolge ihres Eingangs bezahlt, sodass niemand vor jemandem bezahlt werden kann, der früher gefragt hat.",
   laCo1: "<b>Einen Tresor erstellen und füllen.</b> Das Unternehmen legt die Bedingungen des Tresors fest, erstellt ihn aus seiner eigenen Wallet und zahlt den Stablecoin ein.",
   laCo2: "<b>Die Plattform anbinden.</b> Mit dem API-Schlüssel des Tresors kann die eigene Website des Unternehmens einen Antrag stellen, wenn ein Mitglied Punkte auszahlen lässt.",

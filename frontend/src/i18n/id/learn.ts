@@ -19,7 +19,7 @@ export const learn: Learn = {
   laShare1: "<b>Dompet Anda tetap milik Anda.</b> Anda menghubungkan dompet Cardano yang terpasang di browser. Halaman ini menyusun setiap transaksi dan dompet Anda menandatanganinya; halaman ini tidak pernah menyimpan kunci atau frasa pemulihan.",
   laShare2: "<b>Chain adalah catatannya.</b> Order, brankas, dan delegasi dibaca dari blockchain, dan siapa pun dapat memeriksanya di sana.",
   laShare3: "<b>Berjalan di jaringan uji, {network}.</b> tADA dan stablecoin uji tidak bernilai: dapatkan tADA dari faucet testnet Cardano, dan cetak stablecoin uji serta NFT uji dari bagian dompet.",
-  laShare4: "<b>Ini adalah prototipe.</b> Belum diaudit. Jangan gunakan dengan apa pun yang bernilai.",
+  laShare4: "<b>Ini adalah produk minimum yang layak (MVP).</b> Belum diaudit. Jangan gunakan dengan apa pun yang bernilai.",
   laCoIntro: "Sebuah bisnis menjamin poin platformnya dengan stablecoin. Bisnis itu mendanai brankas, dan anggotanya mencairkan poin mereka dari brankas tersebut. Klaim dibayar ketat sesuai urutan pengajuannya, sehingga tidak ada yang dapat dibayar mendahului orang yang meminta lebih dulu.",
   laCo1: "<b>Buat dan danai brankas.</b> Bisnis menetapkan ketentuan brankas, membuatnya dari dompetnya sendiri, dan memasukkan stablecoin.",
   laCo2: "<b>Hubungkan platform.</b> Kunci API brankas memungkinkan situs milik bisnis mengajukan klaim saat anggota mencairkan poin.",

@@ -22,7 +22,7 @@ export const setup: Setup = {
   sgCost3: "服务费",
   sgCost3Amount: "每笔已支付申请的 1%",
   sgCost3Details: "支付申请时由金库在申请金额之外支付，并留存在金库中。应付费用超过 25 个金库稳定币后即会发送，金库关闭时仍应付的部分随提取一并支付。创建金库或注资不收取任何费用。",
-  sgAvailability: "可用范围：{=deskCashOut}目前仅运行在 Cardano preprod 测试网络上。它是一个原型，尚未经过审计。请勿用于有真实价值的资金。",
+  sgAvailability: "可用范围：{=deskCashOut}目前仅运行在 Cardano preprod 测试网络上。它是一个最小可行产品（MVP），尚未经过审计。请勿用于有真实价值的资金。",
   sg1Title: "第 1 步：设置 Cardano 钱包",
   sg1Intro: "您通过 Cardano 钱包创建和管理金库。钱包保管您的密钥，并在每笔交易前请求您的批准。本页面永远不会看到您的密钥或助记词。",
   sg1a: "在浏览器中安装 Cardano 钱包扩展，并在其中创建新钱包。我们推荐钱包合作伙伴之一 <a>Eternl</a>。如果您尚未安装钱包，第 3 步中的<b>{=walletConnect}</b>也会链接到它。",

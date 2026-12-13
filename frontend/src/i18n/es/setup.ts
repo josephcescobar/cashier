@@ -22,7 +22,7 @@ export const setup: Setup = {
   sgCost3: "Comisión de servicio",
   sgCost3Amount: "1% de cada reclamo pagado",
   sgCost3Details: "La paga la bóveda además del reclamo cuando se paga un reclamo, y se aparta en la bóveda. Las comisiones adeudadas se envían cuando superan 25 de la stablecoin de la bóveda, y las que sigan adeudadas al cerrar la bóveda se pagan con el retiro. No se cobra nada por crear ni por fondear una bóveda.",
-  sgAvailability: "Disponibilidad: la {=deskCashOut} funciona por ahora solo en la red de pruebas preprod de Cardano. Es un prototipo y no ha sido auditado. No lo uses con fondos que tengan valor real.",
+  sgAvailability: "Disponibilidad: la {=deskCashOut} funciona por ahora solo en la red de pruebas preprod de Cardano. Es un producto mínimo viable (MVP) y no ha sido auditado. No lo uses con fondos que tengan valor real.",
   sg1Title: "Paso 1: Configura una billetera de Cardano",
   sg1Intro: "Creas y administras tu bóveda con una billetera de Cardano. La billetera guarda tus claves y te pide aprobación antes de cada transacción. Esta página nunca ve tus claves ni tu frase de recuperación.",
   sg1a: "Instala una extensión de billetera de Cardano en tu navegador y crea una billetera nueva en ella. Te sugerimos <a>Eternl</a>, una de nuestras billeteras asociadas. Si no tienes ninguna billetera instalada, <b>{=walletConnect}</b>, en el paso 3, también enlaza a ella.",

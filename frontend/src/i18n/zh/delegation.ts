@@ -2,7 +2,7 @@ import type { Delegation } from "../en/delegation";
 
 /** The Delegation Desk, in Chinese, in simplified characters. Translated from `en/delegation.ts`; keep the two in step. */
 export const delegation: Delegation = {
-  dgProto: "委托柜台是 Cardano preprod 测试网络上的原型，尚未经过审计。请勿用于具有真实价值的资产。",
+  dgProto: "委托柜台是 Cardano preprod 测试网络上的最小可行产品（MVP），尚未经过审计。请勿用于具有真实价值的资产。",
   dgRefreshing: "正在刷新…",
   dgReadAt: "读取于 {time}",
   dgRefresh: "刷新",

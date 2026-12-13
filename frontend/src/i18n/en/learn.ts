@@ -19,7 +19,7 @@ export const learn = {
   laShare1: "<b>Your wallet stays yours.</b> You connect a Cardano wallet installed in your browser. The page builds each transaction and your wallet signs it; the page never holds a key or a recovery phrase.",
   laShare2: "<b>The chain is the record.</b> Orders, vaults and delegations are read from the blockchain, and anyone can check them there.",
   laShare3: "<b>It runs on a test network, {network}.</b> tADA and the test stablecoins have no value: get tADA from the Cardano testnet faucet, and mint the test stablecoins and test NFTs from the wallet section.",
-  laShare4: "<b>It is a prototype.</b> It has not been audited. Do not use it with anything of value.",
+  laShare4: "<b>It is a minimum viable product (MVP).</b> It has not been audited. Do not use it with anything of value.",
   laCoIntro: "A business backs its platform's points with a stablecoin. It funds a vault, and its members cash their points out from that vault. Claims are paid strictly in the order they were made, so nobody can be paid ahead of someone who asked first.",
   laCo1: "<b>Create and fund a vault.</b> The business sets the vault's terms, creates it from its own wallet and puts the stablecoin in.",
   laCo2: "<b>Connect the platform.</b> The vault's API key lets the business's own site place a claim when a member cashes out points.",

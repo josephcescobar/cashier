@@ -22,7 +22,7 @@ export const setup: Setup = {
   sgCost3: "Biaya layanan",
   sgCost3Amount: "1% dari setiap klaim yang dibayar",
   sgCost3Details: "Dibayar oleh brankas di luar jumlah klaim saat klaim dibayar, dan disisihkan di dalam brankas. Biaya yang terutang dikirim setelah jumlahnya melebihi 25 stablecoin brankas, dan yang masih terutang saat brankas ditutup dibayar bersama penarikan. Tidak ada biaya untuk membuat atau mendanai brankas.",
-  sgAvailability: "Ketersediaan: {=deskCashOut} saat ini hanya berjalan di jaringan uji preprod Cardano. Ini adalah prototipe dan belum diaudit. Jangan gunakan dengan dana yang bernilai nyata.",
+  sgAvailability: "Ketersediaan: {=deskCashOut} saat ini hanya berjalan di jaringan uji preprod Cardano. Ini adalah produk minimum yang layak (MVP) dan belum diaudit. Jangan gunakan dengan dana yang bernilai nyata.",
   sg1Title: "Langkah 1: Siapkan dompet Cardano",
   sg1Intro: "Anda membuat dan mengelola brankas dengan dompet Cardano. Dompet menyimpan kunci Anda dan meminta persetujuan Anda sebelum setiap transaksi. Halaman ini tidak pernah melihat kunci maupun frasa pemulihan Anda.",
   sg1a: "Pasang ekstensi dompet Cardano di browser Anda dan buat dompet baru di dalamnya. Kami menyarankan <a>Eternl</a>, salah satu mitra dompet kami. Jika belum ada dompet terpasang, <b>{=walletConnect}</b> di langkah 3 juga menautkan ke sana.",

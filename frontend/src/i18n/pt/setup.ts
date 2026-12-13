@@ -22,7 +22,7 @@ export const setup: Setup = {
   sgCost3: "Taxa de serviço",
   sgCost3Amount: "1% de cada pedido pago",
   sgCost3Details: "Paga pelo cofre além do pedido quando um pedido é pago, e reservada no cofre. As taxas devidas são enviadas quando passam de 25 da stablecoin do cofre, e o que ainda for devido quando o cofre fechar é pago junto com o saque. Nada é cobrado para criar um cofre ou adicionar fundos.",
-  sgAvailability: "Disponibilidade: a {=deskCashOut} funciona por enquanto apenas na rede de testes preprod da Cardano. É um protótipo e não foi auditado. Não use com fundos que tenham valor real.",
+  sgAvailability: "Disponibilidade: a {=deskCashOut} funciona por enquanto apenas na rede de testes preprod da Cardano. É um produto mínimo viável (MVP) e não foi auditado. Não use com fundos que tenham valor real.",
   sg1Title: "Etapa 1: Configure uma carteira Cardano",
   sg1Intro: "Você cria e gerencia seu cofre com uma carteira Cardano. A carteira guarda suas chaves e pede sua aprovação antes de cada transação. Esta página nunca vê suas chaves nem sua frase de recuperação.",
   sg1a: "Instale uma extensão de carteira Cardano no seu navegador e crie uma nova carteira nela. Sugerimos a <a>Eternl</a>, uma das nossas carteiras parceiras. Se você não tiver nenhuma carteira instalada, <b>{=walletConnect}</b>, na etapa 3, também leva até ela.",

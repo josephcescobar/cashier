@@ -3,7 +3,7 @@
 // on), which also shows on the Learn About page.
 
 export const delegation = {
-  dgProto: "The Delegation Desk is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with assets that have real value.",
+  dgProto: "The Delegation Desk is a minimum viable product (MVP) on the Cardano preprod test network. It has not been audited. Do not use it with assets that have real value.",
   dgRefreshing: "Refreshing…",
   dgReadAt: "Read at {time}",
   dgRefresh: "Refresh",

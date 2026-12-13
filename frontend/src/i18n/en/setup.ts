@@ -23,7 +23,7 @@ export const setup = {
   sgCost3: "Service fee",
   sgCost3Amount: "1% of each paid claim",
   sgCost3Details: "Paid by the vault on top of the claim when a claim is paid, and set aside in the vault. The fees owed are sent on once they come to more than 25 of the vault's stablecoin, and any still owed when the vault closes are paid with the withdrawal. Nothing is charged for creating or funding a vault.",
-  sgAvailability: "Availability: the {=deskCashOut} currently runs on the Cardano preprod test network only. It is a prototype and has not been audited. Do not use it with funds that have real value.",
+  sgAvailability: "Availability: the {=deskCashOut} currently runs on the Cardano preprod test network only. It is a minimum viable product (MVP) and has not been audited. Do not use it with funds that have real value.",
   sg1Title: "Step 1: Set up a Cardano wallet",
   sg1Intro: "You create and manage your vault with a Cardano wallet. The wallet holds your keys and asks for your approval before every transaction. This page never sees your keys or your recovery phrase.",
   sg1a: "Install a Cardano wallet extension in your browser and create a new wallet in it. We suggest <a>Eternl</a>, one of our wallet partners. If you have no wallet installed, <b>{=walletConnect}</b> in step 3 also links to it.",

@@ -19,7 +19,7 @@ export const learn: Learn = {
   laShare1: "<b>Tu billetera sigue siendo tuya.</b> Conectas una billetera de Cardano instalada en tu navegador. La página construye cada transacción y tu billetera la firma; la página nunca guarda una clave ni una frase de recuperación.",
   laShare2: "<b>La cadena es el registro.</b> Las órdenes, las bóvedas y las delegaciones se leen de la blockchain, y cualquiera puede comprobarlas allí.",
   laShare3: "<b>Funciona en una red de prueba, {network}.</b> tADA y las stablecoins de prueba no tienen valor: consigue tADA en el faucet de la testnet de Cardano, y acuña las stablecoins y los NFT de prueba desde la sección de la billetera.",
-  laShare4: "<b>Es un prototipo.</b> No ha sido auditado. No lo uses con nada de valor.",
+  laShare4: "<b>Es un producto mínimo viable (MVP).</b> No ha sido auditado. No lo uses con nada de valor.",
   laCoIntro: "Una empresa respalda los puntos de su plataforma con una stablecoin. Financia una bóveda, y sus miembros retiran sus puntos de esa bóveda. Los reclamos se pagan estrictamente en el orden en que se hicieron, así que nadie puede cobrar antes que quien pidió primero.",
   laCo1: "<b>Crea y financia una bóveda.</b> La empresa fija las condiciones de la bóveda, la crea desde su propia billetera y deposita la stablecoin.",
   laCo2: "<b>Conecta la plataforma.</b> La clave de API de la bóveda permite que el sitio de la empresa registre un reclamo cuando un miembro retira puntos.",

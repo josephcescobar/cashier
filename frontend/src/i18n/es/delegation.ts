@@ -2,7 +2,7 @@ import type { Delegation } from "../en/delegation";
 
 /** The Delegation Desk, in Spanish. Translated from `en/delegation.ts`; keep the two in step. */
 export const delegation: Delegation = {
-  dgProto: "La Mesa de delegación es un prototipo en la red de prueba preprod de Cardano. No ha sido auditada. No la uses con activos que tengan valor real.",
+  dgProto: "La Mesa de delegación es un producto mínimo viable (MVP) en la red de prueba preprod de Cardano. No ha sido auditada. No la uses con activos que tengan valor real.",
   dgRefreshing: "Actualizando…",
   dgReadAt: "Leído a las {time}",
   dgRefresh: "Actualizar",

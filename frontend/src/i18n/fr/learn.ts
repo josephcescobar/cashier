@@ -19,7 +19,7 @@ export const learn: Learn = {
   laShare1: "<b>Votre portefeuille reste le vôtre.</b> Vous connectez un portefeuille Cardano installé dans votre navigateur. La page construit chaque transaction et votre portefeuille la signe ; la page ne détient jamais de clé ni de phrase de récupération.",
   laShare2: "<b>La blockchain fait foi.</b> Les ordres, les coffres et les délégations sont lus sur la blockchain, et chacun peut les y vérifier.",
   laShare3: "<b>Le tout fonctionne sur un réseau de test, {network}.</b> Les tADA et les stablecoins de test n'ont aucune valeur : obtenez des tADA au faucet du testnet Cardano, et émettez les stablecoins et les NFT de test depuis la section du portefeuille.",
-  laShare4: "<b>C'est un prototype.</b> Il n'a pas été audité. Ne l'utilisez avec rien qui ait de la valeur.",
+  laShare4: "<b>C'est un produit minimum viable (MVP).</b> Il n'a pas été audité. Ne l'utilisez avec rien qui ait de la valeur.",
   laCoIntro: "Une entreprise adosse les points de sa plateforme à un stablecoin. Elle alimente un coffre, et ses membres encaissent leurs points depuis ce coffre. Les demandes sont payées strictement dans l'ordre où elles ont été faites : personne ne peut être payé avant quelqu'un qui a demandé plus tôt.",
   laCo1: "<b>Créer et alimenter un coffre.</b> L'entreprise fixe les conditions du coffre, le crée depuis son propre portefeuille et y dépose le stablecoin.",
   laCo2: "<b>Connecter la plateforme.</b> La clé d'API du coffre permet au site de l'entreprise d'enregistrer une demande quand un membre encaisse des points.",
