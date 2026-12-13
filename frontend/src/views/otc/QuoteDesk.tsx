@@ -1,4 +1,6 @@
 import {
+  BOARD_LIMIT,
+  BOARD_PER_WALLET,
   closeQuoteRequest,
   closeRequestPart,
   feeBps,
@@ -386,7 +388,11 @@ export function QuoteDesk({
 }) {
   const { chain, wallets, busy } = useApp();
   const mine = wallets.business?.keyHash ?? null;
-  const readRequests = useMemo(() => (chain === null ? null : () => findQuoteRequests(chain, Date.now())), [chain]);
+  // The board is the newest requests; the connected wallet's own are read whatever else is on it.
+  const readRequests = useMemo(
+    () => (chain === null ? null : () => findQuoteRequests(chain, Date.now(), mine)),
+    [chain, mine],
+  );
   // A request on screen stays through one reading that leaves it out (see ../steady), unless it has run out.
   const {
     shown: requests,
@@ -440,7 +446,7 @@ export function QuoteDesk({
 
       <Card
         title="Open requests"
-        tip={`For market makers: what clients are asking for. Answer with your price. Your quote is a firm offer only that client can accept, and the desk fee (${percent(feeBps(0n))} below $100,000) is paid by the client.`}
+        tip={`For market makers: what clients are asking for. Answer with your price. Your quote is a firm offer only that client can accept, and the desk fee (${percent(feeBps(0n))} below $100,000) is paid by the client. The board shows the newest ${BOARD_LIMIT} requests, and at most ${BOARD_PER_WALLET} from any one wallet.`}
         aside={!reading ? <span className="chip">{others.length}</span> : undefined}
       >
         {notice && <p className="warn">{notice}</p>}

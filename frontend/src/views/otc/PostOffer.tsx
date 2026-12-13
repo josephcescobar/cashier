@@ -19,7 +19,7 @@ import { useApp } from "../../app";
 import { config } from "../../env";
 import { duration, MINUTE, percent } from "../../format";
 import { adaInUnits, type Market } from "../../price";
-import { WITNESSES } from "../../witnesses";
+import { ANY_WITNESS, WITNESSES } from "../../witnesses";
 import { Action, Card, Field, Stat } from "../parts";
 import { baseText, dollars, lacks, type Pair, readNumber, stableText, twoCoins } from "./shared";
 
@@ -31,8 +31,6 @@ const EXPIRIES: [number | null, string][] = [
   [null, "No expiry"],
 ];
 
-/** On a test network a trader may name any address as the witness, to try the flow. */
-const ANY_WITNESS = config.network !== "mainnet";
 
 /**
  * How far from the market an offer may be before the form speaks up: 10%.

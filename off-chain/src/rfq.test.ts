@@ -1,9 +1,11 @@
-import { DEFAULT_PROTOCOL_PARAMETERS } from "@meshsdk/core";
+import { DEFAULT_PROTOCOL_PARAMETERS, pubKeyAddress, serializeAddressObj } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import { demoToken, paymentKeyHash } from "./cashier.js";
 import type { Offer, OfferUtxo } from "./otc.js";
 import {
+  BOARD_LIMIT,
+  BOARD_PER_WALLET,
   closeQuoteRequest,
   decodeQuoteRequest,
   encodeQuoteRequest,
@@ -164,6 +166,49 @@ describe("requests on chain", () => {
 
   it("are none when nothing was ever asked", async () => {
     expect(await findQuoteRequests(chainOf([], {}), NOW)).toEqual([]);
+  });
+
+  // A record costs its publisher next to nothing, so the board is kept short.
+  describe("on a crowded board", () => {
+    /** A wallet that exists only here: the address of a key hash made from `n`. */
+    const wallet = (n: number) => serializeAddressObj(pubKeyAddress(n.toString(16).padStart(56, "0")), 0);
+    const asked = (by: string, n: number) => ({ tx_hash: id(n), json_metadata: encodeQuoteRequest({ ...request, requester: by }) });
+
+    it("one wallet shows only its newest few", async () => {
+      // The newest first, as the provider lists them.
+      const entries = [1, 2, 3, 4, 5, 6].map((n) => asked(MAKER, 100 + n));
+      const found = await findQuoteRequests(chainOf(entries, {}), NOW);
+      expect(found.map((r) => r.id)).toEqual(entries.slice(0, BOARD_PER_WALLET).map((e) => e.tx_hash));
+    });
+
+    it("shows the newest requests, up to its limit", async () => {
+      const entries = Array.from({ length: BOARD_LIMIT + 5 }, (_, n) => asked(wallet(n + 1), 500 + n));
+      const payers = Object.fromEntries(entries.map((e, n) => [e.tx_hash, wallet(n + 1)]));
+      const found = await findQuoteRequests(chainOf(entries, payers), NOW);
+      expect(found.map((r) => r.id)).toEqual(entries.slice(0, BOARD_LIMIT).map((e) => e.tx_hash));
+    });
+
+    it("a wallet always finds all of its own, however full the board", async () => {
+      const mine = [1, 2, 3, 4, 5].map((n) => asked(CLIENT, 200 + n));
+      const flood = Array.from({ length: BOARD_LIMIT + 5 }, (_, n) => asked(wallet(n + 1), 300 + n));
+      const payers = Object.fromEntries([
+        ...mine.map((e) => [e.tx_hash, CLIENT]),
+        ...flood.map((e, n) => [e.tx_hash, wallet(n + 1)]),
+      ]);
+      const found = await findQuoteRequests(chainOf([...flood, ...mine], payers), NOW, paymentKeyHash(CLIENT));
+      expect(found.filter((r) => r.requester === CLIENT)).toHaveLength(5);
+      expect(found.filter((r) => r.requester !== CLIENT)).toHaveLength(BOARD_LIMIT);
+      // To anyone else, the board is full before the client's requests are reached.
+      const asOther = await findQuoteRequests(chainOf([...flood, ...mine], payers), NOW);
+      expect(asOther.filter((r) => r.requester === CLIENT)).toHaveLength(0);
+    });
+
+    it("records in a wallet's name that it did not publish do not use up its places", async () => {
+      const forged = [1, 2, 3, 4].map((n) => asked(CLIENT, 400 + n));
+      const real = asked(CLIENT, 450);
+      const found = await findQuoteRequests(chainOf([...forged, real], { [real.tx_hash]: CLIENT }), NOW);
+      expect(found.map((r) => r.id)).toEqual([real.tx_hash]);
+    });
   });
 });
 

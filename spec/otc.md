@@ -43,7 +43,15 @@ two parties agree the price; the desk publishes the fee.
 ### Witnessed trades (optional)
 
 A maker can require a **witness**: a security specialist the platform lists,
-who reviews the trade and signs it by hand before it settles. Then:
+who reviews the trade and signs it by hand before it settles. A witness
+decides whether a trade settles for up to 96 hours after it is accepted, so
+one who worked with either party could wait to see where the price went. The
+list is what a taker relies on. It is `frontend/src/witnesses.ts`, in the
+repository, so a change to it can be read by anyone. The contract does not
+know the list: it is the interface that offers only listed witnesses to a
+maker, and refuses to accept a trade whose witness is not listed. On a test
+network any wallet can be named, to try the flow, and such a trade is marked
+as having an unlisted witness and asks the taker to confirm. Then:
 
 1. The maker posts the offer naming the witness (the maker's signature).
 2. The taker accepts it (the taker's signature). Both sides, the desk fee and
@@ -327,6 +335,13 @@ already has.
 - A request is **closed** by its expiry, or by a close record its own
   requester paid for. Closing a request does nothing to the quotes already
   on it: each maker takes theirs back, or lets it expire.
+- The **board** market makers see is kept short, because a record costs its
+  publisher next to nothing: the newest 15 open requests, and of any one
+  wallet its newest 3, so one wallet cannot fill it. A wallet's own requests
+  are all read whatever else is on the board. One reading checks at most 40
+  records of other wallets against the chain that it has not checked before.
+  Several wallets can still crowd the board; making that costly would take a
+  deposit on each request, which this version does not have.
 
 The price a maker types is the stablecoin value of one unit of the base, as on
 a fixed-price offer. No price feed is read: the market is whatever the makers

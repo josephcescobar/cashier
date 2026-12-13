@@ -14,13 +14,13 @@ import {
 import { useApp } from "../../app";
 import { dateTime, duration, untilText } from "../../format";
 import { adaInUnits, type Market } from "../../price";
-import { WITNESSES } from "../../witnesses";
+import { listedWitness, witnessRefusal } from "../../witnesses";
 import { Action, Ident } from "../parts";
 import { baseText, dollars, isExpired, lacks, type Pair, selling, stableText, twoCoins, WAY_NAMES, wayOf } from "./shared";
 
 /** A witness's name when the platform lists them, else their address. */
 export function witnessName(address: string) {
-  const listed = WITNESSES.find((w) => w.address === address);
+  const listed = listedWitness(address);
   return listed ? listed.name : <Ident value={address} keep={6} />;
 }
 
@@ -91,6 +91,9 @@ export function OfferRow({
   const expired = isExpired(offer, now);
   const terms = fillTerms(offer, twoCoins(pair) ? feeIn : "stable");
   const witnessed = offer.witness !== null;
+  // A witness the platform does not list could be anyone, the other party included.
+  const unlisted = witnessed && listedWitness(offer.witness!) === undefined;
+  const refused = witnessed ? witnessRefusal(offer.witness!) : null;
   const edge = market === undefined ? undefined : <td className="num">{edgeText(offer, pair, market, terms.feeIn)}</td>;
   // The taker pays in the side the offer asks for.
   const short = isMine ? null : lacks(balances.business, pair, offer.side === "sellBase" ? "stable" : "base", terms.pays);
@@ -100,8 +103,11 @@ export function OfferRow({
     const got = terms.gets < offer.give ? " (after fees)" : "";
     const pays = (offer.side === "sellBase" ? stableText(pair, terms.pays) : baseText(pair, terms.pays)) + paid;
     const gets = (offer.side === "sellBase" ? baseText(pair, terms.gets) : stableText(pair, terms.gets)) + got;
+    const caution = unlisted
+      ? "\n\nThis trade's witness is not on the platform's list. Whoever holds that wallet decides whether the trade settles, and could be working with the other party."
+      : "";
     const question = witnessed
-      ? `Accept this witnessed trade? You put in ${pays} now. Once the witness approves, you receive ${gets}. If the witness rejects it, or does not decide within ${duration(REVIEW_WINDOW_MS)}, you get your funds back with no fees.`
+      ? `Accept this witnessed trade? You put in ${pays} now. Once the witness approves, you receive ${gets}. If the witness rejects it, or does not decide within ${duration(REVIEW_WINDOW_MS)}, you get your funds back with no fees.${caution}`
       : `Fill this offer? You pay ${pays} and receive ${gets}, in one transaction.`;
     if (!window.confirm(question)) return;
     void run(witnessed ? "Accept trade" : "Fill offer", async (report) => {
@@ -114,7 +120,14 @@ export function OfferRow({
   };
   const marks = (
     <>
-      {offer.taker !== null && <span className="chip">Private</span>} {witnessed && <span className="chip chip-ok">Witnessed</span>}{" "}
+      {offer.taker !== null && <span className="chip">Private</span>} {witnessed &&
+        (unlisted ? (
+          <span className="chip chip-warn" title="The witness of this trade is not on the platform's list">
+            Unlisted witness
+          </span>
+        ) : (
+          <span className="chip chip-ok">Witnessed</span>
+        ))}{" "}
       {expired ? (
         <span className="chip chip-warn">Expired</span>
       ) : left ? (
@@ -187,7 +200,9 @@ export function OfferRow({
                 ? "connect your wallet"
                 : expired
                   ? "expired"
-                  : short
+                  : refused
+                    ? refused
+                    : short
                     ? compact
                       ? `not enough ${short.name}`
                       : `your wallet holds ${short.held} ${short.name}`

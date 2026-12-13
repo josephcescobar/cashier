@@ -139,13 +139,33 @@ async function paidFor(chain: Chain, txHash: string, key: string): Promise<boole
   return answer;
 }
 
+/** How many open requests the board shows: the newest. */
+export const BOARD_LIMIT = 15;
+
+/** How many of one wallet's open requests the board shows: its newest. */
+export const BOARD_PER_WALLET = 3;
+
 /**
- * Every request open at `now` (POSIX ms), the newest first: published by its
- * own requester, not expired, and not closed by them. A record counts only
- * when an input of its transaction belongs to the key it names, so nobody can
- * ask, or close, in another wallet's name.
+ * How many records of other wallets one reading checks against the chain.
+ * Each check is a call to the provider, and anyone can publish a record that
+ * fails it; what a reading leaves unchecked, the next one gets to, since the
+ * answers are remembered.
  */
-export async function findQuoteRequests(chain: Chain, now: number): Promise<FoundRequest[]> {
+const CHECKS_PER_READING = 40;
+
+/**
+ * The board of requests open at `now` (POSIX ms), the newest first: published
+ * by its own requester, not expired, and not closed by them. A record counts
+ * only when its transaction spends an input of the key it names, so nobody can
+ * ask, or close, in another wallet's name.
+ *
+ * A record costs its publisher next to nothing, so the board is kept short:
+ * the newest `BOARD_LIMIT` requests, and of any one wallet its newest
+ * `BOARD_PER_WALLET`. One wallet cannot fill it. The requests of `own`, a
+ * payment key hash, are all read whatever else is on the board, so a wallet
+ * always finds its own.
+ */
+export async function findQuoteRequests(chain: Chain, now: number, own: string | null = null): Promise<FoundRequest[]> {
   const requests: FoundRequest[] = [];
   const closes: { txHash: string; by: string; request: string }[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -171,8 +191,17 @@ export async function findQuoteRequests(chain: Chain, now: number): Promise<Foun
   }
 
   const open: FoundRequest[] = [];
+  const shownOf = new Map<string, number>();
+  let others = 0;
+  let checks = CHECKS_PER_READING;
   for (const request of requests) {
     const key = paymentKeyHash(request.requester);
+    const mine = key === own;
+    if (!mine) {
+      if (others >= BOARD_LIMIT || (shownOf.get(key) ?? 0) >= BOARD_PER_WALLET) continue;
+      // An answer already remembered costs nothing; a new one comes out of this reading's allowance.
+      if (!paid.has(`${request.id}:${key}`) && checks-- <= 0) continue;
+    }
     if (!(await paidFor(chain, request.id, key))) continue;
     let closed = false;
     for (const close of closes) {
@@ -182,7 +211,12 @@ export async function findQuoteRequests(chain: Chain, now: number): Promise<Foun
         break;
       }
     }
-    if (!closed) open.push(request);
+    if (closed) continue;
+    open.push(request);
+    if (!mine) {
+      others++;
+      shownOf.set(key, (shownOf.get(key) ?? 0) + 1);
+    }
   }
   return open;
 }
