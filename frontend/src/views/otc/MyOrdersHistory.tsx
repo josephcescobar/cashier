@@ -11,7 +11,9 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "../../app";
 import { config, isDevnet, POLL_MS } from "../../env";
-import { dateTime, errorText } from "../../format";
+import { errorText } from "../../format";
+import { useI18n } from "../../i18n";
+import type { Key } from "../../i18n/en";
 import { Part } from "../parts";
 import { WalletCard } from "../WalletCard";
 import { OfferRow } from "./OfferRow";
@@ -23,21 +25,17 @@ import {
   isExpired,
   selling,
   stableText,
-  WAY_NAMES,
+  WAY_KEYS,
   wayOf,
 } from "./shared";
 
-/** A day and a time without the year or the seconds, for a narrow column. */
-const shortDate = (ms: number) =>
-  new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
-/** How an order ended, in words, and the chip it is shown in. */
-const OUTCOMES: Record<Outcome, [string, string]> = {
-  filled: ["Filled", "chip chip-ok"],
-  cancelled: ["Cancelled", "chip"],
-  approved: ["Filled, witnessed", "chip chip-ok"],
-  rejected: ["Rejected by witness", "chip chip-warn"],
-  refunded: ["Refunded", "chip"],
+/** How an order ended: the name of the line that says so (see ../../i18n/en), and the chip it is shown in. */
+const OUTCOMES: Record<Outcome, [Key, string]> = {
+  filled: ["outcomeFilled", "chip chip-ok"],
+  cancelled: ["outcomeCancelled", "chip"],
+  approved: ["outcomeApproved", "chip chip-ok"],
+  rejected: ["outcomeRejected", "chip chip-warn"],
+  refunded: ["outcomeRefunded", "chip"],
 };
 
 /**
@@ -57,6 +55,7 @@ export function MyOrdersHistory({
   onChanged: () => void;
 }) {
   const { chain, wallets, now, busy } = useApp();
+  const { t, dateTime, shortDate } = useI18n();
   const wallet = wallets.business;
   const address = wallet?.address ?? null;
   const [past, setPast] = useState<PastOrder[] | null>(null);
@@ -111,26 +110,26 @@ export function MyOrdersHistory({
   return (
     <WalletCard role="business" decimals={STABLE_DECIMALS}>
       <Part
-        title="My Orders History"
-        tip="Your orders that are no longer open: expired, filled or cancelled, as their maker or as their taker. An expired order still holds what you put in it until you take it back. Past orders are read from your wallet's last 50 transactions."
+        title={t("historyTitle")}
+        tip={t("historyTip")}
         aside={wallet && !reading ? <span className="chip">{count}</span> : undefined}
       />
       {problem && <p className="warn">{problem}</p>}
       {!wallet ? (
-        <p className="muted">Your orders show here once your wallet is connected.</p>
+        <p className="muted">{t("historyConnect")}</p>
       ) : count === 0 ? (
-        <p className="muted">{reading ? "Reading your orders…" : "No past orders yet."}</p>
+        <p className="muted">{reading ? t("historyReading") : t("historyNone")}</p>
       ) : (
         <div className="orderbook">
           <table>
             <thead>
               <tr>
-                <th>Order</th>
-                <th>Selling</th>
-                <th>Asking</th>
-                <th className="num">Price</th>
-                <th className="num">Size</th>
-                <th>Result</th>
+                <th>{t("colOrder")}</th>
+                <th>{t("colSelling")}</th>
+                <th>{t("colAsking")}</th>
+                <th className="num">{t("colPrice")}</th>
+                <th className="num">{t("colSize")}</th>
+                <th>{t("colResult")}</th>
                 <th />
               </tr>
             </thead>
@@ -152,21 +151,21 @@ export function MyOrdersHistory({
                 return (
                   <tr key={`${order.txHash}-${order.ref.txHash}#${order.ref.outputIndex}`}>
                     <td>
-                      <span className="chip">{WAY_NAMES[wayOf(offer, pair)]}</span>
+                      <span className="chip">{t(WAY_KEYS[wayOf(offer, pair)][0])}</span>
                     </td>
                     <td>{selling(offer, pair)}</td>
                     <td>{offer.side === "sellBase" ? stableText(pair, offer.ask) : baseText(pair, offer.ask)}</td>
                     <td className="num">{priceOf(offer).toFixed(4)}</td>
                     <td className="num">{dollars(notionalOf(offer))}</td>
                     <td>
-                      <span className={chip}>{label}</span> <span className="fine">{order.role === "maker" ? "your order" : "you took it"}</span>
+                      <span className={chip}>{t(label)}</span> <span className="fine">{order.role === "maker" ? t("yourOrder") : t("youTookIt")}</span>
                       <div className="fine" title={dateTime(order.at)}>
                         {shortDate(order.at)}
                         {!isDevnet && (
                           <>
                             {" · "}
                             <a href={`https://${config.network}.cardanoscan.io/transaction/${order.txHash}`} target="_blank" rel="noreferrer">
-                              View
+                              {t("view")}
                             </a>
                           </>
                         )}

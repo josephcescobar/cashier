@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Arabic. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "محفظتي",
+  walletMember: "محفظة العضو",
+  walletTip: "هذه هي المحفظة المستخدمة لإنشاء الخزنة وتمويلها والتعامل معها عمومًا.",
+  walletConnect: "اربط محفظتي",
+  walletNone: "لم يُعثر على أي محفظة Cardano في هذا المتصفح.",
+  walletPartners: "المحافظ الشريكة",
+  walletNew: "جديد على Cardano؟ ثبّت محفظة من أحد شركائنا لتبدأ.",
+  walletGet: "احصل على {name} ↗",
+  walletAfterInstall: "بعد تثبيتها، أنشئ محفظة واضبطها على <b>{network}</b> ثم أعد تحميل هذه الصفحة.",
+  walletChoose: "اختر محفظة. يجب أن تكون مضبوطة على <b>{network}</b>، وستطلب منك السماح لهذه الصفحة.",
+  walletWaiting: "في انتظار المحفظة…",
+  walletConnectLine: "اربط محفظة Cardano للعملات المشفرة الخاصة بك، مضبوطة على <b>{network}</b>.",
+  walletDevnet: "محفظة المتصفح تقرأ أموالها من شبكة عامة، لذلك لا تستطيع التوقيع على devnet محلية. استخدم هناك أداة سطر الأوامر، أو شغّل هذه الصفحة على شبكة اختبار عامة.",
+  walletDisconnect: "قطع الاتصال",
+  walletNeedsAda: "هذه المحفظة تحتاج إلى tADA. انسخ عنوانها في <a>صنبور شبكة اختبار Cardano</a>.",
+  walletNeedsAdaFirst: "تحتاج إلى tADA أولًا",
+  walletMint: "سكّ 10,000 {coin}",
+  walletMintBusy: "سكّ {coin}",
+  walletMintNfts: "سكّ {count} من NFT التجريبية",
+  walletMintNftsBusy: "سكّ NFT تجريبية",
+  walletNftsMinted: "تم سكّ {count} من NFT التجريبية",
+  copy: "نسخ",
+  copied: "تم النسخ",
+  open: "فتح",
+  close: "إغلاق",
+  noTime: "لا وقت",
+  justNow: "الآن",
+  ago: "منذ {time}",
+};

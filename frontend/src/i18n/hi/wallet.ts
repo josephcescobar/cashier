@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Hindi. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "मेरा वॉलेट",
+  walletMember: "सदस्य वॉलेट",
+  walletTip: "यह वह वॉलेट है जिससे वॉल्ट बनाया जाता है, उसमें फ़ंड डाला जाता है और उससे जुड़े सभी काम किए जाते हैं।",
+  walletConnect: "मेरा वॉलेट कनेक्ट करें",
+  walletNone: "इस ब्राउज़र में कोई Cardano वॉलेट नहीं मिला।",
+  walletPartners: "वॉलेट पार्टनर",
+  walletNew: "Cardano पर नए हैं? शुरू करने के लिए हमारे किसी वॉलेट पार्टनर का वॉलेट इंस्टॉल करें।",
+  walletGet: "{name} पाएँ ↗",
+  walletAfterInstall: "इंस्टॉल करने के बाद एक वॉलेट बनाएँ, उसे <b>{network}</b> पर सेट करें, फिर यह पेज दोबारा लोड करें।",
+  walletChoose: "एक वॉलेट चुनें। वह <b>{network}</b> पर सेट होना चाहिए, और वह आपसे इस पेज को अनुमति देने के लिए कहेगा।",
+  walletWaiting: "वॉलेट का इंतज़ार है…",
+  walletConnectLine: "अपना Cardano क्रिप्टो वॉलेट कनेक्ट करें, जो <b>{network}</b> पर सेट हो।",
+  walletDevnet: "ब्राउज़र वॉलेट अपने फ़ंड सार्वजनिक नेटवर्क से पढ़ता है, इसलिए वह लोकल devnet पर साइन नहीं कर सकता। वहाँ कमांड-लाइन टूल इस्तेमाल करें, या यह पेज किसी सार्वजनिक टेस्ट नेटवर्क पर चलाएँ।",
+  walletDisconnect: "डिस्कनेक्ट करें",
+  walletNeedsAda: "इस वॉलेट को tADA चाहिए। इसका पता <a>Cardano टेस्टनेट फ़ॉसेट</a> में कॉपी करें।",
+  walletNeedsAdaFirst: "पहले tADA चाहिए",
+  walletMint: "10,000 {coin} मिंट करें",
+  walletMintBusy: "{coin} मिंट करें",
+  walletMintNfts: "{count} टेस्ट NFT मिंट करें",
+  walletMintNftsBusy: "टेस्ट NFT मिंट करें",
+  walletNftsMinted: "{count} टेस्ट NFT मिंट हुए",
+  copy: "कॉपी करें",
+  copied: "कॉपी हो गया",
+  open: "खोलें",
+  close: "बंद करें",
+  noTime: "कोई समय नहीं",
+  justNow: "अभी-अभी",
+  ago: "{time} पहले",
+};

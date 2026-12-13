@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in German. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "Meine Wallet",
+  walletMember: "Mitglieder-Wallet",
+  walletTip: "Mit dieser Wallet wird der Tresor erstellt, gefüllt und allgemein bedient.",
+  walletConnect: "Meine Wallet verbinden",
+  walletNone: "In diesem Browser wurde keine Cardano-Wallet gefunden.",
+  walletPartners: "Wallet-Partner",
+  walletNew: "Neu bei Cardano? Installieren Sie zum Einstieg eine Wallet eines unserer Wallet-Partner.",
+  walletGet: "{name} holen ↗",
+  walletAfterInstall: "Erstellen Sie nach der Installation eine Wallet, stellen Sie sie auf <b>{network}</b> und laden Sie diese Seite neu.",
+  walletChoose: "Wählen Sie eine Wallet. Sie muss auf <b>{network}</b> gestellt sein und wird Sie bitten, diese Seite zuzulassen.",
+  walletWaiting: "warte auf die Wallet…",
+  walletConnectLine: "Verbinden Sie Ihre Cardano-Krypto-Wallet, auf <b>{network}</b> gestellt.",
+  walletDevnet: "Eine Browser-Wallet liest ihr Guthaben aus einem öffentlichen Netzwerk und kann deshalb auf einem lokalen Devnet nicht signieren. Nutzen Sie dort das Kommandozeilenwerkzeug oder betreiben Sie diese Seite in einem öffentlichen Testnetzwerk.",
+  walletDisconnect: "Trennen",
+  walletNeedsAda: "Diese Wallet braucht tADA. Kopieren Sie ihre Adresse in den <a>Faucet des Cardano-Testnetzes</a>.",
+  walletNeedsAdaFirst: "braucht zuerst tADA",
+  walletMint: "10,000 {coin} prägen",
+  walletMintBusy: "{coin} prägen",
+  walletMintNfts: "{count} Test-NFTs prägen",
+  walletMintNftsBusy: "Test-NFTs prägen",
+  walletNftsMinted: "{count} Test-NFTs geprägt",
+  copy: "Kopieren",
+  copied: "Kopiert",
+  open: "Öffnen",
+  close: "Schließen",
+  noTime: "keine Zeit",
+  justNow: "gerade eben",
+  ago: "vor {time}",
+};

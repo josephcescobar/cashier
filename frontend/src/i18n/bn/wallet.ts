@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Bengali. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "আমার ওয়ালেট",
+  walletMember: "সদস্যের ওয়ালেট",
+  walletTip: "এই ওয়ালেট দিয়েই ভল্ট তৈরি করা হয়, তাতে তহবিল দেওয়া হয় এবং ভল্টের সব কাজ করা হয়।",
+  walletConnect: "আমার ওয়ালেট সংযুক্ত করুন",
+  walletNone: "এই ব্রাউজারে কোনো Cardano ওয়ালেট পাওয়া যায়নি।",
+  walletPartners: "ওয়ালেট পার্টনার",
+  walletNew: "Cardano-তে নতুন? শুরু করতে আমাদের কোনো ওয়ালেট পার্টনারের ওয়ালেট ইনস্টল করুন।",
+  walletGet: "{name} নিন ↗",
+  walletAfterInstall: "ইনস্টল করার পর একটি ওয়ালেট তৈরি করুন, সেটিকে <b>{network}</b>-এ সেট করুন, তারপর এই পাতাটি আবার লোড করুন।",
+  walletChoose: "একটি ওয়ালেট বেছে নিন। সেটি <b>{network}</b>-এ সেট থাকতে হবে, এবং সেটি আপনাকে এই পাতাকে অনুমতি দিতে বলবে।",
+  walletWaiting: "ওয়ালেটের অপেক্ষায়…",
+  walletConnectLine: "আপনার Cardano ক্রিপ্টো ওয়ালেট সংযুক্ত করুন, যা <b>{network}</b>-এ সেট করা।",
+  walletDevnet: "ব্রাউজার ওয়ালেট তার তহবিল পাবলিক নেটওয়ার্ক থেকে পড়ে, তাই লোকাল devnet-এ সই করতে পারে না। সেখানে কমান্ড-লাইন টুল ব্যবহার করুন, অথবা এই পাতাটি কোনো পাবলিক টেস্ট নেটওয়ার্কে চালান।",
+  walletDisconnect: "সংযোগ বিচ্ছিন্ন করুন",
+  walletNeedsAda: "এই ওয়ালেটের tADA দরকার। এর ঠিকানা <a>Cardano টেস্টনেট ফসেটে</a> কপি করুন।",
+  walletNeedsAdaFirst: "আগে tADA দরকার",
+  walletMint: "10,000 {coin} মিন্ট করুন",
+  walletMintBusy: "{coin} মিন্ট করুন",
+  walletMintNfts: "{count}টি টেস্ট NFT মিন্ট করুন",
+  walletMintNftsBusy: "টেস্ট NFT মিন্ট করুন",
+  walletNftsMinted: "{count}টি টেস্ট NFT মিন্ট হয়েছে",
+  copy: "কপি করুন",
+  copied: "কপি হয়েছে",
+  open: "খুলুন",
+  close: "বন্ধ করুন",
+  noTime: "কোনো সময় নেই",
+  justNow: "এইমাত্র",
+  ago: "{time} আগে",
+};

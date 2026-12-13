@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Bengali. Translated from `en.ts`; keep the two in step. */
-export const bn: Messages = {
+/** What every page shows, in Bengali. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "ভাষা",
   home: "সব ডেস্কে ফিরে যান",
   hero: "ট্রেড করুন, ক্যাশ আউট করুন বা ডেলিগেট করুন",
@@ -14,7 +14,7 @@ export const bn: Messages = {
   taglineDelegation: "অ্যাসেট কোল্ড স্টোরেজে, সুবিধা হট ওয়ালেটের",
   taglineLearn: "প্ল্যাটফর্ম ও এর প্রতিটি ডেস্ক কীভাবে কাজ করে",
   allDesks: "সব ডেস্ক",
-  englishOnly: "এই পাতাটি আপাতত শুধু ইংরেজিতে আছে। আরও ভাষা শিগগিরই আসছে।",
+  englishOnly: "এই পাতার কিছু অংশ এখনও ইংরেজিতে আছে। আরও অনুবাদ শিগগিরই আসছে।",
   connecting: "{network}-এ সংযোগ করা হচ্ছে…",
   dismiss: "বন্ধ করুন",
   doneSession: "এই সেশনে যা করা হয়েছে",

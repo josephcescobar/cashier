@@ -2,8 +2,7 @@ import { Desk, type EscrowUtxo, hasDeskValidator, type OfferUtxo } from "cashier
 import { useMemo, useState } from "react";
 
 import { useApp } from "../app";
-import { useI18n } from "../i18n";
-import type { Key } from "../i18n/en";
+import { English, useI18n } from "../i18n";
 import { useAdaPrice } from "../price";
 import { steady } from "../steady";
 import { useReading } from "../useReading";
@@ -12,7 +11,7 @@ import { MyOffers } from "./otc/MyOffers";
 import { MyOrdersHistory } from "./otc/MyOrdersHistory";
 import { PostOffer } from "./otc/PostOffer";
 import { QuoteDesk } from "./otc/QuoteDesk";
-import { deskConfig, onWay, PAIRS, refKey, sideOf, type Way, WAYS } from "./otc/shared";
+import { deskConfig, onWay, PAIRS, refKey, sideOf, type Way, WAY_KEYS, WAYS } from "./otc/shared";
 import { WitnessedTrades } from "./otc/WitnessedTrades";
 import { Card } from "./parts";
 
@@ -25,19 +24,12 @@ import { Card } from "./parts";
 // the stablecoins are tUSDCx and tUSDM, standing in for USDCx and USDM. The
 // first tab, the Global Orderbook, lists every pair's open offers together.
 
-/** Each way's tab: the names of its label and of the line under it (see ../i18n/en). */
-const WAY_TABS: Record<Way, [Key, Key]> = {
-  adaToStable: ["tabAdaToStable", "tabAdaToStableNote"],
-  stableToAda: ["tabStableToAda", "tabStableToAdaNote"],
-  stableToStable: ["tabStableToStable", "tabStableToStableNote"],
-};
-
 /** What was last read from each desk, by its pair. */
 type Found = Record<string, { offers: OfferUtxo[]; escrows: EscrowUtxo[] }>;
 
 export function OtcDeskView() {
   const { chain } = useApp();
-  const { lang, dir, t } = useI18n();
+  const { t } = useI18n();
   const ready = hasDeskValidator();
   // What one ADA is worth on the market, for the lists' "vs market" column.
   const market = useAdaPrice();
@@ -76,12 +68,14 @@ export function OtcDeskView() {
 
   if (!ready || desks === null) {
     return (
-      <Card title="OTC Desk">
-        <p>
-          The OTC Desk's contract is not in this build of the page. Run <code>just build</code> from the project root, then
-          start the page again.
-        </p>
-      </Card>
+      <English>
+        <Card title="OTC Desk">
+          <p>
+            The OTC Desk's contract is not in this build of the page. Run <code>just build</code> from the project root, then
+            start the page again.
+          </p>
+        </Card>
+      </English>
     );
   }
 
@@ -92,8 +86,7 @@ export function OtcDeskView() {
 
   return (
     <>
-      {/* The tabs are in the page's language; what they open is still in English. */}
-      <nav className="subtabs plain five" aria-label={t("whatToTrade")} lang={lang} dir={dir}>
+      <nav className="subtabs plain five" aria-label={t("whatToTrade")}>
         <button type="button" className={tab === "book" ? "subtab on" : "subtab"} onClick={() => setTab("book")}>
           <span>{t("tabBook")}</span>
           <small>{t("tabBookNote")}</small>
@@ -106,21 +99,24 @@ export function OtcDeskView() {
         <span className="subtab-divider" aria-hidden="true" />
         {WAYS.map(([id]) => (
           <button key={id} type="button" className={id === tab ? "subtab on" : "subtab"} onClick={() => setTab(id)}>
-            <span>{t(WAY_TABS[id][0])}</span>
-            <small>{t(WAY_TABS[id][1])}</small>
+            <span>{t(WAY_KEYS[id][0])}</span>
+            <small>{t(WAY_KEYS[id][1])}</small>
           </button>
         ))}
       </nav>
       {/* Each tab shows the wallet in one card with what is the wallet's own there: its requests, its orders, its offers. */}
+      {/* The Global Orderbook tab is in the page's language. The other tabs' sections are still in English. */}
       {tab === "rfq" ? (
-        <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
+        <English>
+          <QuoteDesk desks={desks} books={books} problem={problem} onChanged={() => void read(true)} />
+        </English>
       ) : tab === "book" ? (
         <>
           <GlobalOrderbook books={books} market={market} problem={problem} onChanged={() => void read(true)} />
           <MyOrdersHistory desks={desks} books={books} onChanged={() => void read(true)} />
         </>
       ) : (
-        <>
+        <English>
           <MyOffers
             key={`mine-${tab}`}
             way={tab}
@@ -147,7 +143,7 @@ export function OtcDeskView() {
             market={market}
             onPosted={() => void read(true)}
           />
-        </>
+        </English>
       )}
     </>
   );

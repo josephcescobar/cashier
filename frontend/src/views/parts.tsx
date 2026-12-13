@@ -4,10 +4,12 @@ import { createPortal } from "react-dom";
 import { useApp } from "../app";
 import { config, isDevnet } from "../env";
 import { short } from "../format";
+import { useI18n } from "../i18n";
 
 // Small pieces every view uses.
 
-export function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
+export function Copy({ text, label }: { text: string; label?: string }) {
+  const { t } = useI18n();
   const [done, setDone] = useState(false);
   return (
     <button
@@ -20,7 +22,7 @@ export function Copy({ text, label = "Copy" }: { text: string; label?: string })
         });
       }}
     >
-      {done ? "Copied" : label}
+      {done ? t("copied") : (label ?? t("copy"))}
     </button>
   );
 }
@@ -77,6 +79,7 @@ export function IntakeStatus({ intake }: { intake: Intake }) {
  * click outside the box all dismiss it.
  */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const { lang, dir, t } = useI18n();
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   // The page re-renders every second; the box is set up once, when it opens.
@@ -102,11 +105,12 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box}>
+      {/* The box is drawn outside the section that opened it, so it says itself which language it is in. */}
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box} lang={lang} dir={dir}>
         <header className="modal-head">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="link" onClick={onClose}>
-            Close
+            {t("close")}
           </button>
         </header>
         {children}
@@ -153,6 +157,7 @@ export function Card({
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
   if (!collapsible) {
@@ -188,7 +193,7 @@ export function Card({
         <div className="card-aside">
           {aside}
           <button type="button" className="collapse" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
-            {open ? "Close" : "Open"}
+            {open ? t("close") : t("open")}
             <span className="collapse-mark" aria-hidden="true" />
           </button>
         </div>

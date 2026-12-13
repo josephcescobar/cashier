@@ -12,11 +12,11 @@ import {
 } from "cashier-off-chain";
 
 import { useApp } from "../../app";
-import { dateTime, duration, untilText } from "../../format";
+import { useI18n } from "../../i18n";
 import { adaInUnits, type Market } from "../../price";
 import { listedWitness, witnessRefusal } from "../../witnesses";
 import { Action, Ident } from "../parts";
-import { baseText, dollars, isExpired, lacks, type Pair, selling, stableText, twoCoins, WAY_NAMES, wayOf } from "./shared";
+import { baseText, dollars, isExpired, lacks, type Pair, selling, stableText, twoCoins, WAY_KEYS, wayOf } from "./shared";
 
 /** A witness's name when the platform lists them, else their address. */
 export function witnessName(address: string) {
@@ -24,22 +24,19 @@ export function witnessName(address: string) {
   return listed ? listed.name : <Ident value={address} keep={6} />;
 }
 
-/** What the "vs market" column is, said once for its heading. */
-const EDGE_TIP = "What whoever fills the order gains (+) or loses (−) against the market price, with the desk's fees counted.";
-
 /**
  * How far an order is from the market for whoever fills it, as "+1.20%" or
  * "−0.25%". An ADA pair needs the market's price of ADA; two stablecoins are
  * taken to trade one for one.
  */
-function edgeText(offer: Offer, pair: Pair, market: Market | null, feeIn: FeeIn) {
+function edgeText(offer: Offer, pair: Pair, market: Market | null, feeIn: FeeIn, tip: string) {
   const basePrice = twoCoins(pair) ? 1_000_000n : market ? adaInUnits(market) : null;
   const edge = basePrice === null ? null : takerEdge(offer, basePrice, feeIn);
   if (edge === null) return <span className="edge">–</span>;
   const shown = (Math.abs(edge) * 100).toFixed(2);
   const flat = Number(shown) === 0;
   return (
-    <span className={flat ? "edge" : edge > 0 ? "edge up" : "edge down"} title={EDGE_TIP}>
+    <span className={flat ? "edge" : edge > 0 ? "edge up" : "edge down"} title={tip}>
       {flat ? "" : edge > 0 ? "+" : "−"}
       {shown}%
     </span>
@@ -48,17 +45,17 @@ function edgeText(offer: Offer, pair: Pair, market: Market | null, feeIn: FeeIn)
 
 /** Under a list of orders: the price its "vs market" column was worked out with. */
 export function MarketNote({ market, now }: { market: Market | null; now: number }) {
+  const { t, rich, duration } = useI18n();
   return market ? (
     <p className="fine">
-      vs market: what whoever fills an order gains or loses against the market, fees included. Market price: 1 ADA = $
-      {market.ada.toFixed(4)}, from CoinMarketCap, {now - market.at < 90_000 ? "just now" : `${duration(now - market.at)} ago`}. tADA is
-      priced as ADA, and a stablecoin as $1.
+      {rich("marketNote", {
+        // The rate is one figure, read from left to right in every language.
+        rate: <bdi>1 ADA = ${market.ada.toFixed(4)}</bdi>,
+        age: now - market.at < 90_000 ? t("justNow") : t("ago", { time: duration(now - market.at) }),
+      })}
     </p>
   ) : (
-    <p className="fine">
-      vs market: what whoever fills an order gains or loses against the market, fees included. The market price of ADA could not be
-      read just now, so orders in tADA show none.
-    </p>
+    <p className="fine">{t("marketNoteNone")}</p>
   );
 }
 
@@ -84,58 +81,56 @@ export function OfferRow({
   onChanged: () => void;
 }) {
   const { wallets, balances, run, send, now } = useApp();
+  const { t, rich, duration, dateTime } = useI18n();
   const wallet = wallets.business;
   const { ref, offer } = entry;
   const isMine = wallet !== undefined && paymentKeyHash(offer.maker) === wallet.keyHash;
-  const left = offer.expiresAt === null ? null : untilText(offer.expiresAt, now);
+  const left = offer.expiresAt === null || offer.expiresAt <= now ? null : duration(offer.expiresAt - now);
   const expired = isExpired(offer, now);
   const terms = fillTerms(offer, twoCoins(pair) ? feeIn : "stable");
   const witnessed = offer.witness !== null;
   // A witness the platform does not list could be anyone, the other party included.
   const unlisted = witnessed && listedWitness(offer.witness!) === undefined;
   const refused = witnessed ? witnessRefusal(offer.witness!) : null;
-  const edge = market === undefined ? undefined : <td className="num">{edgeText(offer, pair, market, terms.feeIn)}</td>;
+  const edge = market === undefined ? undefined : <td className="num">{edgeText(offer, pair, market, terms.feeIn, t("edgeTip"))}</td>;
   // The taker pays in the side the offer asks for.
   const short = isMine ? null : lacks(balances.business, pair, offer.side === "sellBase" ? "stable" : "base", terms.pays);
   const take = () => {
     // Fees are on top of what the taker pays, or out of what they get.
-    const paid = terms.pays > offer.ask ? " (fees included)" : "";
-    const got = terms.gets < offer.give ? " (after fees)" : "";
-    const pays = (offer.side === "sellBase" ? stableText(pair, terms.pays) : baseText(pair, terms.pays)) + paid;
-    const gets = (offer.side === "sellBase" ? baseText(pair, terms.gets) : stableText(pair, terms.gets)) + got;
-    const caution = unlisted
-      ? "\n\nThis trade's witness is not on the platform's list. Whoever holds that wallet decides whether the trade settles, and could be working with the other party."
-      : "";
+    const paid = offer.side === "sellBase" ? stableText(pair, terms.pays) : baseText(pair, terms.pays);
+    const got = offer.side === "sellBase" ? baseText(pair, terms.gets) : stableText(pair, terms.gets);
+    const pays = terms.pays > offer.ask ? t("feesIncluded", { amount: paid }) : paid;
+    const gets = terms.gets < offer.give ? t("afterFees", { amount: got }) : got;
     const question = witnessed
-      ? `Accept this witnessed trade? You put in ${pays} now. Once the witness approves, you receive ${gets}. If the witness rejects it, or does not decide within ${duration(REVIEW_WINDOW_MS)}, you get your funds back with no fees.${caution}`
-      : `Fill this offer? You pay ${pays} and receive ${gets}, in one transaction.`;
+      ? t("confirmAccept", { pays, gets, time: duration(REVIEW_WINDOW_MS) }) + (unlisted ? `\n\n${t("unlistedCaution")}` : "")
+      : t("confirmFill", { pays, gets });
     if (!window.confirm(question)) return;
-    void run(witnessed ? "Accept trade" : "Fill offer", async (report) => {
+    void run(witnessed ? t("busyAccept") : t("busyFill"), async (report) => {
       const built = witnessed
         ? (await desk.accept(wallet!.wallet, ref)).built
         : (await desk.fill(wallet!.wallet, ref, terms.feeIn)).built;
-      await send(witnessed ? "Accept a witnessed OTC trade" : "Fill an OTC offer", built, [wallet!], report);
+      await send(witnessed ? t("doneAccept") : t("doneFill"), built, [wallet!], report);
       onChanged();
     });
   };
   const marks = (
     <>
-      {offer.taker !== null && <span className="chip">Private</span>} {witnessed &&
+      {offer.taker !== null && <span className="chip">{t("chipPrivate")}</span>} {witnessed &&
         (unlisted ? (
-          <span className="chip chip-warn" title="The witness of this trade is not on the platform's list">
-            Unlisted witness
+          <span className="chip chip-warn" title={t("chipUnlistedTip")}>
+            {t("chipUnlisted")}
           </span>
         ) : (
-          <span className="chip chip-ok">Witnessed</span>
+          <span className="chip chip-ok">{t("chipWitnessed")}</span>
         ))}{" "}
       {expired ? (
-        <span className="chip chip-warn">Expired</span>
+        <span className="chip chip-warn">{t("chipExpired")}</span>
       ) : left ? (
         <span className="fine" title={dateTime(offer.expiresAt!)}>
-          {left} left
+          {t("timeLeft", { time: left })}
         </span>
       ) : (
-        !compact && <span className="fine">No expiry</span>
+        !compact && <span className="fine">{t("noExpiry")}</span>
       )}
     </>
   );
@@ -144,7 +139,7 @@ export function OfferRow({
       {compact ? (
         <>
           <td>
-            <span className="chip">{WAY_NAMES[wayOf(offer, pair)]}</span>
+            <span className="chip">{t(WAY_KEYS[wayOf(offer, pair)][0])}</span>
             {/* In the orderbook the terms sit under the order's name, which leaves room for "vs market". */}
             {edge !== undefined && (offer.taker !== null || witnessed || expired || left) && <div className="order-marks">{marks}</div>}
           </td>
@@ -164,14 +159,12 @@ export function OfferRow({
           {edge}
           <td className="num">
             {dollars(terms.fee + terms.witnessFee)}
-            {witnessed && <div className="fine">incl. witness {dollars(terms.witnessFee)}</div>}
+            {witnessed && <div className="fine">{t("inclWitness", { amount: dollars(terms.witnessFee) })}</div>}
           </td>
           <td>
             {marks}
-            <div className="fine">
-              Maker <Ident value={offer.maker} keep={6} />
-            </div>
-            {witnessed && <div className="fine">Witness {witnessName(offer.witness!)}</div>}
+            <div className="fine">{rich("makerIs", { who: <Ident value={offer.maker} keep={6} /> })}</div>
+            {witnessed && <div className="fine">{rich("witnessIs", { who: witnessName(offer.witness!) })}</div>}
           </td>
         </>
       )}
@@ -180,37 +173,37 @@ export function OfferRow({
           <Action
             kind="plain"
             onClick={() =>
-              void run(expired ? "Take back offer" : "Cancel offer", async (report) => {
-                await send(expired ? "Take back an expired OTC offer" : "Cancel an OTC offer", await desk.cancel(wallet!.wallet, ref), [wallet!], report);
+              void run(expired ? t("busyTakeBack") : t("busyCancel"), async (report) => {
+                await send(expired ? t("doneTakeBack") : t("doneCancel"), await desk.cancel(wallet!.wallet, ref), [wallet!], report);
                 onChanged();
               })
             }
           >
-            {expired ? "Take back" : "Cancel"}
+            {expired ? t("takeBack") : t("cancel")}
           </Action>
         ) : compact && !wallet ? (
           // The orderbook says once, above the list, that a wallet is needed.
-          <button type="button" className="button primary" disabled title="Connect your wallet to take this order">
-            {witnessed ? "Accept" : "Fill"}
+          <button type="button" className="button primary" disabled title={t("connectToTake")}>
+            {witnessed ? t("accept") : t("fill")}
           </button>
         ) : (
           <Action
             why={
               !wallet
-                ? "connect your wallet"
+                ? t("whyConnect")
                 : expired
-                  ? "expired"
+                  ? t("whyExpired")
                   : refused
-                    ? refused
+                    ? t("whyWitness")
                     : short
-                    ? compact
-                      ? `not enough ${short.name}`
-                      : `your wallet holds ${short.held} ${short.name}`
-                    : null
+                      ? compact
+                        ? t("whyNotEnough", { name: short.name })
+                        : t("whyHolds", short)
+                      : null
             }
             onClick={take}
           >
-            {witnessed ? "Accept" : "Fill"}
+            {witnessed ? t("accept") : t("fill")}
           </Action>
         )}
       </td>
@@ -220,31 +213,32 @@ export function OfferRow({
 
 /** The column headings of a list of offers; the Global Orderbook's is the compact one. */
 export function OfferHead({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
   const edge = (
-    <th className="num" title={EDGE_TIP}>
-      vs market
+    <th className="num" title={t("edgeTip")}>
+      {t("colVsMarket")}
     </th>
   );
   return (
     <thead>
       {compact ? (
         <tr>
-          <th>Order</th>
-          <th>Selling</th>
-          <th>Asking</th>
-          <th className="num">Price</th>
-          <th className="num">Size</th>
+          <th>{t("colOrder")}</th>
+          <th>{t("colSelling")}</th>
+          <th>{t("colAsking")}</th>
+          <th className="num">{t("colPrice")}</th>
+          <th className="num">{t("colSize")}</th>
           {edge}
           <th />
         </tr>
       ) : (
         <tr>
-          <th>Selling</th>
-          <th className="num">Price</th>
-          <th className="num">Size</th>
+          <th>{t("colSelling")}</th>
+          <th className="num">{t("colPrice")}</th>
+          <th className="num">{t("colSize")}</th>
           {edge}
-          <th className="num">Fees</th>
-          <th>Terms</th>
+          <th className="num">{t("colFees")}</th>
+          <th>{t("colTerms")}</th>
           <th />
         </tr>
       )}

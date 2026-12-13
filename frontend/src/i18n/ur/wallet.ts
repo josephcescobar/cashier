@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Urdu. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "میرا والٹ",
+  walletMember: "رکن کا والٹ",
+  walletTip: "یہ وہ والٹ ہے جس سے تجوری بنائی جاتی ہے، اس میں رقم ڈالی جاتی ہے اور اس کے تمام کام کیے جاتے ہیں۔",
+  walletConnect: "میرا والٹ منسلک کریں",
+  walletNone: "اس براؤزر میں کوئی Cardano والٹ نہیں ملا۔",
+  walletPartners: "والٹ پارٹنرز",
+  walletNew: "Cardano پر نئے ہیں؟ شروع کرنے کے لیے ہمارے کسی والٹ پارٹنر کا والٹ انسٹال کریں۔",
+  walletGet: "{name} حاصل کریں ↗",
+  walletAfterInstall: "انسٹال کرنے کے بعد ایک والٹ بنائیں، اسے <b>{network}</b> پر سیٹ کریں، پھر یہ صفحہ دوبارہ لوڈ کریں۔",
+  walletChoose: "ایک والٹ منتخب کریں۔ اسے <b>{network}</b> پر سیٹ ہونا چاہیے، اور وہ آپ سے اس صفحے کو اجازت دینے کا کہے گا۔",
+  walletWaiting: "والٹ کا انتظار ہے…",
+  walletConnectLine: "اپنا Cardano کرپٹو والٹ منسلک کریں، جو <b>{network}</b> پر سیٹ ہو۔",
+  walletDevnet: "براؤزر والٹ اپنی رقم عوامی نیٹ ورک سے پڑھتا ہے، اس لیے وہ مقامی devnet پر دستخط نہیں کر سکتا۔ وہاں کمانڈ لائن ٹول استعمال کریں، یا یہ صفحہ کسی عوامی ٹیسٹ نیٹ ورک پر چلائیں۔",
+  walletDisconnect: "منقطع کریں",
+  walletNeedsAda: "اس والٹ کو tADA درکار ہے۔ اس کا پتہ <a>Cardano ٹیسٹ نیٹ فوسٹ</a> میں کاپی کریں۔",
+  walletNeedsAdaFirst: "پہلے tADA درکار ہے",
+  walletMint: "10,000 {coin} منٹ کریں",
+  walletMintBusy: "{coin} منٹ کریں",
+  walletMintNfts: "{count} ٹیسٹ NFT منٹ کریں",
+  walletMintNftsBusy: "ٹیسٹ NFT منٹ کریں",
+  walletNftsMinted: "{count} ٹیسٹ NFT منٹ ہو گئے",
+  copy: "کاپی کریں",
+  copied: "کاپی ہو گیا",
+  open: "کھولیں",
+  close: "بند کریں",
+  noTime: "کوئی وقت نہیں",
+  justNow: "ابھی ابھی",
+  ago: "{time} پہلے",
+};

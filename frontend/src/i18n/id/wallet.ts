@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Indonesian. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "Dompet Saya",
+  walletMember: "Dompet anggota",
+  walletTip: "Ini adalah dompet yang dipakai untuk membuat, mendanai, dan berinteraksi dengan brankas.",
+  walletConnect: "Hubungkan dompet saya",
+  walletNone: "Tidak ada dompet Cardano yang ditemukan di browser ini.",
+  walletPartners: "Mitra Dompet",
+  walletNew: "Baru di Cardano? Pasang dompet dari salah satu mitra dompet kami untuk memulai.",
+  walletGet: "Dapatkan {name} ↗",
+  walletAfterInstall: "Setelah memasangnya, buat dompet, atur ke <b>{network}</b>, lalu muat ulang halaman ini.",
+  walletChoose: "Pilih dompet. Dompet harus diatur ke <b>{network}</b>, dan akan meminta Anda mengizinkan halaman ini.",
+  walletWaiting: "menunggu dompet…",
+  walletConnectLine: "Hubungkan dompet kripto Cardano Anda, yang diatur ke <b>{network}</b>.",
+  walletDevnet: "Dompet browser membaca dananya dari jaringan publik, sehingga tidak dapat menandatangani di devnet lokal. Gunakan alat baris perintah di sana, atau jalankan halaman ini di jaringan uji publik.",
+  walletDisconnect: "Putuskan",
+  walletNeedsAda: "Dompet ini memerlukan tADA. Salin alamatnya ke <a>faucet testnet Cardano</a>.",
+  walletNeedsAdaFirst: "perlu tADA dulu",
+  walletMint: "Cetak 10,000 {coin}",
+  walletMintBusy: "Cetak {coin}",
+  walletMintNfts: "Cetak {count} NFT uji",
+  walletMintNftsBusy: "Cetak NFT uji",
+  walletNftsMinted: "{count} NFT uji dicetak",
+  copy: "Salin",
+  copied: "Tersalin",
+  open: "Buka",
+  close: "Tutup",
+  noTime: "tanpa waktu",
+  justNow: "baru saja",
+  ago: "{time} yang lalu",
+};

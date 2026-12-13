@@ -4,21 +4,25 @@ import { type ReactNode, useState } from "react";
 import { useApp } from "../app";
 import { isDevnet, networkName } from "../env";
 import { ada, amount, errorText, tokenLabel } from "../format";
+import { useI18n } from "../i18n";
+import type { Key } from "../i18n/en";
 import { heldOf, installedWallets, type Role, WALLET_PARTNERS } from "../wallets";
 import { Action, Card, Ident, Modal } from "./parts";
 
-const TITLES: Record<Role, string> = {
-  business: "My Wallet",
-  member: "Member wallet",
+/** Each role's heading and the explanation beside it, as names of lines of the page (see ../i18n/en). */
+const TITLES: Record<Role, Key> = {
+  business: "walletMine",
+  member: "walletMember",
 };
 
-const TIPS: Partial<Record<Role, string>> = {
-  business: "This is the wallet used to create, fund and generally interact with the vault.",
+const TIPS: Partial<Record<Role, Key>> = {
+  business: "walletTip",
 };
 
 /** Choose one of the Cardano wallets installed in this browser, and connect it. */
 function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
   const { connectWallet } = useApp();
+  const { t, rich } = useI18n();
   const [connecting, setConnecting] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const found = installedWallets();
@@ -36,14 +40,12 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
   };
 
   return (
-    <Modal title="Connect my wallet" onClose={onClose}>
+    <Modal title={t("walletConnect")} onClose={onClose}>
       {found.length === 0 ? (
         <>
-          <p>No Cardano wallet was found in this browser.</p>
-          <h3 className="modal-part">Wallet Partners</h3>
-          <p className="muted">
-            New to Cardano? Install a wallet from one of our wallet partners to get started.
-          </p>
+          <p>{t("walletNone")}</p>
+          <h3 className="modal-part">{t("walletPartners")}</h3>
+          <p className="muted">{t("walletNew")}</p>
           <ul className="wallet-list">
             {WALLET_PARTNERS.map((w) => (
               <li key={w.name}>
@@ -53,27 +55,23 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
                     <span>{w.name}</span>
                     <small>{w.about}</small>
                   </span>
-                  <span className="why">Get {w.name} ↗</span>
+                  <span className="why">{t("walletGet", { name: w.name })}</span>
                 </a>
               </li>
             ))}
           </ul>
-          <p className="fine">
-            After you install it, create a wallet, set it to <strong>{networkName}</strong>, then reload this page.
-          </p>
+          <p className="fine">{rich("walletAfterInstall", { network: networkName })}</p>
         </>
       ) : (
         <>
-          <p className="muted">
-            Choose a wallet. It must be set to <strong>{networkName}</strong>, and it will ask you to allow this page.
-          </p>
+          <p className="muted">{rich("walletChoose", { network: networkName })}</p>
           <ul className="wallet-list">
             {found.map((w) => (
               <li key={w.id}>
                 <button type="button" className="wallet-option" disabled={connecting !== null} onClick={() => void choose(w.id)}>
                   {w.icon ? <img src={w.icon} alt="" /> : <span className="wallet-blank" aria-hidden="true" />}
                   <span>{w.name}</span>
-                  {connecting === w.id && <span className="why">waiting for the wallet…</span>}
+                  {connecting === w.id && <span className="why">{t("walletWaiting")}</span>}
                 </button>
               </li>
             ))}
@@ -117,27 +115,25 @@ export function WalletCard({
   children?: ReactNode;
 }) {
   const { chain, vault, wallets, balances, disconnectRole, run, send } = useApp();
+  const { t, rich } = useI18n();
   const [picking, setPicking] = useState(false);
+  const title = t(TITLES[role]);
+  const tip = TIPS[role] && t(TIPS[role]);
   const places = decimals ?? (vault ? unitsOf(vault.deployment) : STANDARD_UNITS).stableDecimals;
   const wallet = wallets[role];
   const balance = balances[role];
 
   if (!wallet) {
     return (
-      <Card title={TITLES[role]} tip={TIPS[role]} collapsible={collapsible}>
-        <p className="muted">
-          Connect your Cardano crypto wallet, set to <strong>{networkName}</strong>.
-        </p>
+      <Card title={title} tip={tip} collapsible={collapsible}>
+        <p className="muted">{rich("walletConnectLine", { network: networkName })}</p>
         <div className="row">
           <Action onClick={() => setPicking(true)} disabled={!chain}>
-            Connect my wallet
+            {t("walletConnect")}
           </Action>
         </div>
         {isDevnet && (
-          <p className="fine">
-            A browser wallet reads its funds from a public network, so it cannot sign on a local devnet. Use the
-            command-line tool there, or run this page on a public test network.
-          </p>
+          <p className="fine">{t("walletDevnet")}</p>
         )}
         {picking && <WalletPicker role={role} onClose={() => setPicking(false)} />}
         {children}
@@ -153,12 +149,12 @@ export function WalletCard({
       : null;
   return (
     <Card
-      title={TITLES[role]}
-      tip={TIPS[role]}
+      title={title}
+      tip={tip}
       collapsible={collapsible}
       aside={
         <button type="button" className="link" onClick={() => disconnectRole(role)}>
-          Disconnect
+          {t("walletDisconnect")}
         </button>
       }
     >
@@ -184,11 +180,13 @@ export function WalletCard({
       <div className="row">
         {lovelace < 5_000_000n && (
           <span className="muted">
-            This wallet needs tADA. Copy its address into the{" "}
-            <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
-              Cardano testnet faucet
-            </a>
-            .
+            {rich("walletNeedsAda", {
+              a: (words) => (
+                <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer">
+                  {words}
+                </a>
+              ),
+            })}
           </span>
         )}
         {role === "business" &&
@@ -196,11 +194,11 @@ export function WalletCard({
             <Action
               key={coin}
               kind="plain"
-              why={lovelace < 2_000_000n ? "needs tADA first" : null}
+              why={lovelace < 2_000_000n ? t("walletNeedsAdaFirst") : null}
               onClick={() =>
-                void run(`Mint ${coin}`, async (report) => {
+                void run(t("walletMintBusy", { coin }), async (report) => {
                   await send(
-                    `Mint 10,000 ${coin}`,
+                    t("walletMint", { coin }),
                     await mintDemoToken(chain!, wallet.wallet, 10_000n * 10n ** BigInt(places), coin),
                     [wallet],
                     report,
@@ -208,23 +206,23 @@ export function WalletCard({
                 })
               }
             >
-              Mint 10,000 {coin}
+              {t("walletMint", { coin })}
             </Action>
           ))}
         {/* Test NFTs, to delegate on the Delegation Desk: offered wherever the wallet is, beside the stablecoins. */}
         {role === "business" && (
           <Action
             kind="plain"
-            why={lovelace < 5_000_000n ? "needs tADA first" : null}
+            why={lovelace < 5_000_000n ? t("walletNeedsAdaFirst") : null}
             onClick={() =>
-              void run("Mint test NFTs", async (report) => {
+              void run(t("walletMintNftsBusy"), async (report) => {
                 const { built } = await mintTestNfts(chain!, wallet.wallet, TEST_NFTS);
-                await send(`${TEST_NFTS} test NFTs minted`, built, [wallet], report);
+                await send(t("walletNftsMinted", { count: TEST_NFTS }), built, [wallet], report);
                 onMinted?.();
               })
             }
           >
-            Mint {TEST_NFTS} test NFTs
+            {t("walletMintNfts", { count: TEST_NFTS })}
           </Action>
         )}
       </div>

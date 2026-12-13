@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../app";
 import { isDevnet, networkId } from "../env";
 import { ada, amount, errorText, short, tokenLabel } from "../format";
-import { useI18n } from "../i18n";
+import { English, useI18n } from "../i18n";
 import type { Key } from "../i18n/en";
 import { hotWalletsOf, rememberHotWallet } from "../storage";
 import { DelegationGuide } from "./DelegationGuide";
@@ -62,7 +62,7 @@ const TABS: [Tab, Key, Key][] = [
 
 export function AssetProxyView() {
   const { chain, wallets, run, send } = useApp();
-  const { lang, dir, t } = useI18n();
+  const { t } = useI18n();
   const cold = wallets.business;
   const [tab, setTab] = useState<Tab>("assets");
   const [hotText, setHotText] = useState("");
@@ -229,8 +229,7 @@ export function AssetProxyView() {
 
   return (
     <>
-      {/* The tabs are in the page's language; what they open is still in English. */}
-      <nav className="tabs two" aria-label={t("sections")} lang={lang} dir={dir}>
+      <nav className="tabs two" aria-label={t("sections")}>
         {TABS.map(([id, label, note]) => (
           <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
             <span>{t(label)}</span>
@@ -238,6 +237,8 @@ export function AssetProxyView() {
           </button>
         ))}
       </nav>
+      {/* The tabs are in the page's language; what they open is still in English. */}
+      <English>
       <p className="fine center">
         The Delegation Desk is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
         assets that have real value.
@@ -489,6 +490,7 @@ export function AssetProxyView() {
           <DelegationGuide />
         </Card>
       )}
+      </English>
     </>
   );
 }

@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Chinese, in simplified characters. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "我的钱包",
+  walletMember: "会员钱包",
+  walletTip: "这是用来创建金库、为金库注资并进行各项操作的钱包。",
+  walletConnect: "连接我的钱包",
+  walletNone: "此浏览器中未找到 Cardano 钱包。",
+  walletPartners: "合作钱包",
+  walletNew: "初次使用 Cardano？安装我们合作伙伴的钱包即可开始。",
+  walletGet: "获取 {name} ↗",
+  walletAfterInstall: "安装后，创建一个钱包，将其切换到 <b>{network}</b>，然后重新加载此页面。",
+  walletChoose: "选择一个钱包。它必须切换到 <b>{network}</b>，并会请您授权此页面。",
+  walletWaiting: "正在等待钱包…",
+  walletConnectLine: "连接您的 Cardano 加密钱包，并切换到 <b>{network}</b>。",
+  walletDevnet: "浏览器钱包从公共网络读取资金，因此无法在本地 devnet 上签名。请在那里使用命令行工具，或在公共测试网络上运行此页面。",
+  walletDisconnect: "断开连接",
+  walletNeedsAda: "此钱包需要 tADA。请将其地址复制到 <a>Cardano 测试网水龙头</a>。",
+  walletNeedsAdaFirst: "需要先有 tADA",
+  walletMint: "铸造 10,000 {coin}",
+  walletMintBusy: "铸造 {coin}",
+  walletMintNfts: "铸造 {count} 个测试 NFT",
+  walletMintNftsBusy: "铸造测试 NFT",
+  walletNftsMinted: "已铸造 {count} 个测试 NFT",
+  copy: "复制",
+  copied: "已复制",
+  open: "打开",
+  close: "关闭",
+  noTime: "零时间",
+  justNow: "刚刚",
+  ago: "{time}前",
+};

@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Portuguese. Translated from `en.ts`; keep the two in step. */
-export const pt: Messages = {
+/** What every page shows, in Portuguese. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "Idioma",
   home: "Voltar a todas as mesas",
   hero: "Negocie, saque ou delegue",
@@ -14,7 +14,7 @@ export const pt: Messages = {
   taglineDelegation: "ativos em armazenamento frio, com a utilidade de uma carteira quente",
   taglineLearn: "como funcionam a plataforma e cada uma de suas mesas",
   allDesks: "Todas as mesas",
-  englishOnly: "Por enquanto, esta página está em inglês. Mais idiomas em breve.",
+  englishOnly: "Algumas partes desta página ainda estão em inglês. Mais traduções em breve.",
   connecting: "Conectando a {network}…",
   dismiss: "Fechar",
   doneSession: "Feito nesta sessão",

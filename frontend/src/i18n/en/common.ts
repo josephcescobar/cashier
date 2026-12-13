@@ -2,11 +2,12 @@
 // is translated from, and what a name falls back to. A `{word}` in braces is
 // filled in when the line is shown, and stays as it is in every translation.
 //
-// Only what has been translated is here: the header, the front page, each
-// desk's tabs and the footer. The inside of a desk is still written in its
-// own files, in English.
+// This file holds what every page shows: the header, the front page, each
+// desk's tabs and the footer. The other files beside it hold one part of the
+// page each. A part that is not translated yet is still written in its own
+// component, in English, and shown inside `<English>`.
 
-export const en = {
+export const common = {
   language: "Language",
   home: "Back to all desks",
   hero: "Trade, Cash Out or Delegate",
@@ -21,7 +22,7 @@ export const en = {
   taglineLearn: "how the platform and each of its desks work",
 
   allDesks: "All desks",
-  englishOnly: "This page is in English for now. More languages are on the way.",
+  englishOnly: "Parts of this page are still in English. More translations are on the way.",
   connecting: "Connecting to {network}…",
   dismiss: "Dismiss",
   doneSession: "Done in this session",
@@ -65,7 +66,4 @@ export const en = {
   tabDelegationLearnNote: "Learn how it works and the benefits of delegating assets from cold to hot wallets.",
 } as const;
 
-export type Key = keyof typeof en;
-
-/** A language's words: every name the English list has, and no other. */
-export type Messages = Record<Key, string>;
+export type Common = Record<keyof typeof common, string>;

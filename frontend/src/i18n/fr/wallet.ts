@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in French. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "Mon portefeuille",
+  walletMember: "Portefeuille du membre",
+  walletTip: "C'est le portefeuille qui sert à créer le coffre, à l'alimenter et à interagir avec lui.",
+  walletConnect: "Connecter mon portefeuille",
+  walletNone: "Aucun portefeuille Cardano n'a été trouvé dans ce navigateur.",
+  walletPartners: "Portefeuilles partenaires",
+  walletNew: "Nouveau sur Cardano ? Installez un portefeuille de l'un de nos partenaires pour commencer.",
+  walletGet: "Obtenir {name} ↗",
+  walletAfterInstall: "Après l'installation, créez un portefeuille, réglez-le sur <b>{network}</b>, puis rechargez cette page.",
+  walletChoose: "Choisissez un portefeuille. Il doit être réglé sur <b>{network}</b>, et il vous demandera d'autoriser cette page.",
+  walletWaiting: "en attente du portefeuille…",
+  walletConnectLine: "Connectez votre portefeuille crypto Cardano, réglé sur <b>{network}</b>.",
+  walletDevnet: "Un portefeuille de navigateur lit ses fonds sur un réseau public : il ne peut donc pas signer sur un devnet local. Utilisez-y l'outil en ligne de commande, ou lancez cette page sur un réseau de test public.",
+  walletDisconnect: "Déconnecter",
+  walletNeedsAda: "Ce portefeuille a besoin de tADA. Copiez son adresse dans le <a>faucet du testnet Cardano</a>.",
+  walletNeedsAdaFirst: "il faut d'abord des tADA",
+  walletMint: "Émettre 10,000 {coin}",
+  walletMintBusy: "Émettre des {coin}",
+  walletMintNfts: "Émettre {count} NFT de test",
+  walletMintNftsBusy: "Émettre des NFT de test",
+  walletNftsMinted: "{count} NFT de test émis",
+  copy: "Copier",
+  copied: "Copié",
+  open: "Ouvrir",
+  close: "Fermer",
+  noTime: "aucun délai",
+  justNow: "à l'instant",
+  ago: "il y a {time}",
+};

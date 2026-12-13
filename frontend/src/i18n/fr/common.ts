@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in French. Translated from `en.ts`; keep the two in step. */
-export const fr: Messages = {
+/** What every page shows, in French. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "Langue",
   home: "Retour à tous les guichets",
   hero: "Échangez, encaissez ou déléguez",
@@ -14,7 +14,7 @@ export const fr: Messages = {
   taglineDelegation: "des actifs en stockage à froid, l'utilité d'un portefeuille chaud",
   taglineLearn: "comment fonctionnent la plateforme et chacun de ses guichets",
   allDesks: "Tous les guichets",
-  englishOnly: "Cette page est en anglais pour le moment. D'autres langues arrivent bientôt.",
+  englishOnly: "Certaines parties de cette page sont encore en anglais. D'autres traductions arrivent bientôt.",
   connecting: "Connexion à {network}…",
   dismiss: "Fermer",
   doneSession: "Effectué pendant cette session",

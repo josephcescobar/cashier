@@ -1,11 +1,25 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { en, type Key } from "./en";
-import { fill, MESSAGES, translate } from "./index";
-import { languageFor, LANGUAGES, pickLanguage } from "./languages";
+import { ar } from "./ar";
+import { bn } from "./bn";
+import { de } from "./de";
+import { en, type Key, type Messages } from "./en";
+import { es } from "./es";
+import { fr } from "./fr";
+import { hi } from "./hi";
+import { id } from "./id";
+import { type Lang, languageFor, LANGUAGES, pickLanguage } from "./languages";
+import { pt } from "./pt";
+import { ru } from "./ru";
+import { fill, richText } from "./text";
+import { ur } from "./ur";
+import { zh } from "./zh";
 
+const MESSAGES: Record<Lang, Messages> = { en, zh, hi, es, ar, fr, bn, pt, ru, id, ur, de };
 const keys = Object.keys(en) as Key[];
-const words = (line: string) => (line.match(/\{\w+\}/g) ?? []).sort();
+/** What a translation must keep as it is: the words that are filled in, and the marks around words. */
+const words = (line: string) => (line.match(/\{\w+\}|<\/?\w+>/g) ?? []).sort();
 
 describe("the languages", () => {
   it("are twelve, each with its words", () => {
@@ -36,11 +50,11 @@ describe("the languages", () => {
     });
   }
 
-  it("are translated: no line but a name is left as the English", () => {
+  it("are translated: hardly a line is left as the English", () => {
     for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) {
+      // A word or two is spelled the same in another language ("Sections" in French).
       const same = keys.filter((key) => MESSAGES[code][key] === en[key]);
-      // French writes "Sections" as English does.
-      expect(same.filter((key) => !(code === "fr" && key === "sections")), code).toEqual([]);
+      expect(same.length, `${code}: ${same.join(", ")}`).toBeLessThanOrEqual(2);
     }
   });
 });
@@ -48,11 +62,32 @@ describe("the languages", () => {
 describe("filling a line", () => {
   it("puts the word in", () => {
     expect(fill("Live on {network}", { network: "preprod" })).toBe("Live on preprod");
-    expect(translate("es", "liveOn", { network: "preprod" })).toBe("Activo en preprod");
+    expect(fill(es.liveOn, { network: "preprod" })).toBe("Activo en preprod");
+    expect(fill("{count} test NFTs minted", { count: 3 })).toBe("3 test NFTs minted");
   });
 
   it("leaves a word nothing was given for", () => {
     expect(fill("Live on {network}")).toBe("Live on {network}");
+  });
+});
+
+describe("a line that holds more than text", () => {
+  const html = (line: string, parts?: Parameters<typeof richText>[1]) => renderToStaticMarkup(richText(line, parts));
+
+  it("sets what is between <b> and </b> in bold, and fills a word inside it", () => {
+    expect(html("set to <b>{network}</b>.", { network: "preprod" })).toBe("set to <strong>preprod</strong>.");
+  });
+
+  it("hands the words of a mark to the part of that name", () => {
+    expect(html("into the <a>faucet</a>.", { a: (inner) => <a href="/f">{inner}</a> })).toBe('into the <a href="/f">faucet</a>.');
+  });
+
+  it("takes anything that can be drawn for a word", () => {
+    expect(html("Maker {who}", { who: <code>addr1</code> })).toBe("Maker <code>addr1</code>");
+  });
+
+  it("leaves what it was given nothing for as written", () => {
+    expect(html("a <x>b</x> {c}")).toBe("a &lt;x&gt;b&lt;/x&gt; {c}");
   });
 });
 

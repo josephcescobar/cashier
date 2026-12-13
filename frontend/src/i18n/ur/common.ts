@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Urdu. Translated from `en.ts`; keep the two in step. */
-export const ur: Messages = {
+/** What every page shows, in Urdu. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "زبان",
   home: "تمام ڈیسک پر واپس جائیں",
   hero: "ٹریڈ کریں، کیش آؤٹ کریں یا ڈیلیگیٹ کریں",
@@ -14,7 +14,7 @@ export const ur: Messages = {
   taglineDelegation: "اثاثے کولڈ اسٹوریج میں، سہولت ہاٹ والٹ کی",
   taglineLearn: "پلیٹ فارم اور اس کا ہر ڈیسک کیسے کام کرتا ہے",
   allDesks: "تمام ڈیسک",
-  englishOnly: "یہ صفحہ فی الحال صرف انگریزی میں ہے۔ مزید زبانیں جلد آ رہی ہیں۔",
+  englishOnly: "اس صفحے کے کچھ حصے ابھی انگریزی میں ہیں۔ مزید ترجمے جلد آ رہے ہیں۔",
   connecting: "{network} سے منسلک ہو رہا ہے…",
   dismiss: "بند کریں",
   doneSession: "اس سیشن میں کیے گئے کام",

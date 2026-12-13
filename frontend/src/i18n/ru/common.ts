@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Russian. Translated from `en.ts`; keep the two in step. */
-export const ru: Messages = {
+/** What every page shows, in Russian. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "Язык",
   home: "Назад ко всем дескам",
   hero: "Торгуйте, выводите или делегируйте",
@@ -14,7 +14,7 @@ export const ru: Messages = {
   taglineDelegation: "активы в холодном хранении, возможности горячего кошелька",
   taglineLearn: "как работают платформа и каждый из её десков",
   allDesks: "Все дески",
-  englishOnly: "Пока эта страница доступна только на английском. Другие языки скоро появятся.",
+  englishOnly: "Некоторые части этой страницы пока на английском. Скоро появятся новые переводы.",
   connecting: "Подключение к {network}…",
   dismiss: "Закрыть",
   doneSession: "Сделано за этот сеанс",

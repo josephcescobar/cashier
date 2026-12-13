@@ -1,0 +1,13 @@
+import { book } from "./book";
+import { common } from "./common";
+import { wallet } from "./wallet";
+
+// The page's words in English: every part's, together. This is the list the
+// other languages are translated from, and what a name falls back to.
+
+export const en = { ...common, ...wallet, ...book } as const;
+
+export type Key = keyof typeof en;
+
+/** A language's words: every name the English list has, and no other. */
+export type Messages = Record<Key, string>;

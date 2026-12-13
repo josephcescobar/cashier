@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Spanish. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "Mi billetera",
+  walletMember: "Billetera de miembro",
+  walletTip: "Esta es la billetera con la que se crea y se financia la bóveda, y con la que se interactúa con ella.",
+  walletConnect: "Conectar mi billetera",
+  walletNone: "No se encontró ninguna billetera de Cardano en este navegador.",
+  walletPartners: "Billeteras asociadas",
+  walletNew: "¿Nuevo en Cardano? Instala una billetera de uno de nuestros socios para empezar.",
+  walletGet: "Obtener {name} ↗",
+  walletAfterInstall: "Después de instalarla, crea una billetera, configúrala en <b>{network}</b> y vuelve a cargar esta página.",
+  walletChoose: "Elige una billetera. Debe estar configurada en <b>{network}</b>, y te pedirá que autorices esta página.",
+  walletWaiting: "esperando a la billetera…",
+  walletConnectLine: "Conecta tu billetera cripto de Cardano, configurada en <b>{network}</b>.",
+  walletDevnet: "Una billetera de navegador lee sus fondos de una red pública, por lo que no puede firmar en una devnet local. Usa allí la herramienta de línea de comandos, o ejecuta esta página en una red de prueba pública.",
+  walletDisconnect: "Desconectar",
+  walletNeedsAda: "Esta billetera necesita tADA. Copia su dirección en el <a>faucet de la testnet de Cardano</a>.",
+  walletNeedsAdaFirst: "primero necesita tADA",
+  walletMint: "Acuñar 10,000 {coin}",
+  walletMintBusy: "Acuñar {coin}",
+  walletMintNfts: "Acuñar {count} NFT de prueba",
+  walletMintNftsBusy: "Acuñar NFT de prueba",
+  walletNftsMinted: "{count} NFT de prueba acuñados",
+  copy: "Copiar",
+  copied: "Copiado",
+  open: "Abrir",
+  close: "Cerrar",
+  noTime: "nada de tiempo",
+  justNow: "ahora mismo",
+  ago: "hace {time}",
+};

@@ -1,53 +1,117 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
+import { dateTime as englishDateTime, duration as englishDuration } from "../format";
 import { loadLanguage, saveLanguage } from "../storage";
-import { ar } from "./ar";
-import { bn } from "./bn";
-import { de } from "./de";
 import { en, type Key, type Messages } from "./en";
-import { es } from "./es";
-import { fr } from "./fr";
-import { hi } from "./hi";
-import { id } from "./id";
 import { type Lang, languageOf, pickLanguage } from "./languages";
-import { pt } from "./pt";
-import { ru } from "./ru";
-import { ur } from "./ur";
-import { zh } from "./zh";
+import { fill, type Part, richText } from "./text";
 
 // The language the page is read in. It opens in the visitor's own: the one
 // they chose here before, or else the first their browser asks for that the
 // page has. Nothing about where they are is looked up. See `languages.ts`.
+//
+// English is part of the page. Every other language is a file of its own that
+// the browser fetches only when the page is read in it.
 
-export const MESSAGES: Record<Lang, Messages> = { en, zh, hi, es, ar, fr, bn, pt, ru, id, ur, de };
-
-/** A line with its `{words}` filled in. A word nothing was given for is left as written. */
-export const fill = (line: string, words?: Record<string, string>): string =>
-  line.replace(/\{(\w+)\}/g, (whole, name: string) => words?.[name] ?? whole);
-
-/** A line of the page in one language, or in English where that language lacks it. */
-export const translate = (lang: Lang, key: Key, words?: Record<string, string>): string =>
-  fill(MESSAGES[lang][key] || en[key], words);
-
-export type Translate = (key: Key, words?: Record<string, string>) => string;
-
-type I18n = {
-  lang: Lang;
-  dir: "ltr" | "rtl";
-  setLang: (lang: Lang) => void;
-  t: Translate;
+const LOADERS: Record<Exclude<Lang, "en">, () => Promise<Messages>> = {
+  zh: () => import("./zh").then((m) => m.zh),
+  hi: () => import("./hi").then((m) => m.hi),
+  es: () => import("./es").then((m) => m.es),
+  ar: () => import("./ar").then((m) => m.ar),
+  fr: () => import("./fr").then((m) => m.fr),
+  bn: () => import("./bn").then((m) => m.bn),
+  pt: () => import("./pt").then((m) => m.pt),
+  ru: () => import("./ru").then((m) => m.ru),
+  id: () => import("./id").then((m) => m.id),
+  ur: () => import("./ur").then((m) => m.ur),
+  de: () => import("./de").then((m) => m.de),
 };
 
-const Context = createContext<I18n>({ lang: "en", dir: "ltr", setLang: () => {}, t: (key, words) => translate("en", key, words) });
+const loaded: Partial<Record<Lang, Messages>> = { en };
 
-export const useI18n = () => useContext(Context);
+/** Fetch a language's words, once. If they cannot be fetched the page stays readable, in English. */
+export async function loadMessages(lang: Lang): Promise<void> {
+  if (loaded[lang]) return;
+  try {
+    loaded[lang] = await LOADERS[lang as Exclude<Lang, "en">]();
+  } catch {
+    // Left unloaded: every line falls back to English, and the next change of language tries again.
+  }
+}
 
 /** The languages the browser asks for, in the visitor's order. */
 const asked = (): readonly string[] =>
   typeof navigator === "undefined" ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => pickLanguage(loadLanguage(), asked()));
+/** The language the page opens in, with its words fetched, before anything is drawn. */
+export async function openingLanguage(): Promise<Lang> {
+  const lang = pickLanguage(loadLanguage(), asked());
+  await loadMessages(lang);
+  return lang;
+}
+
+export type Translate = (key: Key, words?: Record<string, string | number>) => string;
+
+export type I18n = {
+  lang: Lang;
+  dir: "ltr" | "rtl";
+  setLang: (lang: Lang) => void;
+  /** A line of the page, with its `{words}` filled in. */
+  t: Translate;
+  /** A line that holds more than text: `{name}` takes anything that can be drawn, and `<name>…</name>` is wrapped by the function of that name (`<b>` is bold by itself). */
+  rich: (key: Key, parts?: Record<string, Part>) => ReactNode;
+  /** A length of time, in the page's language: "3 hours". */
+  duration: (ms: number) => string;
+  /** A date and a time, in the page's language. */
+  dateTime: (ms: number) => string;
+  /** A day and a time without the year or the seconds, for a narrow column. */
+  shortDate: (ms: number) => string;
+};
+
+// Figures are written with the digits 0 to 9 in every language, as amounts are.
+const tagOf = (lang: Lang) => `${lang}-u-nu-latn`;
+
+const UNITS: [number, string][] = [
+  [24 * 60 * 60 * 1000, "day"],
+  [60 * 60 * 1000, "hour"],
+  [60 * 1000, "minute"],
+  [1000, "second"],
+];
+
+function make(lang: Lang, setLang: (lang: Lang) => void): I18n {
+  const words = loaded[lang] ?? en;
+  const line = (key: Key) => words[key] || en[key];
+  const t: Translate = (key, given) => fill(line(key), given);
+  return {
+    lang,
+    dir: languageOf(lang).dir,
+    setLang,
+    t,
+    rich: (key, parts) => richText(line(key), parts),
+    // English keeps the wording it always had; the others get theirs from the browser, plurals included.
+    duration: (ms) => {
+      if (lang === "en") return englishDuration(ms);
+      for (const [size, unit] of UNITS) {
+        if (ms >= size) {
+          return new Intl.NumberFormat(tagOf(lang), { style: "unit", unit, unitDisplay: "long" }).format(Math.round(ms / size));
+        }
+      }
+      return t("noTime");
+    },
+    dateTime: (ms) =>
+      lang === "en" ? englishDateTime(ms) : new Date(ms).toLocaleString(tagOf(lang), { dateStyle: "medium", timeStyle: "medium" }),
+    shortDate: (ms) =>
+      new Date(ms).toLocaleString(lang === "en" ? undefined : tagOf(lang), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+  };
+}
+
+const ENGLISH_PAGE = make("en", () => {});
+const Context = createContext<I18n>(ENGLISH_PAGE);
+
+export const useI18n = () => useContext(Context);
+
+export function LanguageProvider({ opening, children }: { opening: Lang; children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(opening);
   const dir = languageOf(lang).dir;
 
   // The document says which language it is in and which way it reads, for
@@ -61,16 +125,28 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // itself is picked again on the next visit, so it follows the browser's.
   const setLang = useCallback((next: Lang) => {
     saveLanguage(next);
-    setLangState(next);
+    void loadMessages(next).then(() => setLangState(next));
   }, []);
 
-  const value = useMemo<I18n>(() => ({ lang, dir, setLang, t: (key, words) => translate(lang, key, words) }), [lang, dir, setLang]);
+  const value = useMemo(() => make(lang, setLang), [lang, setLang]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 /**
- * What marks a part of the page that is still written in English, so that a
- * browser reads it left to right and a screen reader pronounces it as English
- * whatever language the page is in.
+ * A part of the page that is not translated yet. Everything inside it is in
+ * English, the shared pieces too, and is marked as English, so a browser
+ * reads it left to right and a screen reader pronounces it as English
+ * whatever language the page is in. Take it off a part once its words are in
+ * every language's file.
  */
-export const ENGLISH = { lang: "en", dir: "ltr" } as const;
+export function English({ children }: { children: ReactNode }) {
+  const { setLang } = useI18n();
+  const value = useMemo(() => ({ ...ENGLISH_PAGE, setLang }), [setLang]);
+  return (
+    <Context.Provider value={value}>
+      <div className="still-english" lang="en" dir="ltr">
+        {children}
+      </div>
+    </Context.Provider>
+  );
+}

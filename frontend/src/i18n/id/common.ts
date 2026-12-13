@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Indonesian. Translated from `en.ts`; keep the two in step. */
-export const id: Messages = {
+/** What every page shows, in Indonesian. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "Bahasa",
   home: "Kembali ke semua meja",
   hero: "Berdagang, Cairkan, atau Delegasikan",
@@ -14,7 +14,7 @@ export const id: Messages = {
   taglineDelegation: "aset di penyimpanan dingin, kegunaan dompet panas",
   taglineLearn: "cara kerja platform dan setiap mejanya",
   allDesks: "Semua meja",
-  englishOnly: "Untuk saat ini halaman ini berbahasa Inggris. Bahasa lain segera hadir.",
+  englishOnly: "Sebagian halaman ini masih berbahasa Inggris. Terjemahan lainnya segera hadir.",
   connecting: "Menghubungkan ke {network}…",
   dismiss: "Tutup",
   doneSession: "Selesai di sesi ini",

@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Chinese, in simplified characters. Translated from `en.ts`; keep the two in step. */
-export const zh: Messages = {
+/** What every page shows, in Chinese, in simplified characters. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "语言",
   home: "返回全部柜台",
   hero: "交易、兑现或委托",
@@ -14,7 +14,7 @@ export const zh: Messages = {
   taglineDelegation: "资产留在冷存储，热钱包照常使用",
   taglineLearn: "平台及各柜台的运作方式",
   allDesks: "全部柜台",
-  englishOnly: "此页面目前仅提供英文，更多语言即将推出。",
+  englishOnly: "此页面的部分内容仍为英文，更多翻译即将推出。",
   connecting: "正在连接 {network}…",
   dismiss: "关闭",
   doneSession: "本次会话已完成的操作",

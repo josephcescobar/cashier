@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Arabic. Translated from `en.ts`; keep the two in step. */
-export const ar: Messages = {
+/** What every page shows, in Arabic. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "اللغة",
   home: "العودة إلى جميع المكاتب",
   hero: "تداول أو اسحب أو فوّض",
@@ -14,7 +14,7 @@ export const ar: Messages = {
   taglineDelegation: "أصول في التخزين البارد، بمزايا المحفظة الساخنة",
   taglineLearn: "كيف تعمل المنصة وكل مكتب من مكاتبها",
   allDesks: "جميع المكاتب",
-  englishOnly: "هذه الصفحة متاحة بالإنجليزية فقط حاليًا. ستتوفر لغات أخرى قريبًا.",
+  englishOnly: "بعض أجزاء هذه الصفحة ما زالت بالإنجليزية. ستتوفر ترجمات أخرى قريبًا.",
   connecting: "جارٍ الاتصال بـ {network}…",
   dismiss: "إغلاق",
   doneSession: "ما تم في هذه الجلسة",

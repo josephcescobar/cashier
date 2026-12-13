@@ -89,7 +89,7 @@ main { display: flex; flex-direction: column; gap: 16px; }
 .card-body { display: flex; flex-direction: column; gap: 12px; }
 .card-body[hidden] { display: none; }
 .card.closed { padding-top: 14px; padding-bottom: 14px; }
-.card-title-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.card-title-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
 .collapse { font: inherit; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: var(--radius-control); border: 1px solid var(--line-strong); background: var(--card); color: var(--ink); cursor: pointer; white-space: nowrap; }
 .collapse:hover { border-color: var(--accent); }
 .collapse-mark { width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; }
@@ -97,7 +97,7 @@ main { display: flex; flex-direction: column; gap: 16px; }
 .card-title-button:focus-visible, .collapse:focus-visible, .tip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tip { position: relative; display: inline-flex; flex: none; border-radius: 50%; cursor: help; }
 .tip-mark { width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--muted); color: var(--muted); font-size: 11px; font-weight: 700; font-style: italic; font-family: Georgia, "Times New Roman", serif; line-height: 15px; text-align: center; }
-.tip-text { position: absolute; z-index: 5; left: -10px; top: calc(100% + 8px); width: max-content; max-width: min(280px, 70vw); padding: 8px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 400; line-height: 1.4; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); visibility: hidden; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.tip-text { position: absolute; z-index: 5; inset-inline-start: -10px; top: calc(100% + 8px); width: max-content; max-width: min(280px, 70vw); padding: 8px 11px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 400; line-height: 1.4; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); visibility: hidden; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
 .tip:hover .tip-text, .tip:focus .tip-text { visibility: visible; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .collapse-mark, .tip-text { transition: none; } }
 .card h3 { font-size: 14px; font-weight: 650; color: var(--ink); margin-top: 8px; }
@@ -113,7 +113,7 @@ main { display: flex; flex-direction: column; gap: 16px; }
 .chip-warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stat { border-left: 2px solid var(--accent); padding-left: 12px; }
+.stat { border-inline-start: 2px solid var(--accent); padding-inline-start: 12px; }
 .stat-label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .stat-value { font-size: 27px; font-stretch: var(--wide); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.015em; line-height: 1.25; }
 .stat-note { font-size: 12px; color: var(--muted); }
@@ -158,7 +158,7 @@ textarea { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font
 .wallet-balances { display: flex; gap: 24px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+th { text-align: start; font-size: 12.5px; color: var(--muted); font-weight: 600; }
 th, td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
 thead th { border-bottom-color: var(--line-strong); }
 tr:last-child td { border-bottom: none; }
@@ -166,11 +166,11 @@ tr:last-child td { border-bottom: none; }
 .table-scroll { overflow-x: auto; }
 .table-scroll th, .table-scroll td { white-space: nowrap; }
 tr.struck td { color: var(--muted); }
-.num { text-align: right; }
-th.num, td.num { padding-right: 28px; }
-th.num:last-child, td.num:last-child { padding-right: 0; }
+.num { text-align: end; }
+th.num, td.num { padding-inline-end: 28px; }
+th.num:last-child, td.num:last-child { padding-inline-end: 0; }
 
-ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+ul.plain { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
 ul.preview { color: var(--muted); font-size: 13px; }
 dl.pairs { display: grid; grid-template-columns: minmax(180px, auto) 1fr; gap: 6px 16px; margin: 0; }
 dl.pairs dt { color: var(--muted); font-size: 13px; }
@@ -230,13 +230,13 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .modal-head h2 { margin: 0; font-size: 17px; font-stretch: 108%; font-weight: 650; }
 .wallet-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-.wallet-option { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; font: inherit; font-weight: 600; text-align: left; color: var(--ink); background: #fff; border: 1px solid var(--line-strong); border-radius: var(--radius-control); cursor: pointer; transition: background 0.12s, border-color 0.12s; }
+.wallet-option { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; font: inherit; font-weight: 600; text-align: start; color: var(--ink); background: #fff; border: 1px solid var(--line-strong); border-radius: var(--radius-control); cursor: pointer; transition: background 0.12s, border-color 0.12s; }
 .wallet-option:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .wallet-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wallet-option:disabled { opacity: 0.55; cursor: wait; }
 .wallet-option img, .wallet-blank { width: 28px; height: 28px; border-radius: 6px; flex: none; }
 .wallet-blank { background: var(--paper); border: 1px solid var(--line); }
-.wallet-option .why { margin-left: auto; font-weight: 400; }
+.wallet-option .why { margin-inline-start: auto; font-weight: 400; }
 
 /* The steps of creating a vault. */
 .creation { margin: 14px 0 16px; }
@@ -245,7 +245,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .steps { list-style: none; margin: 16px 0 0; padding: 0; }
 .step { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding-bottom: 16px; }
 .step:last-child { padding-bottom: 0; }
-.step:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; background: var(--line); transition: background 0.4s ease; }
+.step:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: 13px; top: 30px; bottom: 2px; width: 2px; background: var(--line); transition: background 0.4s ease; }
 .step.done:not(:last-child)::before { background: var(--accent); }
 .step-mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; border: 2px solid var(--line); background: var(--card); color: var(--muted); transition: background 0.4s ease, border-color 0.4s ease, color 0.4s ease; }
 .step.done .step-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -254,7 +254,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 @keyframes step-pulse { 0% { box-shadow: 0 0 0 0 rgba(20, 96, 63, 0.45); } 100% { box-shadow: 0 0 0 9px rgba(20, 96, 63, 0); } }
 .step-title { font-weight: 600; line-height: 28px; }
 .step.later .step-title { color: var(--muted); }
-.step-tag { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--accent); }
+.step-tag { margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--accent); }
 .step-what { font-size: 13px; color: var(--muted); }
 .step-now { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft); }
 @media (prefers-reduced-motion: reduce) { .progress > span, .step-mark, .step:not(:last-child)::before { transition: none; } .step.active .step-mark { animation: none; } }
@@ -262,7 +262,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 /* A link at the bottom right of a section. */
 .card-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; margin-top: 12px; }
 .card-foot p { margin: 0; }
-.card-foot > :last-child { margin-left: auto; }
+.card-foot > :last-child { margin-inline-start: auto; }
 /* A later part of a section that holds several. */
 .card-part { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .card h3.part { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -337,7 +337,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .vault-list span { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 
 /* The integration guide on the Learn tab. */
-ol.howto { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+ol.howto { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; }
 .code { border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; background: #fbfaf5; }
 .code-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: 12px; color: var(--muted); }
 .code pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; }
@@ -377,7 +377,7 @@ ol.howto { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 /* The Global Orderbook: one line per order; it scrolls sideways on a narrow screen. */
 .orderbook { overflow-x: auto; }
 .orderbook th, .orderbook td { white-space: nowrap; }
-.orderbook th.num, .orderbook td.num { padding-right: 18px; }
+.orderbook th.num, .orderbook td.num { padding-inline-end: 18px; }
 .order-marks { margin-top: 4px; display: flex; gap: 6px; align-items: center; }
 .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .link.inline { font-size: inherit; }
@@ -417,7 +417,7 @@ a.wallet-option { text-decoration: none; box-sizing: border-box; }
 .desk-mark-proxy::after { content: ""; position: absolute; left: 7px; right: 7px; top: 19px; height: 3px; border-radius: 2px; background: var(--accent-ink); opacity: 0.6; }
 .desk-mark-proxy::before { top: 9px; }
 .proxy-assets td:first-child, .proxy-assets th:first-child { width: 28px; }
-.proxy-assets input.qty { width: 110px; text-align: right; }
+.proxy-assets input.qty { width: 110px; text-align: end; }
 .proxy-group { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
 .proxy-group:first-of-type { border-top: 0; padding-top: 0; }
 .row.between { justify-content: space-between; align-items: center; }
@@ -457,6 +457,10 @@ a.wallet-option { text-decoration: none; box-sizing: border-box; }
  * page's direction by itself; these are the few things that do not.
  */
 [dir="rtl"] .back-arrow { display: inline-block; transform: scaleX(-1); }
+/* A figure with its sign and its percent mark reads from left to right in every language: "−2.06%". */
+[dir="rtl"] .edge { direction: ltr; unicode-bidi: isolate; }
+/* In an orderbook's last column, what a button is waiting for goes under it in short lines, so a long sentence does not widen the table. English keeps its one line. */
+.orderbook .why:not(:lang(en)) { white-space: normal; min-width: 9em; max-width: 13em; }
 /*
  * Scripts whose letters join or stack (Arabic, Urdu, Hindi, Bengali) are set
  * without the tightened spacing of the Latin headings, which would pull their
@@ -468,3 +472,5 @@ a.wallet-option { text-decoration: none; box-sizing: border-box; }
 :root:lang(ur) { line-height: 1.85; }
 :root:lang(ur) .hero-line { line-height: 1.7; }
 :root:lang(ur) [lang="en"] { line-height: 1.5; }
+/* A part of the page still in English: the mark is on an element that takes no room of its own. */
+.still-english { display: contents; }

@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Portuguese. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "Minha carteira",
+  walletMember: "Carteira do membro",
+  walletTip: "Esta é a carteira usada para criar o cofre, financiá-lo e interagir com ele.",
+  walletConnect: "Conectar minha carteira",
+  walletNone: "Nenhuma carteira Cardano foi encontrada neste navegador.",
+  walletPartners: "Carteiras parceiras",
+  walletNew: "Novo na Cardano? Instale uma carteira de um de nossos parceiros para começar.",
+  walletGet: "Obter {name} ↗",
+  walletAfterInstall: "Depois de instalar, crie uma carteira, configure-a para <b>{network}</b> e recarregue esta página.",
+  walletChoose: "Escolha uma carteira. Ela precisa estar configurada para <b>{network}</b> e vai pedir que você autorize esta página.",
+  walletWaiting: "aguardando a carteira…",
+  walletConnectLine: "Conecte sua carteira cripto Cardano, configurada para <b>{network}</b>.",
+  walletDevnet: "Uma carteira de navegador lê seus fundos de uma rede pública, por isso não consegue assinar em uma devnet local. Use lá a ferramenta de linha de comando, ou rode esta página em uma rede de teste pública.",
+  walletDisconnect: "Desconectar",
+  walletNeedsAda: "Esta carteira precisa de tADA. Copie o endereço dela no <a>faucet da testnet da Cardano</a>.",
+  walletNeedsAdaFirst: "precisa de tADA primeiro",
+  walletMint: "Cunhar 10,000 {coin}",
+  walletMintBusy: "Cunhar {coin}",
+  walletMintNfts: "Cunhar {count} NFTs de teste",
+  walletMintNftsBusy: "Cunhar NFTs de teste",
+  walletNftsMinted: "{count} NFTs de teste cunhados",
+  copy: "Copiar",
+  copied: "Copiado",
+  open: "Abrir",
+  close: "Fechar",
+  noTime: "tempo nenhum",
+  justNow: "agora mesmo",
+  ago: "há {time}",
+};

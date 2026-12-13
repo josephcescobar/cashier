@@ -1,0 +1,33 @@
+import type { Wallet } from "../en/wallet";
+
+/** The wallet section and the small shared words, in Russian. Translated from `en/wallet.ts`; keep the two in step. */
+export const wallet: Wallet = {
+  walletMine: "Мой кошелёк",
+  walletMember: "Кошелёк участника",
+  walletTip: "Этим кошельком создают и пополняют хранилище и выполняют все действия с ним.",
+  walletConnect: "Подключить мой кошелёк",
+  walletNone: "В этом браузере не найден кошелёк Cardano.",
+  walletPartners: "Кошельки-партнёры",
+  walletNew: "Впервые в Cardano? Для начала установите кошелёк одного из наших партнёров.",
+  walletGet: "Получить {name} ↗",
+  walletAfterInstall: "После установки создайте кошелёк, переключите его на <b>{network}</b> и перезагрузите эту страницу.",
+  walletChoose: "Выберите кошелёк. Он должен быть переключён на <b>{network}</b> и попросит вас разрешить доступ этой странице.",
+  walletWaiting: "ожидание кошелька…",
+  walletConnectLine: "Подключите свой криптокошелёк Cardano, переключённый на <b>{network}</b>.",
+  walletDevnet: "Браузерный кошелёк читает свои средства из публичной сети и поэтому не может подписывать в локальной devnet. Используйте там инструмент командной строки или запустите эту страницу в публичной тестовой сети.",
+  walletDisconnect: "Отключить",
+  walletNeedsAda: "Этому кошельку нужны tADA. Скопируйте его адрес в <a>кран тестовой сети Cardano</a>.",
+  walletNeedsAdaFirst: "сначала нужны tADA",
+  walletMint: "Выпустить 10,000 {coin}",
+  walletMintBusy: "Выпустить {coin}",
+  walletMintNfts: "Выпустить тестовые NFT: {count}",
+  walletMintNftsBusy: "Выпустить тестовые NFT",
+  walletNftsMinted: "Выпущено тестовых NFT: {count}",
+  copy: "Копировать",
+  copied: "Скопировано",
+  open: "Открыть",
+  close: "Закрыть",
+  noTime: "нисколько",
+  justNow: "только что",
+  ago: "{time} назад",
+};

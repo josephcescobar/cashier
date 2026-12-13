@@ -1,7 +1,7 @@
-import type { Messages } from "./en";
+import type { Common } from "../en/common";
 
-/** The page's words in Hindi. Translated from `en.ts`; keep the two in step. */
-export const hi: Messages = {
+/** What every page shows, in Hindi. Translated from `en/common.ts`; keep the two in step. */
+export const common: Common = {
   language: "भाषा",
   home: "सभी डेस्क पर वापस जाएँ",
   hero: "ट्रेड करें, कैश आउट करें या डेलिगेट करें",
@@ -14,7 +14,7 @@ export const hi: Messages = {
   taglineDelegation: "एसेट कोल्ड स्टोरेज में, उपयोगिता हॉट वॉलेट की",
   taglineLearn: "प्लेटफ़ॉर्म और उसका हर डेस्क कैसे काम करता है",
   allDesks: "सभी डेस्क",
-  englishOnly: "यह पेज अभी केवल अंग्रेज़ी में है। और भाषाएँ जल्द आ रही हैं।",
+  englishOnly: "इस पेज के कुछ हिस्से अभी अंग्रेज़ी में हैं। और अनुवाद जल्द आ रहे हैं।",
   connecting: "{network} से कनेक्ट हो रहा है…",
   dismiss: "बंद करें",
   doneSession: "इस सत्र में किए गए काम",

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "./app";
 import { config, hasChain, networkName } from "./env";
-import { ENGLISH, useI18n } from "./i18n";
+import { English, useI18n } from "./i18n";
 import type { Key } from "./i18n/en";
 import { Landing, type Desk } from "./Landing";
 import { LanguageButton } from "./LanguageButton";
@@ -89,7 +89,8 @@ export function Shell() {
       {desk === null ? (
         <Landing onOpen={setDesk} />
       ) : !hasChain ? (
-        <main {...ENGLISH}>
+        <main>
+          <English>
           <Card title="Connect to a chain">
             <p>
               This interface needs a way to read {config.network} and submit transactions. Copy{" "}
@@ -98,13 +99,16 @@ export function Shell() {
             </p>
             <p className="fine">The key stays on this machine: the page reaches the provider through the local server.</p>
           </Card>
+          </English>
         </main>
       ) : chainError ? (
-        <main {...ENGLISH}>
+        <main>
+          <English>
           <Card title="The chain could not be reached">
             <p className="warn">{chainError}</p>
             <p className="fine">Check the provider key in <code>frontend/.env.local</code>, or that the local devnet is running.</p>
           </Card>
+          </English>
         </main>
       ) : !chain ? (
         <Card>
@@ -129,44 +133,48 @@ export function Shell() {
 
           {error && (
             <div className="banner error" role="alert">
-              <span {...ENGLISH}>{error}</span>
+              <span dir="auto">{error}</span>
               <button type="button" className="link" onClick={clearError}>{t("dismiss")}</button>
             </div>
           )}
           {busy && (
             <div className="banner busy" role="status">
               <span className="spinner" aria-hidden="true" />
-              <span {...ENGLISH}>{busy.step || busy.title}…</span>
+              <span dir="auto">{busy.step || busy.title}…</span>
             </div>
           )}
 
           {desk === "learn" ? (
-            <main {...ENGLISH}>
-              <LearnAboutView onOpen={setDesk} />
+            <main>
+              <English>
+                <LearnAboutView onOpen={setDesk} />
+              </English>
             </main>
           ) : desk === "otc" ? (
-            <main {...ENGLISH}>
+            <main>
               <OtcDeskView />
             </main>
           ) : desk === "delegation" ? (
-            <main {...ENGLISH}>
+            <main>
               <AssetProxyView />
             </main>
           ) : (
-            <main {...ENGLISH}>
-              {tab === "vault" && <VaultView />}
-              {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
-              {tab === "member" && <LearnView />}
+            <main>
+              <English>
+                {tab === "vault" && <VaultView />}
+                {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
+                {tab === "member" && <LearnView />}
+              </English>
             </main>
           )}
 
           {activity.length > 0 && (
             <Card title={t("doneSession")}>
-              <ul className="activity" {...ENGLISH}>
+              <ul className="activity">
                 {activity.map((a) => (
                   <li key={`${a.at}${a.txHash}`}>
                     <time>{new Date(a.at).toLocaleTimeString()}</time>
-                    <span>{a.text}</span>
+                    <span dir="auto">{a.text}</span>
                     {a.txHash && <TxLink hash={a.txHash} />}
                   </li>
                 ))}

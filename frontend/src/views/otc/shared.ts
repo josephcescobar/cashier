@@ -14,6 +14,7 @@ import {
 
 import { serviceFee } from "../../fees";
 import { ada, amount } from "../../format";
+import type { Key } from "../../i18n/en";
 import { type Balance, heldOf } from "../../wallets";
 
 // What the OTC Desk's screens share: its pairs, how their amounts are
@@ -124,6 +125,14 @@ export const sideOf = (way: Way): Side | null =>
 export const wayOf = (offer: Offer, pair: Pair): Way =>
   twoCoins(pair) ? "stableToStable" : offer.side === "sellBase" ? "adaToStable" : "stableToAda";
 
+/** Each way's name and the line under it on its tab, as names of lines of the page (see ../../i18n/en). */
+export const WAY_KEYS: Record<Way, [Key, Key]> = {
+  adaToStable: ["tabAdaToStable", "tabAdaToStableNote"],
+  stableToAda: ["tabStableToAda", "tabStableToAdaNote"],
+  stableToStable: ["tabStableToStable", "tabStableToStableNote"],
+};
+
+/** The ways' names in English, for the parts of the desk not translated yet. */
 export const WAY_NAMES: Record<Way, string> = Object.fromEntries(WAYS.map(([id, label]) => [id, label])) as Record<Way, string>;
 
 /** Orders offers the largest first, by what the trade is worth. */
