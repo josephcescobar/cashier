@@ -4,6 +4,7 @@ import { useApp } from "./app";
 import { config, hasChain, networkName } from "./env";
 import { Landing, type Desk } from "./Landing";
 import { REPO } from "./links";
+import { Rosette } from "./Rosette";
 import { AssetProxyView } from "./views/AssetProxyView";
 import { BusinessView } from "./views/BusinessView";
 import { LearnAboutView } from "./views/LearnAboutView";
@@ -74,7 +75,26 @@ export function Shell() {
             {desk && <p>{SUBTITLES[desk]}</p>}
           </div>
         </div>
-        {!desk && <h2 className="hero-line">Trade, Cash Out or Delegate</h2>}
+        {!desk && (
+          <div className="hero">
+            <div className="hero-words">
+              <h2 className="hero-line">Trade, Cash Out or Delegate</h2>
+              <p className="hero-sub">
+                Three desks on Cardano: block trades of ADA and stablecoins, points cashed out from a funded vault, and
+                cold-wallet assets put to work without moving them.
+              </p>
+              <div className="hero-actions">
+                <button type="button" className="pill pill-solid" onClick={() => setDesk("otc")}>
+                  Open OTC Desk
+                </button>
+                <button type="button" className="pill pill-line" onClick={() => setDesk("learn")}>
+                  Learn About
+                </button>
+              </div>
+            </div>
+            <Rosette />
+          </div>
+        )}
       </header>
 
       {desk === null ? (

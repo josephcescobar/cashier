@@ -289,8 +289,25 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bot
 .edge.up { color: var(--accent); }
 .edge.down { color: var(--danger); }
 /* The front page: the masthead is taller and says what the platform is for, and the desks rise over its lower edge. */
-.top-front { padding-bottom: 104px; gap: 34px; }
-.hero-line { font-size: clamp(30px, 5.6vw, 46px); font-stretch: 120%; font-weight: 700; line-height: 1.08; letter-spacing: -0.022em; }
+.top-front { padding-bottom: 128px; gap: 30px; }
+/* What the platform is for, beside a figure that moves: the lathe work of the band, turning. */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: center; gap: 28px; }
+.hero-words { display: flex; flex-direction: column; gap: 18px; }
+.hero-line { font-size: clamp(32px, 6vw, 52px); font-stretch: 120%; font-weight: 700; line-height: 1.04; letter-spacing: -0.024em; }
+.hero-sub { font-size: 16.5px; line-height: 1.5; color: rgba(241, 238, 226, 0.82); max-width: 46ch; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.pill { font: inherit; font-weight: 650; padding: 10px 22px; border-radius: 999px; border: 1.5px solid #f1eee2; cursor: pointer; transition: background 0.12s, color 0.12s; }
+.pill-solid { background: #f1eee2; color: var(--accent-deep); }
+.pill-solid:hover { background: #fffdf8; }
+.pill-line { background: transparent; color: #f1eee2; }
+.pill-line:hover { background: rgba(241, 238, 226, 0.12); }
+.pill:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+.rosette { width: 300px; height: 300px; display: block; }
+@media (max-width: 760px) {
+  /* On a narrow screen the figure sits behind the words, off the right edge. */
+  .hero { grid-template-columns: minmax(0, 1fr); position: relative; }
+  .rosette { position: absolute; z-index: -1; right: -140px; top: -50px; width: 260px; height: 260px; opacity: 0.3; }
+}
 .landing { gap: 20px; margin-top: -88px; position: relative; z-index: 1; }
 .learn-desks { gap: 10px; }
 
