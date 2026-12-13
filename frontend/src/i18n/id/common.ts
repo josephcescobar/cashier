@@ -17,7 +17,7 @@ export const common: Common = {
   connecting: "Menghubungkan ke {network}…",
   dismiss: "Tutup",
   doneSession: "Selesai di sesi ini",
-  prototype: "Prototipe untuk dikembangkan lebih lanjut. Belum diaudit: jangan gunakan dengan apa pun yang bernilai.",
+  notAudited: "Produk minimum yang layak (MVP) untuk dikembangkan lebih lanjut. Belum diaudit: jangan gunakan dengan apa pun yang bernilai.",
   terms: "Ketentuan",
   privacy: "Privasi",
   liveOn: "Aktif di {network}",

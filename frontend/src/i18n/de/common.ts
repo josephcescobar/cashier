@@ -17,7 +17,7 @@ export const common: Common = {
   connecting: "Verbindung mit {network} wird hergestellt…",
   dismiss: "Schließen",
   doneSession: "In dieser Sitzung erledigt",
-  prototype: "Ein Prototyp, auf dem aufgebaut werden kann. Er wurde nicht auditiert: Verwenden Sie ihn mit nichts, das einen Wert hat.",
+  notAudited: "Ein Minimum Viable Product (MVP), auf dem aufgebaut werden kann. Es wurde nicht auditiert: Verwenden Sie es mit nichts, das einen Wert hat.",
   terms: "Nutzungsbedingungen",
   privacy: "Datenschutz",
   liveOn: "Live auf {network}",

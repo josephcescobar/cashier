@@ -181,7 +181,7 @@ export function Shell() {
 
       <footer className="foot">
         <p>
-          {t("prototype")}{" "}
+          {t("notAudited")}{" "}
           <button
             type="button"
             className="link inline"
