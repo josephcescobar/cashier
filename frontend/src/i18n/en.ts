@@ -26,7 +26,7 @@ export const en = {
   dismiss: "Dismiss",
   doneSession: "Done in this session",
 
-  prototype: "A prototype for test networks. It has not been audited: do not use it with anything of value.",
+  prototype: "A prototype to be built upon. It has not been audited: do not use it with anything of value.",
   terms: "Terms",
   privacy: "Privacy",
 

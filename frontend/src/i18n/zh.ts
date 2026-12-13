@@ -18,7 +18,7 @@ export const zh: Messages = {
   connecting: "正在连接 {network}…",
   dismiss: "关闭",
   doneSession: "本次会话已完成的操作",
-  prototype: "这是面向测试网络的原型，尚未经过审计：请勿用于任何有价值的资产。",
+  prototype: "这是一个可供在其基础上继续构建的原型，尚未经过审计：请勿用于任何有价值的资产。",
   terms: "条款",
   privacy: "隐私",
   liveOn: "已在 {network} 上线",

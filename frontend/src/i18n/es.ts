@@ -18,7 +18,7 @@ export const es: Messages = {
   connecting: "Conectando con {network}…",
   dismiss: "Cerrar",
   doneSession: "Hecho en esta sesión",
-  prototype: "Un prototipo para redes de prueba. No ha sido auditado: no lo uses con nada de valor.",
+  prototype: "Un prototipo sobre el que construir. No ha sido auditado: no lo uses con nada de valor.",
   terms: "Términos",
   privacy: "Privacidad",
   liveOn: "Activo en {network}",

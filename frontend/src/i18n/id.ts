@@ -18,7 +18,7 @@ export const id: Messages = {
   connecting: "Menghubungkan ke {network}…",
   dismiss: "Tutup",
   doneSession: "Selesai di sesi ini",
-  prototype: "Prototipe untuk jaringan uji. Belum diaudit: jangan gunakan dengan apa pun yang bernilai.",
+  prototype: "Prototipe untuk dikembangkan lebih lanjut. Belum diaudit: jangan gunakan dengan apa pun yang bernilai.",
   terms: "Ketentuan",
   privacy: "Privasi",
   liveOn: "Aktif di {network}",
