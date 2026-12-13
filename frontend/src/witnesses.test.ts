@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { listedOn, listedWitness, type Witness, witnessRefusal } from "./witnesses";
+import { paymentKeyHash } from "cashier-off-chain";
+
+import { listedOn, listedWitness, VETTED, type Witness, witnessRefusal } from "./witnesses";
 
 // The list of vetted witnesses is what a taker relies on: a witness decides
 // whether a trade settles, so one nobody vetted could be the other party.
@@ -11,6 +13,24 @@ const vetted: Witness[] = [
   { name: "Test Witness", address: PREPROD, about: "Reviews test trades" },
   { name: "Main Witness", address: MAINNET, about: "Reviews trades" },
 ];
+
+describe("the vetted witnesses", () => {
+  it("each have a name, a line about them, and an address a key signs for", () => {
+    for (const w of VETTED) {
+      expect(w.name.trim(), w.address).not.toBe("");
+      expect(w.about.trim(), w.name).not.toBe("");
+      // Throws for an address that is mistyped, or whose payment part is a script.
+      expect(paymentKeyHash(w.address), w.name).toMatch(/^[0-9a-f]{56}$/);
+    }
+    // One address is one witness.
+    expect(new Set(VETTED.map((w) => w.address)).size).toBe(VETTED.length);
+  });
+
+  it("list Joe and Larry on preprod, and nobody on mainnet yet", () => {
+    expect(listedOn("preprod").map((w) => w.name)).toEqual(["Joe", "Larry"]);
+    expect(listedOn("mainnet")).toEqual([]);
+  });
+});
 
 describe("the witness list", () => {
   it("is the vetted witnesses of the network", () => {

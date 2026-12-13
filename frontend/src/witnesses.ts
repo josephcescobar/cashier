@@ -23,8 +23,21 @@ export type Witness = {
   about: string;
 };
 
-/** Every witness the platform has vetted, on any network. Empty until the first is signed on. */
-const VETTED: Witness[] = [];
+/** Every witness the platform has vetted, on any network. */
+export const VETTED: Witness[] = [
+  {
+    name: "Joe",
+    address:
+      "addr_test1qztmnt4t39fuy8rdy8qvn3dymp44hg27jjw8rk0l8ye4wavamn3vs6uy7ycydwsqkq7r42q6kfclegxplqqkzpqx0fmsd6tghe",
+    about: "Test witness on preprod",
+  },
+  {
+    name: "Larry",
+    address:
+      "addr_test1qpcrq9lzumkzvur6e5f80r0e799lhwrwkdh5c0ujxfmve7gaunwmvk88vl86dtfdqctutus2k37sjtrjkfh2k69fgwsq5tq74u",
+    about: "Test witness on preprod",
+  },
+];
 
 /** A witness's address is of one network: the prefix its addresses start with. */
 const prefixOf = (network: string) => (network === "mainnet" ? "addr1" : "addr_test1");
