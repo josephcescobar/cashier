@@ -2,6 +2,7 @@ import type { Messages } from "../en";
 import { book } from "./book";
 import { common } from "./common";
 import { controls } from "./controls";
+import { create } from "./create";
 import { delegation } from "./delegation";
 import { fills } from "./fills";
 import { learn } from "./learn";
@@ -10,4 +11,4 @@ import { trade } from "./trade";
 import { vault } from "./vault";
 import { wallet } from "./wallet";
 
-export const bn: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault, ...fills, ...controls };
+export const bn: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault, ...fills, ...controls, ...create };

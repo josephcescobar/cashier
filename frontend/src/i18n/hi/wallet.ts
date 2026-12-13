@@ -30,4 +30,5 @@ export const wallet: Wallet = {
   noTime: "कोई समय नहीं",
   justNow: "अभी-अभी",
   ago: "{time} पहले",
+  walletPartnerAbout: "आपके ब्राउज़र के लिए Cardano वॉलेट",
 };

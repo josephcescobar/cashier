@@ -31,6 +31,7 @@ export const wallet = {
   noTime: "no time",
   justNow: "just now",
   ago: "{time} ago",
+  walletPartnerAbout: "A Cardano wallet for your browser",
 } as const;
 
 export type Wallet = Record<keyof typeof wallet, string>;

@@ -53,7 +53,7 @@ function WalletPicker({ role, onClose }: { role: Role; onClose: () => void }) {
                   {w.logo ? <img className="partner-logo" src={w.logo} alt="" /> : <span className="wallet-initial" aria-hidden="true">{w.name[0]}</span>}
                   <span className="wallet-about">
                     <span>{w.name}</span>
-                    <small>{w.about}</small>
+                    <small>{t(w.about)}</small>
                   </span>
                   <span className="why">{t("walletGet", { name: w.name })}</span>
                 </a>

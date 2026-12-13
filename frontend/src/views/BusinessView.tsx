@@ -31,17 +31,9 @@ import { Action, Card, Field, Ident, whole } from "./parts";
 import { WalletCard } from "./WalletCard";
 
 const DAY = 24 * 60 * MINUTE;
-const EVERY_PERIOD: [number, string][] = [
-  [MINUTE, "1 minute (for trying it out)"],
-  [10 * MINUTE, "10 minutes"],
-  [60 * MINUTE, "1 hour"],
-  [DAY, "1 day"],
-  [7 * DAY, "7 days"],
-  [30 * DAY, "30 days"],
-  [90 * DAY, "90 days"],
-];
+const EVERY_PERIOD = [MINUTE, 10 * MINUTE, 60 * MINUTE, DAY, 7 * DAY, 30 * DAY, 90 * DAY];
 // With real funds, members need real notice: on mainnet the periods start at 7 days.
-const PERIODS = EVERY_PERIOD.filter(([ms]) => config.network !== "mainnet" || ms >= MAINNET_MIN_CLOSING_MS);
+const PERIODS = EVERY_PERIOD.filter((ms) => config.network !== "mainnet" || ms >= MAINNET_MIN_CLOSING_MS);
 
 export type TermsText = Record<keyof Terms, string>;
 
@@ -160,7 +152,8 @@ export function TermsFields({
 }
 
 /** The steps of creating a vault: which are done, which one is running and what it waits on. */
-function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
+export function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
+  const { t } = useI18n();
   const { states, fraction } = creationProgress(done, stage);
   const percentDone = Math.round(fraction * 100);
   return (
@@ -168,7 +161,7 @@ function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
       <div
         className="progress"
         role="progressbar"
-        aria-label="Creating the vault"
+        aria-label={t("cvCreating")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percentDone}
@@ -185,17 +178,17 @@ function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
               </span>
               <div>
                 <div className="step-title">
-                  {step.title}
-                  {state === "done" && <span className="step-tag">done</span>}
-                  {state === "next" && <span className="step-tag">next</span>}
+                  {t(step.title)}
+                  {state === "done" && <span className="step-tag">{t("cvDone")}</span>}
+                  {state === "next" && <span className="step-tag">{t("cvNext")}</span>}
                 </div>
-                <div className="step-what">{step.what}</div>
+                <div className="step-what">{t(step.what)}</div>
                 {state === "active" && stage && (
                   <div className="step-now" role="status">
                     <span className="spinner" aria-hidden="true" />
                     <span>
                       {stage.note ? `${stage.note}: ` : ""}
-                      {PHASE_TEXT[stage.phase]}…
+                      {t(PHASE_TEXT[stage.phase])}…
                     </span>
                   </div>
                 )}
@@ -210,13 +203,15 @@ function CreationSteps({ done, stage }: { done: number; stage: Stage | null }) {
 
 function CreateVault({ onDone }: { onDone: () => void }) {
   const { chain, wallets, balances, run, send, openVault, noteRecorded } = useApp();
-  const { t } = useI18n();
+  const { t, duration } = useI18n();
   const business = wallets.business;
   const [setup, setSetup] = useState<Setup | null>(() => loadSetup());
-  const [name, setName] = useState("My rewards vault");
+  const [name, setName] = useState(() => t("cvDefaultName"));
   const [terms, setTerms] = useState(DEFAULT_TERMS);
-  const [notice, setNotice] = useState(PERIODS[0]![0]);
-  const [closing, setClosing] = useState(PERIODS[0]![0]);
+  const [notice, setNotice] = useState(PERIODS[0]!);
+  const [closing, setClosing] = useState(PERIODS[0]!);
+  // The shortest period is there to try the service out with, and says so.
+  const periodLabel = (ms: number) => (ms === MINUTE ? t("cvTryingOut", { time: duration(ms) }) : duration(ms));
   const [stage, setStage] = useState<Stage | null>(null);
   const [coin, setCoin] = useState<DemoCoin>("tUSDCx");
   // A vault pays in one stablecoin. A setup under way keeps the one it began with.
@@ -228,19 +223,19 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   const parsed = parseTerms(terms, units);
   const lovelace = balances.business?.lovelace ?? 0n;
   const why = !business
-    ? "connect your Cardano crypto wallet"
+    ? t("mvWhyWallet")
     : lovelace < 80_000_000n
-      ? "the wallet needs about 80 tADA"
+      ? t("cvWhyAda")
       : setup
         ? null
         : !name.trim()
-          ? "give the vault a name"
+          ? t("cvWhyName")
           : !parsed
             ? termsHelp(units, t)
             : null;
 
   const create = () =>
-    void run("Create vault", async (report) => {
+    void run(t("cvCreate"), async (report) => {
       const w = business!;
       let progress: Setup = setup ?? { name: name.trim(), units, coin };
       const keep = (next: Setup) => {
@@ -265,26 +260,26 @@ function CreateVault({ onDone }: { onDone: () => void }) {
             terms: parsed!,
             noticePeriod: notice,
           });
-          await send("1 of 3: approval key and terms recorded", started.built, [w], tell);
+          await send(t("cvSent1"), started.built, [w], tell);
           keep({ ...progress, keys: started.keys, terms: started.terms, seedUtxo: started.seedUtxo });
         }
         // A creation begun when those were separate transactions finishes them one by one.
         if (!progress.keys) {
-          const tell = begin(0, "Recording your approval key");
+          const tell = begin(0, t("cvNoteKey"));
           const keys = await launchKeys(chain!, w.wallet, [w.keyHash]);
-          await send("Approval key recorded", keys.built, [w], tell);
+          await send(t("cvSentKey"), keys.built, [w], tell);
           keep({ ...progress, keys: keys.record });
         }
         if (!progress.terms) {
-          const tell = begin(0, "Recording the terms");
+          const tell = begin(0, t("cvNoteTerms"));
           const launched = await launchTerms(chain!, w.wallet, parsed!, notice);
-          await send("Terms recorded", launched.built, [w], tell);
+          await send(t("cvSentTerms"), launched.built, [w], tell);
           keep({ ...progress, terms: launched.record });
         }
         if (!progress.seedUtxo) {
-          const tell = begin(0, "Setting aside the tADA the vault is created from");
+          const tell = begin(0, t("cvNoteSeed"));
           const { seed, built } = await vaultSeed(chain!, w.wallet);
-          if (built !== null) await send("The vault's seed set aside", built, [w], tell);
+          if (built !== null) await send(t("cvSentSeed"), built, [w], tell);
           keep({ ...progress, seedUtxo: seed });
         }
         if (!progress.deployment) {
@@ -306,7 +301,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
             ...(progress.units ? { units: progress.units } : {}),
           };
           const prepared = await new Vault(chain!, draft).prepare(w.wallet);
-          await send("2 of 3: the vault's rules published", prepared.built, [w], tell);
+          await send(t("cvSent2"), prepared.built, [w], tell);
           keep({ ...progress, deployment: prepared.deployment });
         }
         const tell = begin(2);
@@ -317,7 +312,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           () => false,
         );
         if (!exists) {
-          await send("3 of 3: vault created", await vault.create(w.wallet, progress.name), [w], tell);
+          await send(t("cvSent3"), await vault.create(w.wallet, progress.name), [w], tell);
           noteRecorded(progress.deployment!);
         }
         openVault({ name: progress.name, deployment: progress.deployment! });
@@ -334,16 +329,14 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   if (setup) {
     const done = stepsDone(setup);
     return (
-      <Card collapsible title={`Finish creating “${setup.name}”`}>
+      <Card collapsible title={t("cvFinish", { name: setup.name })}>
         <p className="muted">
-          {stage
-            ? "Each step is signed in your wallet. Keep this page open until the last one is done."
-            : `${done} of ${CREATION_STEPS.length} steps done. The rest can be picked up where it stopped, with the same wallet.`}
+          {stage ? t("cvKeepOpen") : t("cvStepsDone", { done, total: CREATION_STEPS.length })}
         </p>
         {steps}
         <div className="row">
           <Action onClick={create} why={why}>
-            Continue
+            {t("cvContinue")}
           </Action>
           <button
             type="button"
@@ -353,7 +346,7 @@ function CreateVault({ onDone }: { onDone: () => void }) {
               setSetup(null);
             }}
           >
-            Start over instead
+            {t("cvStartOver")}
           </button>
         </div>
       </Card>
@@ -361,13 +354,13 @@ function CreateVault({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Card collapsible title="Create a vault" tip="This is where you create a new vault. Manage the ones you have on the My Vaults page, under Manage Vault.">
-      <Field label="Name" hint="Recorded on chain with the vault, where anyone can read it.">
+    <Card collapsible title={t("cvTitle")} tip={t("cvTip")}>
+      <Field label={t("cvName")} hint={t("cvNameHint")}>
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field
-        label="Claims are paid in"
-        hint="A vault pays in one stablecoin. It cannot be changed once the vault exists."
+        label={t("cvPaidIn")}
+        hint={t("cvPaidInHint")}
       >
         <select value={coin} onChange={(e) => setCoin(e.target.value as DemoCoin)}>
           {DEMO_COINS.map((c) => (
@@ -375,55 +368,46 @@ function CreateVault({ onDone }: { onDone: () => void }) {
           ))}
         </select>
       </Field>
-      <h3>Terms for members</h3>
+      <h3>{t("cvTermsHead")}</h3>
       <TermsFields text={terms} onChange={setTerms} token={tokenLabel(token.name)} units={units} />
-      <h3>Promises to members</h3>
+      <h3>{t("cvPromises")}</h3>
       <div className="grid">
-        <Field label="Notice before new terms apply">
+        <Field label={t("cvNotice")}>
           <select value={notice} onChange={(e) => setNotice(Number(e.target.value))}>
-            {PERIODS.map(([ms, label]) => (
-              <option key={ms} value={ms}>{label}</option>
+            {PERIODS.map((ms) => (
+              <option key={ms} value={ms}>{periodLabel(ms)}</option>
             ))}
           </select>
         </Field>
-        <Field label="Wait before unused funds can be withdrawn">
+        <Field label={t("cvWait")}>
           <select value={closing} onChange={(e) => setClosing(Number(e.target.value))}>
-            {PERIODS.map(([ms, label]) => (
-              <option key={ms} value={ms}>{label}</option>
+            {PERIODS.map((ms) => (
+              <option key={ms} value={ms}>{periodLabel(ms)}</option>
             ))}
           </select>
         </Field>
       </div>
-      <p className="fine">These two cannot be changed once the vault exists. A real vault would use days, not minutes.</p>
+      <p className="fine">{t("cvFixedNote")}</p>
       <details>
-        <summary>Fees and stablecoin</summary>
+        <summary>{t("cvFees")}</summary>
         <dl className="pairs">
-          <dt>Cashier service fee</dt>
-          <dd>{percent(serviceFee.payFeeBps)} of each paid claim, paid by the vault on top of the claim</dd>
-          <dt>Fees are paid to</dt>
+          <dt>{t("cvServiceFee")}</dt>
+          <dd>{t("cvServiceFeeIs", { rate: percent(serviceFee.payFeeBps) })}</dd>
+          <dt>{t("vtFeesPaidTo")}</dt>
           <dd><Ident value={serviceFee.address} keep={14} /></dd>
         </dl>
-        <p className="fine">
-          The service fee is Cashier's, and is fixed into the vault's rules when the vault is created. It cannot be
-          changed afterwards.
-        </p>
-        <p className="fine">
-          Claims are paid in the demo token {tokenLabel(token.name)}, a stand-in for a stablecoin that anyone can mint.
-          It has no value.
-        </p>
+        <p className="fine">{t("cvFeeNote")}</p>
+        <p className="fine">{t("cvDemoToken", { token: tokenLabel(token.name) })}</p>
       </details>
       <div className="row">
         <Action onClick={create} why={why}>
-          Create vault
+          {t("cvCreate")}
         </Action>
       </div>
       {stage ? (
         steps
       ) : (
-        <p className="fine">
-          Creating a vault takes three steps, each signed in your wallet. About 60 tADA stays locked with the
-          vault's published rules.
-        </p>
+        <p className="fine">{t("cvThreeSteps")}</p>
       )}
     </Card>
   );

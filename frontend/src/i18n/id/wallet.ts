@@ -30,4 +30,5 @@ export const wallet: Wallet = {
   noTime: "tanpa waktu",
   justNow: "baru saja",
   ago: "{time} yang lalu",
+  walletPartnerAbout: "Dompet Cardano untuk browser Anda",
 };

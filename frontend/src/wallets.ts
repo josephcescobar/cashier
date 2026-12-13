@@ -3,6 +3,7 @@ import { paymentKeyHash } from "cashier-off-chain";
 
 import type { Chain } from "./env";
 import { short } from "./format";
+import type { Key } from "./i18n/en";
 import { loadExtension, saveExtension } from "./storage";
 
 // The interface acts for two parties, each with its own wallet:
@@ -37,9 +38,9 @@ const injected = (): Record<string, Cip30Entry> =>
  * Wallets suggested to someone who has none installed. Each links to the
  * wallet's own site, never to a store listing, which is easier to imitate.
  */
-export const WALLET_PARTNERS: { name: string; url: string; about: string; logo?: string }[] = [
+export const WALLET_PARTNERS: { name: string; url: string; about: Key; logo?: string }[] = [
   // `logo` is the partner's own logo file, served from public/partners/. Without one, its initial is shown.
-  { name: "Eternl", url: "https://eternl.io", about: "A Cardano wallet for your browser", logo: "/partners/eternl.png" },
+  { name: "Eternl", url: "https://eternl.io", about: "walletPartnerAbout", logo: "/partners/eternl.png" },
 ];
 
 export type InstalledWallet = { id: string; name: string; icon: string | null };

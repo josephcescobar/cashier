@@ -1,32 +1,26 @@
 // Creating a vault takes three transactions, each signed in the creator's
 // wallet. This is what each one does, and how far along a creation is.
 
+import type { Key } from "./i18n/en";
+
 /** What a transaction is waiting on. */
 export type Phase = "prepare" | "sign" | "submit" | "confirm";
 
 /** The step in hand, and what it is waiting on. */
 export type Stage = { step: number; phase: Phase; note?: string };
 
-export const CREATION_STEPS = [
-  {
-    title: "Record your approval key and the terms",
-    what: "Names your wallet as the one that approves every claim and payment, puts the vault's terms on chain where members can read them, and sets aside a little tADA the vault is created from.",
-  },
-  {
-    title: "Publish the vault's rules",
-    what: "Puts the rules the vault must follow on chain.",
-  },
-  {
-    title: "Create the vault",
-    what: "Opens the vault under those rules. After this it can be funded.",
-  },
-] as const;
+/** Each step's name and what it does, as the names of the page's lines for them. */
+export const CREATION_STEPS: readonly { title: Key; what: Key }[] = [
+  { title: "cvStep1", what: "cvStep1What" },
+  { title: "cvStep2", what: "cvStep2What" },
+  { title: "cvStep3", what: "cvStep3What" },
+];
 
-export const PHASE_TEXT: Record<Phase, string> = {
-  prepare: "preparing the transaction",
-  sign: "waiting for your signature, in your wallet",
-  submit: "sending",
-  confirm: "waiting for the chain to confirm",
+export const PHASE_TEXT: Record<Phase, Key> = {
+  prepare: "cvPhasePrepare",
+  sign: "cvPhaseSign",
+  submit: "cvPhaseSubmit",
+  confirm: "cvPhaseConfirm",
 };
 
 /** How much of a step is behind it at each phase, for the bar. */

@@ -88,7 +88,10 @@ const UNITS: [number, string][] = [
 
 function make(lang: Lang, setLang: (lang: Lang) => void): I18n {
   const words = loaded[lang] ?? en;
-  const line = (key: Key) => words[key] || en[key];
+  const own = (key: Key) => words[key] || en[key];
+  // `{=name}` stands for another line, whole: a guide names a button by the
+  // words the button itself has, in whatever language the page is in.
+  const line = (key: Key) => own(key).replace(/\{=(\w+)\}/g, (whole, name: string) => (name in en ? own(name as Key) : whole));
   const t: Translate = (key, given) => fill(line(key), given);
   return {
     lang,

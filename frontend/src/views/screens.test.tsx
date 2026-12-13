@@ -1,21 +1,25 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { LanguageProvider, loadMessages } from "../i18n";
 import { LANGUAGES } from "../i18n/languages";
+import { BusinessView, CreationSteps } from "./BusinessView";
 import { VaultView } from "./VaultView";
 
-// An open vault's screen, in every language. The page's own test browser has
-// no vault to open, so this is where the vault's details and its controls are
-// rendered: with an app that is made up here, and nothing read from a chain.
+// The Cash Out Desk's screens, in every language. The page's own test browser
+// has no vault to open, so this is where an open vault's details and controls
+// and the creation of a vault are rendered: with an app that is made up here,
+// and nothing read from a chain.
 
 const KEY = "a1".repeat(28);
 const API_KEY = "b2".repeat(28);
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 12, 12);
 
-const fake = vi.hoisted(() => ({ app: {} as Record<string, unknown>, open: false }));
+const fake = vi.hoisted(() => ({ app: {} as Record<string, unknown>, open: false, setup: null as unknown }));
 vi.mock("../app", () => ({ useApp: () => fake.app }));
+vi.mock("../storage", async (original) => ({ ...(await original<typeof import("../storage")>()), loadSetup: () => fake.setup }));
 // Most of the screen is behind a heading that opens it. With `fake.open`,
 // everything that starts closed starts open, so its words are rendered too.
 vi.mock("react", async (original) => {
@@ -104,9 +108,10 @@ const STATES = {
   closed: app({ closingSince: BigInt(NOW - 72 * HOUR), balance: 0n }),
 };
 
+/** What a screen says: its text, and the words it keeps in a field, a label or a tip. */
 const text = (html: string) =>
   html
-    .replace(/<[^>]+>/g, "\n")
+    .replace(/<[^>]+>/g, (tag) => `\n${[...tag.matchAll(/ (?:placeholder|aria-label|title|alt|value)="([^"]*)"/g)].map((m) => m[1]).join("\n")}\n`)
     .replace(/&#x27;/g, "'")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
@@ -116,18 +121,41 @@ const text = (html: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-async function screen(lang: (typeof LANGUAGES)[number]["code"], state: keyof typeof STATES) {
+// A browser with no wallet extension in it, for the list of wallets to connect.
+vi.stubGlobal("window", { cardano: {} });
+// A dialog is drawn where it is asked for, since there is no page to put it on top of.
+vi.stubGlobal("document", { body: {} });
+vi.mock("react-dom", async (original) => ({ ...(await original<typeof import("react-dom")>()), createPortal: (node: ReactNode) => node }));
+
+/** A creation that stopped after its first step. */
+const SETUP = { name: "Rewards vault", coin: "tUSDCx", keys: {}, terms: {}, seedUtxo: deployment.seedUtxo };
+
+/** Every screen, by name: the app behind it and what is drawn. */
+const SCREENS: Record<string, { app: Record<string, unknown>; setup?: unknown; draw: () => ReactNode }> = {
+  ...Object.fromEntries(Object.entries(STATES).map(([name, state]) => [name, { app: state, draw: () => <VaultView /> }])),
+  create: { app: STATES.active, draw: () => <BusinessView onCreated={() => undefined} /> },
+  createNoWallet: { app: { ...STATES.active, wallets: {}, balances: {} }, draw: () => <BusinessView onCreated={() => undefined} /> },
+  finish: { app: STATES.active, setup: SETUP, draw: () => <BusinessView onCreated={() => undefined} /> },
+  ...Object.fromEntries(
+    (["prepare", "sign", "submit", "confirm"] as const).map((phase, i) => [
+      `steps-${phase}`,
+      { app: STATES.active, draw: () => <CreationSteps done={i % 3} stage={{ step: i % 3, phase }} /> },
+    ]),
+  ),
+};
+/** A screen that is short by nature. */
+const SHORT = /^steps-/;
+
+async function screen(lang: (typeof LANGUAGES)[number]["code"], name: string) {
   await loadMessages(lang);
-  fake.app = STATES[state];
+  const { app, setup, draw } = SCREENS[name]!;
+  fake.app = app;
+  fake.setup = setup ?? null;
   // Once as it opens, and once with every section, tip and form open.
   return [false, true]
     .map((open) => {
       fake.open = open;
-      return renderToStaticMarkup(
-        <LanguageProvider opening={lang}>
-          <VaultView />
-        </LanguageProvider>,
-      );
+      return renderToStaticMarkup(<LanguageProvider opening={lang}>{draw()}</LanguageProvider>);
     })
     .join("\n");
 }
@@ -135,15 +163,15 @@ async function screen(lang: (typeof LANGUAGES)[number]["code"], state: keyof typ
 /** Names that are the same in every language. */
 const NAMES = /\b(tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
 
-describe("an open vault's screen", () => {
+describe("the Cash Out Desk's screens", () => {
   for (const { code } of LANGUAGES) {
     it(`renders in ${code}, with every word filled in`, async () => {
-      for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
+      for (const state of Object.keys(SCREENS)) {
         const html = await screen(code, state);
-        expect(html, `${code} ${state}`).not.toMatch(/\{[a-zA-Z]+\}/);
+        expect(html, `${code} ${state}`).not.toMatch(/\{=?[a-zA-Z]+\}/);
         expect(html, `${code} ${state}`).not.toContain("undefined");
         expect(html, `${code} ${state}`).not.toContain("NaN");
-        expect(html.length, `${code} ${state}`).toBeGreaterThan(15_000);
+        expect(html.length, `${code} ${state}`).toBeGreaterThan(SHORT.test(state) ? 500 : 5_000);
       }
     });
   }
@@ -151,7 +179,7 @@ describe("an open vault's screen", () => {
   // A language that is not written in Latin letters shows what was left in English.
   for (const code of ["ar", "zh", "hi", "ru", "ur", "bn"] as const) {
     it(`leaves nothing in English in ${code}`, async () => {
-      for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
+      for (const state of Object.keys(SCREENS)) {
         const html = await screen(code, state);
         const left = text(html)
           .map((line) => line.replace(NAMES, ""))

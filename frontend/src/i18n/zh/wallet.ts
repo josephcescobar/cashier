@@ -30,4 +30,5 @@ export const wallet: Wallet = {
   noTime: "零时间",
   justNow: "刚刚",
   ago: "{time}前",
+  walletPartnerAbout: "适用于浏览器的 Cardano 钱包",
 };

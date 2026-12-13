@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { networkName } from "../env";
-import { English, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
 import type { Key } from "../i18n/en";
 import type { Desk } from "../Landing";
 import { DelegationGuide } from "./DelegationGuide";
@@ -98,10 +98,7 @@ export function LearnAboutView({ onOpen }: { onOpen: (desk: Desk) => void }) {
             <p className="fine">{t("laCoNote")}</p>
             {openDesk("cash-out")}
           </Card>
-          {/* The Cash Out Desk's guides, demo and simulator are still in English. */}
-          <English>
-            <LearnView />
-          </English>
+          <LearnView />
         </>
       )}
 

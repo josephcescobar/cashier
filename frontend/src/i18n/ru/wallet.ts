@@ -30,4 +30,5 @@ export const wallet: Wallet = {
   noTime: "нисколько",
   justNow: "только что",
   ago: "{time} назад",
+  walletPartnerAbout: "Кошелёк Cardano для вашего браузера",
 };

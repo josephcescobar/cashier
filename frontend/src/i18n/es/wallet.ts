@@ -30,4 +30,5 @@ export const wallet: Wallet = {
   noTime: "nada de tiempo",
   justNow: "ahora mismo",
   ago: "hace {time}",
+  walletPartnerAbout: "Una billetera de Cardano para tu navegador",
 };

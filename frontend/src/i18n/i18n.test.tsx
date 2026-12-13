@@ -19,7 +19,7 @@ import { zh } from "./zh";
 const MESSAGES: Record<Lang, Messages> = { en, zh, hi, es, ar, fr, bn, pt, ru, id, ur, de };
 const keys = Object.keys(en) as Key[];
 /** What a translation must keep as it is: the words that are filled in, and the marks around words. */
-const words = (line: string) => (line.match(/\{\w+\}|<\/?\w+>/g) ?? []).sort();
+const words = (line: string) => (line.match(/\{=?\w+\}|<\/?\w+>/g) ?? []).sort();
 
 describe("the languages", () => {
   it("are twelve, each with its words", () => {
@@ -49,6 +49,15 @@ describe("the languages", () => {
       }
     });
   }
+
+  it("name another line only where there is one, and it names none itself", () => {
+    for (const key of keys) {
+      for (const [, name] of en[key].matchAll(/\{=(\w+)\}/g)) {
+        expect(keys, `${key} names ${name}`).toContain(name);
+        expect(en[name as Key], `${key} names ${name}`).not.toMatch(/\{=/);
+      }
+    }
+  });
 
   it("are translated: hardly a line is left as the English", () => {
     for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) {
