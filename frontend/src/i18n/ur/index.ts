@@ -1,7 +1,8 @@
 import type { Messages } from "../en";
 import { book } from "./book";
 import { common } from "./common";
+import { quote } from "./quote";
 import { trade } from "./trade";
 import { wallet } from "./wallet";
 
-export const ur: Messages = { ...common, ...wallet, ...book, ...trade };
+export const ur: Messages = { ...common, ...wallet, ...book, ...trade, ...quote };

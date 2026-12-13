@@ -18,7 +18,7 @@ import { useMemo, useState } from "react";
 
 import { useApp } from "../../app";
 import { isDevnet } from "../../env";
-import { MINUTE, percent, untilText } from "../../format";
+import { MINUTE, percent } from "../../format";
 import { useI18n } from "../../i18n";
 import { steady } from "../../steady";
 import { useReading } from "../../useReading";
@@ -48,17 +48,17 @@ import { WalletCard } from "../WalletCard";
 
 
 /** How long a client may leave a request open. */
-const REQUEST_LIFETIMES: [number, string][] = [
-  [15 * MINUTE, "15 minutes"],
-  [60 * MINUTE, "1 hour"],
-  [24 * 60 * MINUTE, "24 hours"],
+const REQUEST_LIFETIMES: [number, number, "hour" | "minute"][] = [
+  [15 * MINUTE, 15, "minute"],
+  [60 * MINUTE, 1, "hour"],
+  [24 * 60 * MINUTE, 24, "hour"],
 ];
 
 /** How long a market maker's quote stays good. A quote is a firm price, so these are short. */
-const QUOTE_LIFETIMES: [number, string][] = [
-  [5 * MINUTE, "5 minutes"],
-  [15 * MINUTE, "15 minutes"],
-  [60 * MINUTE, "1 hour"],
+const QUOTE_LIFETIMES: [number, number, "hour" | "minute"][] = [
+  [5 * MINUTE, 5, "minute"],
+  [15 * MINUTE, 15, "minute"],
+  [60 * MINUTE, 1, "hour"],
 ];
 
 /** What a client can ask for: one side of a pair, sold for the other. */
@@ -85,7 +85,7 @@ function intentsOf(desks: DeskOf[]): Intent[] {
 /** The form a client asks for quotes with. */
 function AskForQuotes({ desks, onAsked }: { desks: DeskOf[]; onAsked: () => void }) {
   const { chain, wallets, balances, run, send, now } = useApp();
-  const { t } = useI18n();
+  const { t, rich, span } = useI18n();
   const wallet = wallets.business;
   const intents = intentsOf(desks);
   const [chosen, setChosen] = useState(0);
@@ -101,54 +101,51 @@ function AskForQuotes({ desks, onAsked }: { desks: DeskOf[]; onAsked: () => void
   const short = amount === null ? null : lacks(balances.business, intent.pair, intent.sells, amount);
 
   const why = !wallet
-    ? "connect your wallet first"
+    ? t("whyConnectFirst")
     : read === null
-      ? `enter how much ${sells} to sell`
+      ? t("whyEnterSize", { sells })
       : problem
         ? problem.charAt(0).toLowerCase() + problem.slice(1)
         : short
-          ? `your wallet holds ${short.held} ${short.name}: ask for less, or add ${short.name} to it`
+          ? t("rfqWhyHolds", short)
           : null;
 
   return (
     <Card
-      title="Request a quote"
-      tip="Say what you want to sell and how much. Market makers answer with firm prices, and you accept the best one. Nothing is locked up until you accept."
+      title={t("rfqTitle")}
+      tip={t("rfqTip")}
     >
       <div className="grid">
-        <Field label="I want to">
+        <Field label={t("iWantTo")}>
           <select value={chosen} onChange={(e) => setChosen(Number(e.target.value))}>
             {intents.map((i, n) => (
               <option key={`${i.pair.id}-${i.sells}`} value={n}>
-                Sell {sellsName(i)}, buy {buysName(i)}
+                {t("sellBuy", { sell: sellsName(i), buy: buysName(i) })}
               </option>
             ))}
           </select>
         </Field>
-        <Field label={`Sell ${sells}`} hint={`How much ${sells} you are selling`} problem={problem}>
+        <Field label={t("sellLabel", { sells })} hint={t("rfqSellHint", { sells })} problem={problem}>
           <input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} placeholder={sells === "tADA" ? "20000" : "10000"} />
         </Field>
-        <Field label="Take quotes for">
+        <Field label={t("rfqTakeFor")}>
           <select value={lifetime} onChange={(e) => setLifetime(Number(e.target.value))}>
-            {REQUEST_LIFETIMES.map(([ms, label]) => (
+            {REQUEST_LIFETIMES.map(([ms, count, unit]) => (
               <option key={ms} value={ms}>
-                {label}
+                {span(count, unit)}
               </option>
             ))}
           </select>
         </Field>
       </div>
       {amount !== null && (
-        <p className="offer-summary">
-          You ask market makers what they will pay in <strong>{buysName(intent)}</strong> for{" "}
-          <strong>{sellsText(intent, amount)}</strong>.
-        </p>
+        <p className="offer-summary">{rich("rfqSummary", { buys: buysName(intent), amount: sellsText(intent, amount) })}</p>
       )}
       <div className="row">
         <Action
           why={why}
           onClick={() =>
-            void run("Request quotes", async (report) => {
+            void run(t("rfqBusy"), async (report) => {
               const built = await requestQuote(chain!, wallet!.wallet, {
                 baseUnit: desk.baseUnit,
                 stableUnit: desk.stableUnit,
@@ -157,19 +154,16 @@ function AskForQuotes({ desks, onAsked }: { desks: DeskOf[]; onAsked: () => void
                 requester: wallet!.address,
                 expiresAt: now + lifetime,
               });
-              await send(`Asked for quotes on ${sellsText(intent, amount!)}`, built, [wallet!], report);
+              await send(t("rfqDone", { amount: sellsText(intent, amount!) }), built, [wallet!], report);
               setSize("");
               onAsked();
             })
           }
         >
-          Request quotes
+          {t("rfqBusy")}
         </Action>
       </div>
-      <p className="fine">
-        Asking costs only the network fee and locks nothing up. When you accept a quote, the trade settles in that one
-        transaction, and you pay the desk fee as its taker.
-      </p>
+      <p className="fine">{t("rfqNote")}</p>
     </Card>
   );
 }
@@ -177,6 +171,7 @@ function AskForQuotes({ desks, onAsked }: { desks: DeskOf[]; onAsked: () => void
 /** One of the connected wallet's own requests, with the quotes it has drawn. */
 function MyRequest({ request, book, onChanged }: { request: FoundRequest; book: BookOf; onChanged: () => void }) {
   const { chain, wallets, balances, run, send, now } = useApp();
+  const { t, rich, duration } = useI18n();
   const wallet = wallets.business!;
   const intent: Intent = { pair: book.pair, sells: request.sells };
   const quotes = quotesFor(request, book.offers).filter(({ offer }) => !isExpired(offer, now));
@@ -185,33 +180,36 @@ function MyRequest({ request, book, onChanged }: { request: FoundRequest; book: 
     <div className="proxy-group">
       <div className="row between">
         <div>
-          <strong>Selling {sellsText(intent, request.amount)}</strong> for {buysName(intent)}
-          <span className="fine"> · takes quotes for {untilText(request.expiresAt, now) ?? "no longer"}</span>
+          {rich("reqSelling", { amount: sellsText(intent, request.amount), buys: buysName(intent) })}
+          <span className="fine">
+            {" "}
+            · {request.expiresAt > now ? t("reqTakesFor", { time: duration(request.expiresAt - now) }) : t("reqTakesNoLonger")}
+          </span>
         </div>
         <Action
           kind="plain"
           onClick={() =>
-            void run("Close request", async (report) => {
-              await send("Quote request closed", await closeQuoteRequest(chain!, wallet.wallet, request), [wallet], report);
+            void run(t("reqCloseBusy"), async (report) => {
+              await send(t("reqClosed"), await closeQuoteRequest(chain!, wallet.wallet, request), [wallet], report);
               onChanged();
             })
           }
         >
-          Close request
+          {t("reqCloseBusy")}
         </Action>
       </div>
       {quotes.length === 0 ? (
-        <p className="muted">No quotes yet. Market makers see your request on this page and answer here.</p>
+        <p className="muted">{t("reqNoQuotes")}</p>
       ) : (
         <div className="orderbook">
           <table>
             <thead>
               <tr>
-                <th>You receive</th>
-                <th>You pay, fee included</th>
-                <th className="num">Price</th>
-                <th>Good for</th>
-                <th>Market maker</th>
+                <th>{t("statReceive")}</th>
+                <th>{t("colYouPay")}</th>
+                <th className="num">{t("colPrice")}</th>
+                <th>{t("colGoodFor")}</th>
+                <th>{t("colMaker")}</th>
                 <th />
               </tr>
             </thead>
@@ -225,31 +223,30 @@ function MyRequest({ request, book, onChanged }: { request: FoundRequest; book: 
                 return (
                   <tr key={`${ref.txHash}#${ref.outputIndex}`}>
                     <td>
-                      <strong>{gets}</strong> {n === 0 && quotes.length > 1 && <span className="chip chip-ok">Best</span>}
+                      <strong>{gets}</strong> {n === 0 && quotes.length > 1 && <span className="chip chip-ok">{t("chipBest")}</span>}
                     </td>
                     <td>{pays}</td>
                     <td className="num">{priceOf(offer).toFixed(4)}</td>
-                    <td>{offer.expiresAt === null ? "No expiry" : (untilText(offer.expiresAt, now) ?? "Expired")}</td>
+                    <td>{offer.expiresAt === null ? t("noExpiry") : offer.expiresAt > now ? duration(offer.expiresAt - now) : t("chipExpired")}</td>
                     <td>
                       <Ident value={offer.maker} keep={6} />
                     </td>
                     <td>
                       <Action
-                        why={short ? `not enough ${short.name}` : null}
+                        why={short ? t("whyNotEnough", { name: short.name }) : null}
                         onClick={() => {
-                          const question = `Accept this quote? You pay ${pays} and receive ${gets}, the desk fee of ${dollars(terms.fee)} included, in one transaction.`;
-                          if (!window.confirm(question)) return;
-                          void run("Accept quote", async (report) => {
+                          if (!window.confirm(t("confirmQuote", { pays, gets, fee: dollars(terms.fee) }))) return;
+                          void run(t("quoteAcceptBusy"), async (report) => {
                             // Accepting closes the request in the same transaction.
                             const { built } = await book.desk.fill(wallet.wallet, ref, "stable", [
                               closeRequestPart(request.id, request.requester),
                             ]);
-                            await send(`Quote accepted: ${gets} for ${pays}`, built, [wallet], report);
+                            await send(t("quoteAccepted", { gets, pays }), built, [wallet], report);
                             onChanged();
                           });
                         }}
                       >
-                        Accept
+                        {t("accept")}
                       </Action>
                     </td>
                   </tr>
@@ -266,7 +263,7 @@ function MyRequest({ request, book, onChanged }: { request: FoundRequest; book: 
 /** Another wallet's request, with the form a market maker quotes it with. */
 function QuoteARequest({ request, book, onChanged }: { request: FoundRequest; book: BookOf; onChanged: () => void }) {
   const { wallets, balances, run, send, now } = useApp();
-  const { t } = useI18n();
+  const { t, rich, duration, span } = useI18n();
   const wallet = wallets.business;
   const { pair, desk } = book;
   const intent: Intent = { pair, sells: request.sells };
@@ -288,56 +285,60 @@ function QuoteARequest({ request, book, onChanged }: { request: FoundRequest; bo
   const makerSide = request.sells === "stable" ? "base" : "stable";
   const short = quote === null ? null : lacks(balances.business, pair, makerSide, quote.give);
   const why = !wallet
-    ? "connect your wallet"
+    ? t("whyConnect")
     : read === null
-      ? "enter your price"
+      ? t("whyYourPrice")
       : problem
         ? problem.charAt(0).toLowerCase() + problem.slice(1)
         : quote === null
-          ? "at that price you would give nothing: change the price"
+          ? t("whyGiveNothing")
           : short
-            ? `your wallet holds ${short.held} ${short.name}`
+            ? t("whyHolds", short)
             : null;
 
   return (
     <div className="proxy-group">
       <div>
-        <strong>Sells {sellsText(intent, request.amount)}</strong>, buys {buysName(intent)}
+        {rich("reqSells", { amount: sellsText(intent, request.amount), buys: buysName(intent) })}
         <span className="fine">
           {" "}
-          · takes quotes for {untilText(request.expiresAt, now) ?? "no longer"} · client{" "}
-          <Ident value={request.requester} keep={6} />
+          · {request.expiresAt > now ? t("reqTakesFor", { time: duration(request.expiresAt - now) }) : t("reqTakesNoLonger")} ·{" "}
+          {rich("reqClient", { who: <Ident value={request.requester} keep={6} /> })}
         </span>
       </div>
       {mine ? (
         <div className="row between">
           <span>
-            Your quote: <strong>{buysText(intent, mine.offer.give)}</strong> at {priceOf(mine.offer).toFixed(4)} · good for{" "}
-            {mine.offer.expiresAt === null ? "no set time" : (untilText(mine.offer.expiresAt, now) ?? "no longer")}
+            {rich("yourQuote", { amount: buysText(intent, mine.offer.give), price: priceOf(mine.offer).toFixed(4) })} ·{" "}
+            {mine.offer.expiresAt === null
+              ? t("goodNoSetTime")
+              : mine.offer.expiresAt > now
+                ? t("goodFor", { time: duration(mine.offer.expiresAt - now) })
+                : t("goodNoLonger")}
           </span>
           <Action
             kind="plain"
             onClick={() =>
-              void run("Withdraw quote", async (report) => {
-                await send("Quote withdrawn", await desk.cancel(wallet!.wallet, mine.ref), [wallet!], report);
+              void run(t("withdrawBusy"), async (report) => {
+                await send(t("withdrawn"), await desk.cancel(wallet!.wallet, mine.ref), [wallet!], report);
                 onChanged();
               })
             }
           >
-            Withdraw quote
+            {t("withdrawBusy")}
           </Action>
         </div>
       ) : (
         <>
           <div className="grid">
-            <Field label="@ this stablecoin value" hint={`Your price for 1 ${pair.base}, in ${pair.stable}`} problem={problem}>
+            <Field label={t("priceLabel")} hint={t("priceHint", { base: pair.base, token: pair.stable })} problem={problem}>
               <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={example} />
             </Field>
-            <Field label="Quote good for">
+            <Field label={t("quoteGoodFor")}>
               <select value={lifetime} onChange={(e) => setLifetime(Number(e.target.value))}>
-                {QUOTE_LIFETIMES.map(([ms, label]) => (
+                {QUOTE_LIFETIMES.map(([ms, count, unit]) => (
                   <option key={ms} value={ms}>
-                    {label}
+                    {span(count, unit)}
                   </option>
                 ))}
               </select>
@@ -345,15 +346,14 @@ function QuoteARequest({ request, book, onChanged }: { request: FoundRequest; bo
           </div>
           {quote && (
             <p className="fine">
-              You sell <strong>{buysText(intent, quote.give)}</strong> and receive <strong>{sellsText(intent, quote.ask)}</strong>.
-              Your {buysName(intent)} is held in the quote until the client accepts, the quote runs out, or you withdraw it.
+              {rich("quoteSummary", { give: buysText(intent, quote.give), ask: sellsText(intent, quote.ask), coin: buysName(intent) })}
             </p>
           )}
           <div className="row">
             <Action
               why={why}
               onClick={() =>
-                void run("Send quote", async (report) => {
+                void run(t("sendQuoteBusy"), async (report) => {
                   const { built } = await desk.post(wallet!.wallet, {
                     ...quote!,
                     // Private to the client, and never good for longer than their request.
@@ -361,13 +361,13 @@ function QuoteARequest({ request, book, onChanged }: { request: FoundRequest; bo
                     expiresAt: Math.min(now + lifetime, request.expiresAt),
                     witness: null,
                   });
-                  await send(`Quote sent: ${buysText(intent, quote!.give)} for ${sellsText(intent, quote!.ask)}`, built, [wallet!], report);
+                  await send(t("quoteSent", { give: buysText(intent, quote!.give), ask: sellsText(intent, quote!.ask) }), built, [wallet!], report);
                   setPrice("");
                   onChanged();
                 })
               }
             >
-              Send quote
+              {t("sendQuoteBusy")}
             </Action>
           </div>
         </>
@@ -390,6 +390,7 @@ export function QuoteDesk({
   onChanged: () => void;
 }) {
   const { chain, wallets, busy } = useApp();
+  const { t } = useI18n();
   const mine = wallets.business?.keyHash ?? null;
   // The board is the newest requests; the connected wallet's own are read whatever else is on it.
   const readRequests = useMemo(
@@ -430,16 +431,16 @@ export function QuoteDesk({
     <>
       <WalletCard role="business" decimals={STABLE_DECIMALS}>
         <Part
-          title="My requests"
-          tip="The quotes your requests have drawn, the best first. Accepting one settles the trade and closes the request."
+          title={t("myRequests")}
+          tip={t("myRequestsTip")}
           aside={mine !== null && !reading ? <span className="chip">{own.length}</span> : undefined}
         />
         {mine === null ? (
-          <p className="muted">Your requests, and the quotes they draw, show here once your wallet is connected.</p>
+          <p className="muted">{t("myRequestsConnect")}</p>
         ) : reading ? (
-          <p className="muted">Reading your requests…</p>
+          <p className="muted">{t("myRequestsReading")}</p>
         ) : own.length === 0 ? (
-          <p className="muted">You have no open requests. Ask for quotes below.</p>
+          <p className="muted">{t("myRequestsNone")}</p>
         ) : (
           own.map((r) => <MyRequest key={r.id} request={r} book={bookOf(r)!} onChanged={changed} />)
         )}
@@ -448,15 +449,15 @@ export function QuoteDesk({
       <AskForQuotes desks={desks} onAsked={changed} />
 
       <Card
-        title="Open requests"
-        tip={`For market makers: what clients are asking for. Answer with your price. Your quote is a firm offer only that client can accept, and the desk fee (${percent(feeBps(0n))} below $100,000) is paid by the client. The board shows the newest ${BOARD_LIMIT} requests, and at most ${BOARD_PER_WALLET} from any one wallet.`}
+        title={t("openRequests")}
+        tip={t("openRequestsTip", { fee: percent(feeBps(0n)), limit: BOARD_LIMIT, perWallet: BOARD_PER_WALLET })}
         aside={!reading ? <span className="chip">{others.length}</span> : undefined}
       >
         {notice && <p className="warn">{notice}</p>}
         {reading ? (
-          <p className="muted">Reading the desk…</p>
+          <p className="muted">{t("bookReading")}</p>
         ) : others.length === 0 ? (
-          <p className="muted">No open requests from other wallets right now.</p>
+          <p className="muted">{t("openRequestsNone")}</p>
         ) : (
           others.map((r) => <QuoteARequest key={r.id} request={r} book={bookOf(r)!} onChanged={changed} />)
         )}

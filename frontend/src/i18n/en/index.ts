@@ -1,12 +1,13 @@
 import { book } from "./book";
 import { common } from "./common";
+import { quote } from "./quote";
 import { trade } from "./trade";
 import { wallet } from "./wallet";
 
 // The page's words in English: every part's, together. This is the list the
 // other languages are translated from, and what a name falls back to.
 
-export const en = { ...common, ...wallet, ...book, ...trade } as const;
+export const en = { ...common, ...wallet, ...book, ...trade, ...quote } as const;
 
 export type Key = keyof typeof en;
 
