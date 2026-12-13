@@ -2,6 +2,8 @@ import { Desk, type EscrowUtxo, hasDeskValidator, type OfferUtxo } from "cashier
 import { useMemo, useState } from "react";
 
 import { useApp } from "../app";
+import { useI18n } from "../i18n";
+import type { Key } from "../i18n/en";
 import { useAdaPrice } from "../price";
 import { steady } from "../steady";
 import { useReading } from "../useReading";
@@ -23,16 +25,25 @@ import { Card } from "./parts";
 // the stablecoins are tUSDCx and tUSDM, standing in for USDCx and USDM. The
 // first tab, the Global Orderbook, lists every pair's open offers together.
 
+/** Each way's tab: the names of its label and of the line under it (see ../i18n/en). */
+const WAY_TABS: Record<Way, [Key, Key]> = {
+  adaToStable: ["tabAdaToStable", "tabAdaToStableNote"],
+  stableToAda: ["tabStableToAda", "tabStableToAdaNote"],
+  stableToStable: ["tabStableToStable", "tabStableToStableNote"],
+};
+
 /** What was last read from each desk, by its pair. */
 type Found = Record<string, { offers: OfferUtxo[]; escrows: EscrowUtxo[] }>;
 
 export function OtcDeskView() {
   const { chain } = useApp();
+  const { lang, dir, t } = useI18n();
   const ready = hasDeskValidator();
   // What one ADA is worth on the market, for the lists' "vs market" column.
   const market = useAdaPrice();
-  // Request for quote, the Global Orderbook, or one of the three ways to post a fixed-price offer.
-  const [tab, setTab] = useState<Way | "book" | "rfq">("rfq");
+  // The Global Orderbook, request for quote, or one of the three ways to post a fixed-price offer.
+  // The desk opens on the orderbook each time it is opened.
+  const [tab, setTab] = useState<Way | "book" | "rfq">("book");
   // Each pair is a desk of its own.
   const desks = useMemo(
     () => (chain && ready ? PAIRS.map((pair) => ({ pair, desk: new Desk(chain, deskConfig(pair)) })) : null),
@@ -81,19 +92,22 @@ export function OtcDeskView() {
 
   return (
     <>
-      <nav className="subtabs plain five" aria-label="What to trade">
-        <button type="button" className={tab === "rfq" ? "subtab on" : "subtab"} onClick={() => setTab("rfq")}>
-          <span>Request a Quote</span>
-          <small>Ask market makers for a price</small>
-        </button>
+      {/* The tabs are in the page's language; what they open is still in English. */}
+      <nav className="subtabs plain five" aria-label={t("whatToTrade")} lang={lang} dir={dir}>
         <button type="button" className={tab === "book" ? "subtab on" : "subtab"} onClick={() => setTab("book")}>
-          <span>Global Orderbook</span>
-          <small>Every open order, largest first</small>
+          <span>{t("tabBook")}</span>
+          <small>{t("tabBookNote")}</small>
         </button>
-        {WAYS.map(([id, label, note]) => (
+        <button type="button" className={tab === "rfq" ? "subtab on" : "subtab"} onClick={() => setTab("rfq")}>
+          <span>{t("tabQuote")}</span>
+          <small>{t("tabQuoteNote")}</small>
+        </button>
+        {/* A faint line sets the two ways to find a trade apart from the three ways to post one. */}
+        <span className="subtab-divider" aria-hidden="true" />
+        {WAYS.map(([id]) => (
           <button key={id} type="button" className={id === tab ? "subtab on" : "subtab"} onClick={() => setTab(id)}>
-            <span>{label}</span>
-            <small>{note}</small>
+            <span>{t(WAY_TABS[id][0])}</span>
+            <small>{t(WAY_TABS[id][1])}</small>
           </button>
         ))}
       </nav>

@@ -83,11 +83,12 @@ cashier/
 The platform's second desk trades in blocks too large for Cardano's DEX pools,
 on three pairs: ADA against USDCx, ADA against USDM, and USDM against USDCx
 (on test networks, the demo tokens tUSDCx and tUSDM). The page has five tabs:
-**Request a Quote**, where a client says what they sell and how much, market
-makers answer with firm prices good for a few minutes, and the client accepts
-the best; the **Global Orderbook**, which lists every open order on every
-pair, the largest first, with a filter by kind, and under it **My Orders
-History**, the connected wallet's expired, filled and cancelled orders; and
+the **Global Orderbook**, which the desk opens on and which lists every open
+order on every pair, the largest first, with a filter by kind, and under it
+**My Orders History**, the connected wallet's expired, filled and cancelled
+orders; **Request a Quote**, where a client says what they sell and how much,
+market makers answer with firm prices good for a few minutes, and the client
+accepts the best; and, after a dividing line,
 one tab for each kind of fixed-price order,
 **ADA to Stable**, **Stable to ADA** and **Stable to Stable**, where an order
 of that kind is posted and the connected wallet's own are listed, to cancel or

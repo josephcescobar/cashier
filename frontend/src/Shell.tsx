@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "./app";
 import { config, hasChain, networkName } from "./env";
+import { ENGLISH, useI18n } from "./i18n";
+import type { Key } from "./i18n/en";
 import { Landing, type Desk } from "./Landing";
+import { LanguageButton } from "./LanguageButton";
 import { REPO } from "./links";
 import { AssetProxyView } from "./views/AssetProxyView";
 import { BusinessView } from "./views/BusinessView";
@@ -13,10 +16,11 @@ import { Card, TxLink } from "./views/parts";
 import { VaultView } from "./views/VaultView";
 
 type Tab = "vault" | "business" | "member";
-const TABS: [Tab, string, string][] = [
-  ["vault", "My Vaults", "Active and vault history"],
-  ["business", "Create Vaults", "Create a new vault"],
-  ["member", "Learn About", "all information about our services"],
+/** A tab, with the names of its label and of the line under it (see ./i18n/en). */
+const TABS: [Tab, Key, Key][] = [
+  ["vault", "tabVaults", "tabVaultsNote"],
+  ["business", "tabCreate", "tabCreateNote"],
+  ["member", "learn", "tabLearnNote"],
 ];
 
 /** A page of the site under the front page: a desk, or Learn About, which explains them all. */
@@ -34,15 +38,17 @@ function deskFromHash(): Page | null {
   return PAGES.includes(named) ? named : null;
 }
 
-const SUBTITLES: Record<Page, string> = {
-  learn: "Learn About · how the platform and each of its desks work",
-  "cash-out": "Cash Out Desk · your dollar backed points cash out solution",
-  otc: "OTC Desk · block trades of tADA and stablecoins, settled on chain",
-  delegation: "Delegation Desk · cold storage assets, hot wallet utility",
+/** What the header says under the platform's name on each page: the page's name, and a line about it. */
+const SUBTITLES: Record<Page, [Key, Key]> = {
+  learn: ["learn", "taglineLearn"],
+  "cash-out": ["deskCashOut", "taglineCashOut"],
+  otc: ["deskOtc", "taglineOtc"],
+  delegation: ["deskDelegation", "taglineDelegation"],
 };
 
 export function Shell() {
   const { chain, chainError, busy, error, clearError, activity } = useApp();
+  const { lang, t } = useI18n();
   const [tab, setTab] = useState<Tab>("vault");
   const [desk, setDeskState] = useState<Page | null>(deskFromHash);
 
@@ -63,51 +69,59 @@ export function Shell() {
     <div className="page">
       {/* The masthead: a band across the page. On the front page it is taller and says what the platform is for. */}
       <header className={desk ? "top" : "top top-front"}>
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <div>
-            <h1>
-              <button type="button" className="brand-home" onClick={() => setDesk(null)} title="Back to all desks">
-                Over the Counter
-              </button>
-            </h1>
-            {desk && <p>{SUBTITLES[desk]}</p>}
+        <div className="top-bar">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true" />
+            <div>
+              <h1>
+                <button type="button" className="brand-home" onClick={() => setDesk(null)} title={t("home")}>
+                  Over the Counter
+                </button>
+              </h1>
+              {desk && <p>{`${t(SUBTITLES[desk][0])} · ${t(SUBTITLES[desk][1])}`}</p>}
+            </div>
           </div>
+          <LanguageButton />
         </div>
-        {!desk && <h2 className="hero-line">Trade, Cash Out or Delegate</h2>}
+        {!desk && <h2 className="hero-line">{t("hero")}</h2>}
       </header>
 
       {desk === null ? (
         <Landing onOpen={setDesk} />
       ) : !hasChain ? (
-        <Card title="Connect to a chain">
-          <p>
-            This interface needs a way to read {config.network} and submit transactions. Copy{" "}
-            <code>frontend/.env.example</code> to <code>frontend/.env.local</code>, set{" "}
-            <code>DEMETER_API_KEY</code> (a {config.network} key from demeter.run), and start the interface again.
-          </p>
-          <p className="fine">The key stays on this machine: the page reaches the provider through the local server.</p>
-        </Card>
+        <main {...ENGLISH}>
+          <Card title="Connect to a chain">
+            <p>
+              This interface needs a way to read {config.network} and submit transactions. Copy{" "}
+              <code>frontend/.env.example</code> to <code>frontend/.env.local</code>, set{" "}
+              <code>DEMETER_API_KEY</code> (a {config.network} key from demeter.run), and start the interface again.
+            </p>
+            <p className="fine">The key stays on this machine: the page reaches the provider through the local server.</p>
+          </Card>
+        </main>
       ) : chainError ? (
-        <Card title="The chain could not be reached">
-          <p className="warn">{chainError}</p>
-          <p className="fine">Check the provider key in <code>frontend/.env.local</code>, or that the local devnet is running.</p>
-        </Card>
+        <main {...ENGLISH}>
+          <Card title="The chain could not be reached">
+            <p className="warn">{chainError}</p>
+            <p className="fine">Check the provider key in <code>frontend/.env.local</code>, or that the local devnet is running.</p>
+          </Card>
+        </main>
       ) : !chain ? (
         <Card>
-          <p className="muted">Connecting to {networkName}…</p>
+          <p className="muted">{t("connecting", { network: networkName })}</p>
         </Card>
       ) : (
         <>
           <button type="button" className="button back" onClick={() => setDesk(null)}>
-            <span aria-hidden="true">←</span> All desks
+            <span className="back-arrow" aria-hidden="true">←</span> {t("allDesks")}
           </button>
+          {lang !== "en" && <p className="fine">{t("englishOnly")}</p>}
           {desk === "cash-out" && (
-            <nav className="tabs" aria-label="Sections">
+            <nav className="tabs" aria-label={t("sections")}>
               {TABS.map(([id, label, note]) => (
                 <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
-                  <span>{label}</span>
-                  <small>{note}</small>
+                  <span>{t(label)}</span>
+                  <small>{t(note)}</small>
                 </button>
               ))}
             </nav>
@@ -115,31 +129,31 @@ export function Shell() {
 
           {error && (
             <div className="banner error" role="alert">
-              <span>{error}</span>
-              <button type="button" className="link" onClick={clearError}>Dismiss</button>
+              <span {...ENGLISH}>{error}</span>
+              <button type="button" className="link" onClick={clearError}>{t("dismiss")}</button>
             </div>
           )}
           {busy && (
             <div className="banner busy" role="status">
               <span className="spinner" aria-hidden="true" />
-              <span>{busy.step || busy.title}…</span>
+              <span {...ENGLISH}>{busy.step || busy.title}…</span>
             </div>
           )}
 
           {desk === "learn" ? (
-            <main>
+            <main {...ENGLISH}>
               <LearnAboutView onOpen={setDesk} />
             </main>
           ) : desk === "otc" ? (
-            <main>
+            <main {...ENGLISH}>
               <OtcDeskView />
             </main>
           ) : desk === "delegation" ? (
-            <main>
+            <main {...ENGLISH}>
               <AssetProxyView />
             </main>
           ) : (
-            <main>
+            <main {...ENGLISH}>
               {tab === "vault" && <VaultView />}
               {tab === "business" && <BusinessView onCreated={() => setTab("vault")} />}
               {tab === "member" && <LearnView />}
@@ -147,8 +161,8 @@ export function Shell() {
           )}
 
           {activity.length > 0 && (
-            <Card title="Done in this session">
-              <ul className="activity">
+            <Card title={t("doneSession")}>
+              <ul className="activity" {...ENGLISH}>
                 {activity.map((a) => (
                   <li key={`${a.at}${a.txHash}`}>
                     <time>{new Date(a.at).toLocaleTimeString()}</time>
@@ -164,18 +178,18 @@ export function Shell() {
 
       <footer className="foot">
         <p>
-          A prototype for test networks. It has not been audited: do not use it with anything of value.{" "}
+          {t("prototype")}{" "}
           <button
             type="button"
             className="link inline"
             onClick={() => setDesk("learn")}
           >
-            Learn About
+            {t("learn")}
           </button>
           {" · "}
-          <a href={`${REPO}/blob/master/docs/terms-of-service.md`} target="_blank" rel="noreferrer">Terms</a>
+          <a href={`${REPO}/blob/master/docs/terms-of-service.md`} target="_blank" rel="noreferrer">{t("terms")}</a>
           {" · "}
-          <a href={`${REPO}/blob/master/docs/privacy-policy.md`} target="_blank" rel="noreferrer">Privacy</a>
+          <a href={`${REPO}/blob/master/docs/privacy-policy.md`} target="_blank" rel="noreferrer">{t("privacy")}</a>
         </p>
       </footer>
     </div>

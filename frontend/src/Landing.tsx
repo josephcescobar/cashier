@@ -1,4 +1,5 @@
 import { networkName } from "./env";
+import { useI18n } from "./i18n";
 
 /** The Over the Counter front page: the platform's desks, one card each. */
 
@@ -22,9 +23,10 @@ const ROW = Array.from({ length: 4 }, () => PARTNERS).flat();
  * turned down in the system's settings it stands still, centred.
  */
 function WorkingWith() {
+  const { t } = useI18n();
   return (
-    <section className="working-with" aria-label="Working with">
-      <p className="working-with-label">Working with:</p>
+    <section className="working-with" aria-label={t("workingWith").replace(/\s*[:：]$/, "")}>
+      <p className="working-with-label">{t("workingWith")}</p>
       <div className="marquee">
         <div className="marquee-track">
           {[0, 1].map((copy) => (
@@ -45,50 +47,44 @@ function WorkingWith() {
 }
 
 export function Landing({ onOpen }: Props) {
+  const { t } = useI18n();
+  const live = t("liveOn", { network: networkName });
   return (
     <main className="landing">
       <div className="desks">
         <article className="desk">
           <div className="desk-head">
             <span className="desk-mark" aria-hidden="true" />
-            <span className="chip chip-ok">Live on {networkName}</span>
+            <span className="chip chip-ok">{live}</span>
           </div>
-          <h3>OTC Desk</h3>
-          <p className="muted">
-            Trade tADA for stables, Stables for tADA, or stable for Stable with minimum fees and maximum security.
-          </p>
+          <h3>{t("deskOtc")}</h3>
+          <p className="muted">{t("otcBlurb")}</p>
           <button type="button" className="button primary" onClick={() => onOpen("otc")}>
-            Open OTC Desk
+            {t("openOtc")}
           </button>
         </article>
 
         <article className="desk">
           <div className="desk-head">
             <span className="desk-mark" aria-hidden="true" />
-            <span className="chip chip-ok">Live on {networkName}</span>
+            <span className="chip chip-ok">{live}</span>
           </div>
-          <h3>Cash Out Desk</h3>
-          <p className="muted">
-            Collateralize your platform's XP points with stable coins. A business funds a vault, and members cash out
-            their points from it. Secured by Cardano.
-          </p>
+          <h3>{t("deskCashOut")}</h3>
+          <p className="muted">{t("cashOutBlurb")}</p>
           <button type="button" className="button primary" onClick={() => onOpen("cash-out")}>
-            Open Cash Out Desk
+            {t("openCashOut")}
           </button>
         </article>
 
         <article className="desk">
           <div className="desk-head">
             <span className="desk-mark desk-mark-proxy" aria-hidden="true" />
-            <span className="chip chip-ok">Live on {networkName}</span>
+            <span className="chip chip-ok">{live}</span>
           </div>
-          <h3>Delegation Desk</h3>
-          <p className="muted">
-            Keep your assets in cold storage while a hot wallet counts as their holder for token-gated access,
-            snapshots and airdrops. The assets never leave your cold wallet's control.
-          </p>
+          <h3>{t("deskDelegation")}</h3>
+          <p className="muted">{t("delegationBlurb")}</p>
           <button type="button" className="button primary" onClick={() => onOpen("delegation")}>
-            Open Delegation Desk
+            {t("openDelegation")}
           </button>
         </article>
       </div>

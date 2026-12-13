@@ -192,3 +192,21 @@ const EXTENSION = `${SPACE}extension.`;
 export const loadExtension = (role: string): string | null => read<string | null>(EXTENSION + role, null);
 export const saveExtension = (role: string, name: string | null) =>
   name === null ? localStorage.removeItem(EXTENSION + role) : write(EXTENSION + role, name);
+
+// ---------------------------------------------------------------- language
+// The language chosen with the header's button, by its code. It is the same
+// on every chain, so it is not kept apart per chain. Until one is chosen the
+// page follows the browser's own languages and keeps nothing.
+
+const LANGUAGE = "cashier.language";
+
+export const loadLanguage = (): string | null => read<string | null>(LANGUAGE, null);
+
+/** Keep the choice. Where the browser gives the page no storage, the choice lasts for this visit. */
+export function saveLanguage(code: string): void {
+  try {
+    write(LANGUAGE, code);
+  } catch {
+    // Nothing to do: the page still changes language.
+  }
+}

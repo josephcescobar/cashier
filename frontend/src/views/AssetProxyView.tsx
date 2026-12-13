@@ -17,6 +17,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../app";
 import { isDevnet, networkId } from "../env";
 import { ada, amount, errorText, short, tokenLabel } from "../format";
+import { useI18n } from "../i18n";
+import type { Key } from "../i18n/en";
 import { hotWalletsOf, rememberHotWallet } from "../storage";
 import { DelegationGuide } from "./DelegationGuide";
 import { Action, Card, Field, Ident, Part } from "./parts";
@@ -52,13 +54,15 @@ type Holdings = {
 /** The desk's two sections, chosen with the same buttons as the Cash Out Desk's. */
 type Tab = "assets" | "how";
 
-const TABS: [Tab, string, string][] = [
-  ["assets", "My Delegated Assets", "See and manage the assets you have delegated."],
-  ["how", "Learn About", "Learn how it works and the benefits of delegating assets from cold to hot wallets."],
+/** A tab, with the names of its label and of the line under it (see ../i18n/en). */
+const TABS: [Tab, Key, Key][] = [
+  ["assets", "tabDelegated", "tabDelegatedNote"],
+  ["how", "learn", "tabDelegationLearnNote"],
 ];
 
 export function AssetProxyView() {
   const { chain, wallets, run, send } = useApp();
+  const { lang, dir, t } = useI18n();
   const cold = wallets.business;
   const [tab, setTab] = useState<Tab>("assets");
   const [hotText, setHotText] = useState("");
@@ -225,11 +229,12 @@ export function AssetProxyView() {
 
   return (
     <>
-      <nav className="tabs two" aria-label="Sections">
+      {/* The tabs are in the page's language; what they open is still in English. */}
+      <nav className="tabs two" aria-label={t("sections")} lang={lang} dir={dir}>
         {TABS.map(([id, label, note]) => (
           <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
-            <span>{label}</span>
-            <small>{note}</small>
+            <span>{t(label)}</span>
+            <small>{t(note)}</small>
           </button>
         ))}
       </nav>

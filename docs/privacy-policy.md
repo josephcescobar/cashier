@@ -38,6 +38,7 @@ That information is held by the business in its own systems. Cashier does not re
 
 The Cashier interface runs in your browser. It keeps a few things in your browser's local storage so that it works between visits:
 
+- the language you chose with the language button. Until you choose one, the page opens in the first language your browser asks for that the page has. It reads that from your browser on your device: it does not look up where you are, and it does not send your browser's languages anywhere
 - which installed wallet you last connected for each role. The interface never holds a wallet's key or recovery phrase: your wallet keeps them and signs for you
 - the vaults you created, including closed ones kept as a history until you remove them, and how far the creation of a vault has got. When you connect a wallet, the vaults it created are also looked up on chain and added here
 - the stake addresses of the hot wallets you delegated assets to on the Delegation Desk, so the page knows where to look for what you delegated. They are public on the blockchain
