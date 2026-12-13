@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LanguageProvider, loadMessages } from "../i18n";
 import { LANGUAGES } from "../i18n/languages";
 import { BusinessView, CreationSteps } from "./BusinessView";
+import { IntegrationGuide } from "./IntegrationGuide";
 import { SetupGuide } from "./SetupGuide";
 import { VaultView } from "./VaultView";
 
@@ -138,6 +139,7 @@ const SCREENS: Record<string, { app: Record<string, unknown>; setup?: unknown; d
   createNoWallet: { app: { ...STATES.active, wallets: {}, balances: {} }, draw: () => <BusinessView onCreated={() => undefined} /> },
   finish: { app: STATES.active, setup: SETUP, draw: () => <BusinessView onCreated={() => undefined} /> },
   setupGuide: { app: STATES.active, draw: () => <SetupGuide onOpenIntegration={() => undefined} /> },
+  integrationGuide: { app: STATES.active, draw: () => <IntegrationGuide onOpenSetup={() => undefined} /> },
   ...Object.fromEntries(
     (["prepare", "sign", "submit", "confirm"] as const).map((phase, i) => [
       `steps-${phase}`,
@@ -162,8 +164,11 @@ async function screen(lang: (typeof LANGUAGES)[number]["code"], name: string) {
     .join("\n");
 }
 
+/** Code, and the SDK's own error messages, which are marked as English: the same in every language. */
+const SAME_EVERYWHERE = /<pre>[\s\S]*?<\/pre>|<code[^>]*>[^<]*<\/code>|<span lang="en" dir="ltr">[^<]*<\/span>/g;
+
 /** Names that are the same in every language. */
-const NAMES = /\b(Over the Counter|tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
+const NAMES = /\b(Over the Counter|Demeter|Blockfrost|[Pp]reprod|TypeScript|GitHub|SDK|JSON|README|tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
 
 describe("the Cash Out Desk's screens", () => {
   for (const { code } of LANGUAGES) {
@@ -183,7 +188,7 @@ describe("the Cash Out Desk's screens", () => {
     it(`leaves nothing in English in ${code}`, async () => {
       for (const state of Object.keys(SCREENS)) {
         const html = await screen(code, state);
-        const left = text(html)
+        const left = text(html.replace(SAME_EVERYWHERE, ""))
           .map((line) => line.replace(NAMES, ""))
           .filter((line) => /[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(line) && !/^(addr_test|[0-9a-f]{20,})/.test(line));
         expect(left, `${code} ${state}`).toEqual([]);

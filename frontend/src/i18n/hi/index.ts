@@ -5,6 +5,7 @@ import { controls } from "./controls";
 import { create } from "./create";
 import { delegation } from "./delegation";
 import { fills } from "./fills";
+import { integration } from "./integration";
 import { learn } from "./learn";
 import { quote } from "./quote";
 import { setup } from "./setup";
@@ -12,4 +13,4 @@ import { trade } from "./trade";
 import { vault } from "./vault";
 import { wallet } from "./wallet";
 
-export const hi: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault, ...fills, ...controls, ...create, ...setup };
+export const hi: Messages = { ...common, ...wallet, ...book, ...trade, ...quote, ...delegation, ...learn, ...vault, ...fills, ...controls, ...create, ...setup, ...integration };
