@@ -146,9 +146,7 @@ export function Shell() {
 
           {desk === "learn" ? (
             <main>
-              <English>
-                <LearnAboutView onOpen={setDesk} />
-              </English>
+              <LearnAboutView onOpen={setDesk} />
             </main>
           ) : desk === "otc" ? (
             <main>

@@ -62,6 +62,8 @@ export type I18n = {
   rich: (key: Key, parts?: Record<string, Part>) => ReactNode;
   /** A formula or a figure that reads from left to right in every language ("1 ADA = 0.5 USDM"), kept whole inside a line that reads the other way. */
   ltr: (text: string) => string;
+  /** Several things in a row, with the page's language between them: "a, b, c". */
+  list: (items: string[]) => string;
   /** A length of time, in the page's language: "3 hours". */
   duration: (ms: number) => string;
   /** A count of days, hours or minutes, in the page's language: "24 hours". */
@@ -96,6 +98,7 @@ function make(lang: Lang, setLang: (lang: Lang) => void): I18n {
     rich: (key, parts) => richText(line(key), parts),
     // U+2066 and U+2069 open and close a left-to-right run of its own.
     ltr: (text) => (languageOf(lang).dir === "rtl" ? `\u2066${text}\u2069` : text),
+    list: (items) => (lang === "en" ? items.join(", ") : new Intl.ListFormat(tagOf(lang), { style: "short", type: "unit" }).format(items)),
     // English keeps the wording it always had; the others get theirs from the browser, plurals included.
     duration: (ms) => {
       if (lang === "en") return englishDuration(ms);
