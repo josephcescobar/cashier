@@ -25,3 +25,6 @@ against: if the code and the spec disagree, one of them is wrong.
   `on-chain/` and `off-chain/`.
 - [`otc.md`](otc.md): the OTC Desk protocol, ADA traded against a stablecoin
   in one atomic transaction.
+- [`asset-proxy.md`](asset-proxy.md): the Delegation Desk (first named Asset
+  Proxy), assets held by a cold wallet and counted under a hot wallet's stake
+  key. It has no validator.
