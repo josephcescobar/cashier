@@ -68,6 +68,8 @@ export type I18n = {
   span: (count: number, unit: "day" | "hour" | "minute") => string;
   /** A date and a time, in the page's language. */
   dateTime: (ms: number) => string;
+  /** A time of day, in the page's language. */
+  clock: (ms: number) => string;
   /** A day and a time without the year or the seconds, for a narrow column. */
   shortDate: (ms: number) => string;
 };
@@ -107,6 +109,7 @@ function make(lang: Lang, setLang: (lang: Lang) => void): I18n {
     span: (count, unit) => new Intl.NumberFormat(tagOf(lang), { style: "unit", unit, unitDisplay: "long" }).format(count),
     dateTime: (ms) =>
       lang === "en" ? englishDateTime(ms) : new Date(ms).toLocaleString(tagOf(lang), { dateStyle: "medium", timeStyle: "medium" }),
+    clock: (ms) => new Date(ms).toLocaleTimeString(lang === "en" ? undefined : tagOf(lang)),
     shortDate: (ms) =>
       new Date(ms).toLocaleString(lang === "en" ? undefined : tagOf(lang), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
   };

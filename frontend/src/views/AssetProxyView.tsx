@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../app";
 import { isDevnet, networkId } from "../env";
 import { ada, amount, errorText, short, tokenLabel } from "../format";
-import { English, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
 import type { Key } from "../i18n/en";
 import { hotWalletsOf, rememberHotWallet } from "../storage";
 import { DelegationGuide } from "./DelegationGuide";
@@ -35,9 +35,9 @@ import { WalletCard } from "./WalletCard";
 // delegated to (their stake addresses, kept in local storage).
 
 /** An asset's name as people write it, and its policy. */
-function assetName(unit: string): { name: string; policy: string } {
+function assetNameOr(unit: string, noName: string): { name: string; policy: string } {
   const policy = unit.slice(0, 56);
-  const name = unit.length > 56 ? tokenLabel(unit.slice(56)) : "(no name)";
+  const name = unit.length > 56 ? tokenLabel(unit.slice(56)) : noName;
   return { name, policy };
 }
 
@@ -62,7 +62,8 @@ const TABS: [Tab, Key, Key][] = [
 
 export function AssetProxyView() {
   const { chain, wallets, run, send } = useApp();
-  const { t } = useI18n();
+  const { t, rich, clock } = useI18n();
+  const assetName = (unit: string) => assetNameOr(unit, t("dgNoName"));
   const cold = wallets.business;
   const [tab, setTab] = useState<Tab>("assets");
   const [hotText, setHotText] = useState("");
@@ -182,45 +183,43 @@ export function AssetProxyView() {
   let pickProblem: string | null = null;
   for (const [unit, text] of Object.entries(chosen)) {
     const have = holdings?.assets[unit] ?? 0n;
-    if (!/^\d+$/.test(text.trim()) || BigInt(text.trim()) === 0n) pickProblem = "enter a whole quantity above zero for each chosen asset";
-    else if (BigInt(text.trim()) > have) pickProblem = `the wallet holds ${amount(have)} of ${assetName(unit).name}`;
+    if (!/^\d+$/.test(text.trim()) || BigInt(text.trim()) === 0n) pickProblem = t("dgPickWhole");
+    else if (BigInt(text.trim()) > have) pickProblem = t("dgPickHolds", { held: amount(have), name: assetName(unit).name });
     else picked[unit] = BigInt(text.trim());
   }
   const count = Object.keys(chosen).length;
 
   const why = !cold
-    ? "connect the cold wallet first"
+    ? t("dgWhyCold")
     : hotText.trim() === ""
-      ? "enter the hot wallet's stake address"
+      ? t("dgWhyHot")
       : hotProblem
         ? hotProblem.charAt(0).toLowerCase() + hotProblem.slice(1)
         : count === 0
-          ? "choose at least one asset"
+          ? t("dgWhyChoose")
           : count > MAX_PROXY_ASSETS
-            ? `choose at most ${MAX_PROXY_ASSETS} assets at a time`
+            ? t("dgWhyAtMost", { max: MAX_PROXY_ASSETS })
             : pickProblem;
 
   const proxy = () =>
-    void run("Delegate assets", async (report) => {
+    void run(t("dgDelegateTitle"), async (report) => {
       const built = await proxyAssets(chain!, cold!.wallet, target!, picked);
       // Remembered before it is sent, so the assets are found here whatever happens after.
       rememberHotWallet(cold!.keyHash, hot!.stakeAddress);
-      await send(`${count} asset${count === 1 ? "" : "s"} delegated to ${short(hot!.stakeAddress, 8)}`, built, [cold!], report);
+      await send(t(count === 1 ? "dgDoneOne" : "dgDoneMany", { count, to: short(hot!.stakeAddress, 8) }), built, [cold!], report);
       setChosen({});
       reloadSoon();
     });
 
   const bringBack = (p: Proxied) =>
-    void run("Bring assets back", async (report) => {
+    void run(t("dgBackBusy"), async (report) => {
       const built = await returnAssets(chain!, cold!.wallet, p.utxos);
       try {
-        await send(`Assets brought back from ${short(p.holder.stakeAddress, 8)}`, built, [cold!], report);
+        await send(t("dgBackDone", { from: short(p.holder.stakeAddress, 8) }), built, [cold!], report);
       } catch (e) {
         // The wallet was asked and gave no signature for the proxy address's key.
         if ((e as { code?: string }).code === "MISSING_SIGNATURES") {
-          throw new Error(
-            "your wallet did not sign for the delegation address. The assets are safe and still yours: only this wallet's key can move them. Tell us which wallet you use so we can add support for it",
-          );
+          throw new Error(t("dgNotSigned"));
         }
         throw e;
       }
@@ -237,51 +236,41 @@ export function AssetProxyView() {
           </button>
         ))}
       </nav>
-      {/* The tabs are in the page's language; what they open is still in English. */}
-      <English>
-      <p className="fine center">
-        The Delegation Desk is a prototype on the Cardano preprod test network. It has not been audited. Do not use it with
-        assets that have real value.
-      </p>
+      <p className="fine center">{t("dgProto")}</p>
 
       {tab === "assets" && (
         <WalletCard role="business" onMinted={reloadSoon}>
           <Part
-            title="My Delegated Assets"
+            title={t("tabDelegated")}
             aside={
               cold &&
               (refreshing ? (
                 <span className="refreshing" role="status">
-                  <span className="spinner" aria-hidden="true" /> Refreshing…
+                  <span className="spinner" aria-hidden="true" /> {t("dgRefreshing")}
                 </span>
               ) : (
                 <span className="refreshing">
-                  {readAt !== null && <span className="fine">Read at {new Date(readAt).toLocaleTimeString()}</span>}
+                  {readAt !== null && <span className="fine">{t("dgReadAt", { time: clock(readAt) })}</span>}
                   <button type="button" className="link" onClick={() => void refresh()}>
-                    Refresh
+                    {t("dgRefresh")}
                   </button>
                 </span>
               ))
             }
           />
           {!cold ? (
-            <p className="muted">
-              Connect your cold wallet, the one that holds the assets, to see what you have delegated. Connect a hot wallet
-              to see what has been delegated to it.
-            </p>
+            <p className="muted">{t("dgConnect")}</p>
           ) : proxiedProblem ? (
             <p className="warn">
-              Your delegated assets could not be read: {proxiedProblem}.{" "}
+              {t("dgCantRead", { problem: proxiedProblem })}{" "}
               <button type="button" className="link" disabled={refreshing} onClick={() => void refresh()}>
-                {refreshing ? "Trying…" : "Try again"}
+                {refreshing ? t("dgTrying") : t("dgTryAgain")}
               </button>
             </p>
           ) : proxied === null ? (
-            <p className="muted">Looking on chain…</p>
+            <p className="muted">{t("dgLooking")}</p>
           ) : proxied.length === 0 ? (
-            <p className="muted">
-              Assets you have delegated to other wallets are listed here.
-            </p>
+            <p className="muted">{t("dgNone")}</p>
           ) : (
             proxied.map((p) => {
               const shown = p.utxos.every((u) => holdings?.listed.has(`${u.input.txHash}#${u.input.outputIndex}`));
@@ -289,11 +278,11 @@ export function AssetProxyView() {
                 <div className="proxy-group" key={p.address}>
                   <div className="row between">
                     <div>
-                      <span className="chip chip-ok">Delegated to</span> <strong>Hot wallet</strong>{" "}
+                      <span className="chip chip-ok">{t("dgDelegatedTo")}</span> <strong>{t("dgHotWallet")}</strong>{" "}
                       <Ident value={p.holder.stakeAddress} keep={12} />
                     </div>
                     <Action kind="plain" onClick={() => bringBack(p)}>
-                      Bring back
+                      {t("dgBringBack")}
                     </Action>
                   </div>
                   <table>
@@ -315,8 +304,8 @@ export function AssetProxyView() {
                     </tbody>
                   </table>
                   <p className="fine">
-                    {ada(p.lovelace)} tADA travels with them · delegation address <Ident value={p.address} keep={10} /> ·{" "}
-                    {shown ? "your wallet lists these assets" : "your wallet does not list these assets. They are still yours: only this wallet's key can move them"}
+                    {t("dgTravels", { amount: ada(p.lovelace) })} · {rich("dgAddress", { address: <Ident value={p.address} keep={10} /> })} ·{" "}
+                    {shown ? t("dgListed") : t("dgNotListed")}
                   </p>
                 </div>
               );
@@ -324,28 +313,28 @@ export function AssetProxyView() {
           )}
 
           <Part
-            title="Delegated to Me"
-            tip="Assets other wallets have delegated to this one. This wallet counts as their holder wherever holdings are read by stake key. It cannot move them, and your wallet app does not list them: only the wallet that delegated them can move them or take them back."
+            title={t("dgToMe")}
+            tip={t("dgToMeTip")}
             aside={cold && received !== null && !receivedProblem ? <span className="chip">{received.length}</span> : undefined}
           />
           {!cold ? (
-            <p className="muted">Connect a hot wallet to see the assets delegated to it.</p>
+            <p className="muted">{t("dgToMeConnect")}</p>
           ) : receivedProblem ? (
             <p className="warn">
-              The assets delegated to this wallet could not be read from the chain just now.{" "}
+              {t("dgToMeCantRead")}{" "}
               <button type="button" className="link" disabled={refreshing} onClick={() => void refresh()}>
-                {refreshing ? "Trying…" : "Try again"}
+                {refreshing ? t("dgTrying") : t("dgTryAgain")}
               </button>
             </p>
           ) : received === null ? (
-            <p className="muted">Looking on chain…</p>
+            <p className="muted">{t("dgLooking")}</p>
           ) : received.length === 0 ? (
-            <p className="muted">Nothing is delegated to this wallet.</p>
+            <p className="muted">{t("dgToMeNone")}</p>
           ) : (
             received.map((r) => (
               <div className="proxy-group" key={r.address}>
                 <div>
-                  <span className="chip">Delegated from</span> <strong>Cold wallet</strong> <Ident value={r.fromAddress} keep={12} />
+                  <span className="chip">{t("dgDelegatedFrom")}</span> <strong>{t("dgColdWallet")}</strong> <Ident value={r.fromAddress} keep={12} />
                 </div>
                 <table>
                   <tbody>
@@ -365,10 +354,7 @@ export function AssetProxyView() {
                     })}
                   </tbody>
                 </table>
-                <p className="fine">
-                  Held under your stake key at delegation address <Ident value={r.address} keep={10} />. Only the cold wallet can
-                  move these assets or take them back.
-                </p>
+                <p className="fine">{rich("dgHeldUnder", { address: <Ident value={r.address} keep={10} /> })}</p>
               </div>
             ))
           )}
@@ -377,44 +363,41 @@ export function AssetProxyView() {
 
       {tab === "assets" && problem && (
         <div className="banner error" role="alert">
-          <span>Your wallet's assets could not be read: {problem}</span>
+          <span>{t("dgWalletCantRead", { problem })}</span>
           <button type="button" className="link" disabled={refreshing} onClick={() => void refresh()}>
-            {refreshing ? "Trying…" : "Try again"}
+            {refreshing ? t("dgTrying") : t("dgTryAgain")}
           </button>
         </div>
       )}
 
       {tab === "assets" && cold && (
-        <Card title="Delegate assets">
+        <Card title={t("dgDelegateTitle")}>
           <Field
-            label="Hot wallet"
-            hint={
-              hotProblem ??
-              (hot ? `Stake key: ${hot.stakeAddress}` : "Paste the hot wallet's stake address, or any of its addresses")
-            }
+            label={t("dgHotWallet")}
+            hint={hotProblem ?? (hot ? t("dgStakeKey", { address: hot.stakeAddress }) : t("dgPasteHot"))}
           >
             <input
               spellCheck={false}
               autoComplete="off"
-              placeholder="stake_test1… or addr_test1…"
+              placeholder={t("dgHotPlaceholder")}
               value={hotText}
               onChange={(e) => setHotText(e.target.value)}
             />
           </Field>
 
-          <h3>Assets to delegate</h3>
+          <h3>{t("dgAssetsToDelegate")}</h3>
           {holdings === null ? (
-            <p className="muted">Reading your wallet…</p>
+            <p className="muted">{t("dgReadingWallet")}</p>
           ) : available.length === 0 ? (
-            <p className="muted">This wallet holds no tokens or NFTs to delegate. Mint some test NFTs, in My Wallet above, to try it.</p>
+            <p className="muted">{t("dgNoTokens")}</p>
           ) : (
             <table className="proxy-assets">
               <thead>
                 <tr>
                   <th />
-                  <th>Asset</th>
-                  <th className="num">In wallet</th>
-                  <th className="num">To delegate</th>
+                  <th>{t("dgColAsset")}</th>
+                  <th className="num">{t("dgColInWallet")}</th>
+                  <th className="num">{t("dgColToDelegate")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -426,7 +409,7 @@ export function AssetProxyView() {
                       <td>
                         <input
                           type="checkbox"
-                          aria-label={`Delegate ${name}`}
+                          aria-label={t("dgCheck", { name })}
                           checked={on}
                           onChange={() =>
                             setChosen((c) => {
@@ -451,7 +434,7 @@ export function AssetProxyView() {
                           <input
                             className="qty"
                             inputMode="numeric"
-                            aria-label={`Quantity of ${name}`}
+                            aria-label={t("dgQty", { name })}
                             value={chosen[unit]}
                             onChange={(e) => setChosen((c) => ({ ...c, [unit]: e.target.value }))}
                           />
@@ -465,32 +448,23 @@ export function AssetProxyView() {
           )}
 
           {target && (
-            <p className="fine">
-              Delegation address: <Ident value={target} keep={12} /> · spent only by this wallet, counted under the hot
-              wallet's stake key.
-            </p>
+            <p className="fine">{rich("dgTargetNote", { address: <Ident value={target} keep={12} /> })}</p>
           )}
           <div className="row">
             <Action onClick={proxy} why={why}>
-              {count > 0 ? `Delegate ${count} asset${count === 1 ? "" : "s"}` : "Delegate assets"}
+              {count === 0 ? t("dgDelegateTitle") : count === 1 ? t("dgButtonOne") : t("dgButtonMany", { count })}
             </Action>
           </div>
-          <p className="fine">
-            Test NFTs are for trying the desk: anyone can mint them on the test network, and they have no value.
-          </p>
-          <p className="fine">
-            One signature from your cold wallet. Quantities are in the asset's smallest unit. A little tADA travels with
-            the assets, as every Cardano output needs, and comes back with them.
-          </p>
+          <p className="fine">{t("dgNftNote")}</p>
+          <p className="fine">{t("dgSigNote")}</p>
         </Card>
       )}
 
       {tab === "how" && (
-        <Card title="Learn About">
+        <Card title={t("learn")}>
           <DelegationGuide />
         </Card>
       )}
-      </English>
     </>
   );
 }
