@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LanguageProvider, loadMessages } from "../i18n";
 import { LANGUAGES } from "../i18n/languages";
 import { BusinessView, CreationSteps } from "./BusinessView";
+import { SetupGuide } from "./SetupGuide";
 import { VaultView } from "./VaultView";
 
 // The Cash Out Desk's screens, in every language. The page's own test browser
@@ -136,6 +137,7 @@ const SCREENS: Record<string, { app: Record<string, unknown>; setup?: unknown; d
   create: { app: STATES.active, draw: () => <BusinessView onCreated={() => undefined} /> },
   createNoWallet: { app: { ...STATES.active, wallets: {}, balances: {} }, draw: () => <BusinessView onCreated={() => undefined} /> },
   finish: { app: STATES.active, setup: SETUP, draw: () => <BusinessView onCreated={() => undefined} /> },
+  setupGuide: { app: STATES.active, draw: () => <SetupGuide onOpenIntegration={() => undefined} /> },
   ...Object.fromEntries(
     (["prepare", "sign", "submit", "confirm"] as const).map((phase, i) => [
       `steps-${phase}`,
@@ -161,7 +163,7 @@ async function screen(lang: (typeof LANGUAGES)[number]["code"], name: string) {
 }
 
 /** Names that are the same in every language. */
-const NAMES = /\b(tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
+const NAMES = /\b(Over the Counter|tADA|tUSDCx?|tUSD|ADA|USD|API|Cashier|Lace|Rewards vault|CASHIER_API_KEY|Cardano|Auto|stake|XP)\b/g;
 
 describe("the Cash Out Desk's screens", () => {
   for (const { code } of LANGUAGES) {

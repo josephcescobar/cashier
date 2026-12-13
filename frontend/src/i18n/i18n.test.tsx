@@ -61,9 +61,10 @@ describe("the languages", () => {
 
   it("are translated: hardly a line is left as the English", () => {
     for (const { code } of LANGUAGES.filter((l) => l.code !== "en")) {
-      // A few words are spelled the same in another language ("Sections" and "Points" in French, "Status" in German).
+      // A few words are spelled the same in another language ("Sections", "Points" and "Solution" in French,
+      // "Status" and "Problem" in German): no more than one line in fifty.
       const same = keys.filter((key) => MESSAGES[code][key] === en[key]);
-      expect(same.length, `${code}: ${same.join(", ")}`).toBeLessThanOrEqual(8);
+      expect(same.length, `${code}: ${same.join(", ")}`).toBeLessThanOrEqual(Math.ceil(keys.length / 50));
     }
   });
 });

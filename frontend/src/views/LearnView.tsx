@@ -33,9 +33,9 @@ export function LearnView() {
           </button>
         ))}
       </nav>
-      {/* The guides themselves are still in English. */}
+      {section === "setup" && <SetupGuide onOpenIntegration={() => open("integration")} />}
+      {/* The rest is still in English. */}
       <English>
-        {section === "setup" && <SetupGuide onOpenIntegration={() => open("integration")} />}
         {section === "integration" && <IntegrationGuide onOpenSetup={() => open("setup")} />}
         {section === "demo" && <DemoRewards onOpenIntegration={() => open("integration")} />}
         {section === "simulator" && <ClaimSimulator onOpenIntegration={() => open("integration")} />}
