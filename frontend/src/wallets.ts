@@ -2,6 +2,7 @@ import { type Signer, TxBuilder, type TxWallet } from "@meshsdk/core";
 import { paymentKeyHash } from "cashier-off-chain";
 
 import type { Chain } from "./env";
+import { short } from "./format";
 import { loadExtension, saveExtension } from "./storage";
 
 // The interface acts for two parties, each with its own wallet:
@@ -55,17 +56,81 @@ export function installedWallets(): InstalledWallet[] {
   return found.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** CIP-30's code for "the account has changed": the connection was made for another account of the wallet. */
+const ACCOUNT_CHANGED = -4;
+
+function isAccountChange(error: unknown): boolean {
+  if (typeof error === "string") return /account changed/i.test(error);
+  const e = error as { code?: unknown; info?: unknown; message?: unknown } | null;
+  return e?.code === ACCOUNT_CHANGED || /account changed/i.test(`${e?.info ?? ""} ${e?.message ?? ""}`);
+}
+
+/**
+ * A wallet's connection that survives its owner switching accounts and back.
+ *
+ * A wallet extension with several accounts hands a page a connection to the
+ * one that is selected. Once its owner selects another, every call on that
+ * connection fails with "account changed", and goes on failing after they
+ * switch back. This stands in for the connection: when a call fails that way
+ * it asks `renew` for a new one and makes the call again. `renew` refuses
+ * when the wallet is on another account than the one first connected.
+ */
+export function keepAccount<T extends object>(first: T, renew: () => Promise<T>): T {
+  let api = first;
+  let renewing: Promise<void> | null = null;
+  const method = (name: string | symbol) =>
+    (api as Record<string | symbol, (...args: unknown[]) => unknown>)[name]!;
+  return new Proxy({} as T, {
+    has: (_, name) => name in api,
+    get(_, name) {
+      const value = (api as Record<string | symbol, unknown>)[name];
+      if (typeof value !== "function") return value;
+      return async (...args: unknown[]) => {
+        try {
+          return await method(name).apply(api, args);
+        } catch (error) {
+          if (!isAccountChange(error)) throw error;
+          // Calls that fail together share one renewal: the wallet is asked once.
+          renewing ??= renew()
+            .then((fresh) => {
+              api = fresh;
+            })
+            .finally(() => {
+              renewing = null;
+            });
+          await renewing;
+          return method(name).apply(api, args);
+        }
+      };
+    },
+  });
+}
+
 /** Connect an installed wallet for a role. The wallet asks its owner first. */
 export async function connectWallet(chain: Chain, role: Role, id: string): Promise<Connected> {
   const entry = injected()[id];
   if (!entry) throw new Error(`The ${id} wallet is not installed in this browser`);
-  const wallet = (await entry.enable()) as SigningWallet & { getNetworkId?: () => Promise<number> };
-  if ((await wallet.getNetworkId?.()) === 1) {
-    throw new Error("That wallet is on mainnet. Switch it to a test network first.");
-  }
-  const { changeAddress } = await new TxBuilder(chain).readPayer(wallet);
+  const enable = async () => {
+    const api = (await entry.enable()) as SigningWallet & { getNetworkId?: () => Promise<number> };
+    if ((await api.getNetworkId?.()) === 1) {
+      throw new Error("That wallet is on mainnet. Switch it to a test network first.");
+    }
+    return { api, address: (await new TxBuilder(chain).readPayer(api)).changeAddress };
+  };
+  const { api, address } = await enable();
+  const keyHash = paymentKeyHash(address);
+  const label = entry.name ?? id;
+  const wallet = keepAccount<SigningWallet>(api, async () => {
+    const again = await enable();
+    if (paymentKeyHash(again.address) !== keyHash) {
+      throw new Error(
+        `${label} is now on another account. Switch it back to ${short(address, 8)}, or disconnect here and connect again`,
+      );
+    }
+    return again.api;
+  });
   saveExtension(role, id);
-  return { role, label: entry.name ?? id, wallet, address: changeAddress, keyHash: paymentKeyHash(changeAddress) };
+  return { role, label, wallet, address, keyHash };
 }
 
 /** Reconnect the wallet a role used last, if it is still installed and allowed. */
