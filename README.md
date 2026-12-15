@@ -617,6 +617,9 @@ businesses.
 
 ## Documents
 
+- [`Over_the_Counter_pitch_deck.pdf`](Over_the_Counter_pitch_deck.pdf): the
+  hackathon pitch deck (13 slides): the problem, the three desks, the
+  business model and the road to mainnet.
 - [`spec/otc.md`](spec/otc.md), [`spec/cashier.md`](spec/cashier.md) and
   [`spec/asset-proxy.md`](spec/asset-proxy.md): the specifications of the OTC
   Desk, the Cash Out Desk and the Delegation Desk.

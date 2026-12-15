@@ -37,6 +37,7 @@ cashier/
 ├── blueprint/                  # CIP-57 Plutus blueprint (plutus.json lands here after on-chain build)
 ├── spec/                       # Protocol specification (plain Markdown, not executed)
 ├── docs/                       # Draft terms of service and privacy policy
+├── Over_the_Counter_pitch_deck.pdf  # Hackathon pitch deck
 └── README.md
 ```
 
